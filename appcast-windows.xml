@@ -1,17 +1,20 @@
 <?xml version="1.0" encoding="utf-8" standalone="yes"?><!-- sparkle-sign-warning:
 IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
---><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0"><channel><title>LoongPass Windows</title><link>https://loongpass.com</link><description>Signed Windows x64 updates</description><item><title>LoongPass 1.0.3-beta.66</title><sparkle:version>66</sparkle:version><sparkle:shortVersionString>1.0.3-beta.66</sparkle:shortVersionString><description>LoongPass 1.0.3-beta.66
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0"><channel><title>LoongPass Windows</title><link>https://loongpass.com</link><description>Signed Windows x64 updates</description><item><title>LoongPass 1.0.3-beta.67</title><sparkle:version>67</sparkle:version><sparkle:shortVersionString>1.0.3-beta.67</sparkle:shortVersionString><description>LoongPass 1.0.3-beta.67
 
-- 从「我的应用」点「今日调用」或「近 7 天到期未用」进入「用量与到期」。按小时或按天对照本机调用、已确认未用和接下来到期的批次。点击日期或批次可查看账号、查询时间及已知的可用模型。
-- 「哪些来源到期未用」按近七天的未用率排列，同时显示各来源确认未用的数量、单位及核实批数。选择有完整积分流水的来源可切换为实际积分消耗。
-- MiniMax 的逐批账本和 Loomy 的每日赠送积分流水可补核历史到期额度。WorkBuddy、Qoder 和 TRAE 按插件返回的批次保留将到期的剩余额度。只有到期前快照的记录会显示最后观测的余量与时间。「本机调用明细」展示上游返回的单次实扣积分，支持 TRAE 国内版新提供的对话结算。
+- 「我的应用」新增讯飞 AStudio、百度搭子、WPS 灵犀、Codely 和 QuWork。登录后可查看余额，在活动开放时辅助领取，并核对当日或当月进度的官方回执。
+- MonkeyCode 国内版与国际版、白鹿编码、华为云码道国内版支持保存账号、查余额和核对当日奖励。在账号详情打开官方窗口完成验证或领取。网页登录使用 Chrome 或 Microsoft Edge。
+- 七牛云可用本人 API Key 接入 Conatus Free。模型目录只收录官方活动模型，账号下多个密钥共享额度，应用按此密钥展示用量。
+- Qoder 国内与国际的普通免费体验账号已停止提供每日 100 Credits。当前没有可领活动时，账号详情隐藏领取按钮。仍具备资格的试用和订阅账号按官方活动处理。
+
+免费资格、历史到账样本与账号限制案例见[本版核验记录](https://github.com/SailingLoong/LoongPass/blob/v1.0.3-beta.67/docs/verification/2026-11-29-community-rewards.md)。新增奖励来源的本次个人账号到账仍待实测。
 
 安装与升级
 
 macOS 使用 LoongPass-macOS-universal.zip。Windows 提供安装版和便携 ZIP。已安装用户可在设置中开启「接收 Beta 版更新」，然后选择「检查更新」。
 
 macOS 使用本地签名，Windows 更新器通过 Ed25519 验证安装包。安装包 SHA-256 和构建对应的源码提交见本页的 SHA256SUMS 与 SOURCE_COMMIT。
-</description><enclosure url="https://loongpass.com/api/download/v1.0.3-beta.66/LoongPass-Windows-x64-Setup.exe" length="29560266" type="application/octet-stream" sparkle:os="windows-x64" sparkle:edSignature="tByMqmjiN/8sWcn4mzSZ8TTgA3kq7qrSLZg7Wn3hbItzoEvycaFWENNl9HtzxM2ldX1Hh0uddgh/tGm18YZFCQ==" sparkle:installerArguments="/SILENT /CLOSEAPPLICATIONS /RELAUNCH=1"></enclosure></item></channel></rss><!-- sparkle-signatures:
-edSignature: R7l1xVnhjuY2jFyVQpGZZPher51jwU6TSwv8iJvFakCFsR+hjaubsQexwzEQBIaKDfCNrSHhf6nUsw/EHjIoCw==
-length: 2304
+</description><enclosure url="https://loongpass.com/api/download/v1.0.3-beta.67/LoongPass-Windows-x64-Setup.exe" length="29694231" type="application/octet-stream" sparkle:os="windows-x64" sparkle:edSignature="6M9XXsKFXu1cUbMEZZa+v9zBRJjJQIzg0fQoedLZ4wnFwT1QMgLm4FKozMoLa/FOZ77Ae3UgjN1RsMJRgU+WDA==" sparkle:installerArguments="/SILENT /CLOSEAPPLICATIONS /RELAUNCH=1"></enclosure></item></channel></rss><!-- sparkle-signatures:
+edSignature: FO+InCNyJ3wbSmPkMCsNiSOHhyZPNyJzc6aEtq24hKafZwIfHB5lQvRY3HcNOXM1eKL08fyAC48czLzs6wXNAg==
+length: 2539
 -->

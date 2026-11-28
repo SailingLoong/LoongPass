@@ -5,16 +5,19 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>LoongPass</title>
         <item>
             <title>1.0.3</title>
-            <pubDate>Sat, 28 Nov 2026 13:12:18 +0000</pubDate>
-            <link>https://github.com/SailingLoong/LoongPass/releases/tag/v1.0.3-beta.66</link>
-            <sparkle:version>66</sparkle:version>
-            <sparkle:shortVersionString>1.0.3-beta.66</sparkle:shortVersionString>
+            <pubDate>Sat, 28 Nov 2026 23:24:45 +0000</pubDate>
+            <link>https://github.com/SailingLoong/LoongPass/releases/tag/v1.0.3-beta.67</link>
+            <sparkle:version>67</sparkle:version>
+            <sparkle:shortVersionString>1.0.3-beta.67</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>12.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown">LoongPass 1.0.3-beta.66
+            <description sparkle:format="markdown">LoongPass 1.0.3-beta.67
 
-- 从「我的应用」点「今日调用」或「近 7 天到期未用」进入「用量与到期」。按小时或按天对照本机调用、已确认未用和接下来到期的批次。点击日期或批次可查看账号、查询时间及已知的可用模型。
-- 「哪些来源到期未用」按近七天的未用率排列，同时显示各来源确认未用的数量、单位及核实批数。选择有完整积分流水的来源可切换为实际积分消耗。
-- MiniMax 的逐批账本和 Loomy 的每日赠送积分流水可补核历史到期额度。WorkBuddy、Qoder 和 TRAE 按插件返回的批次保留将到期的剩余额度。只有到期前快照的记录会显示最后观测的余量与时间。「本机调用明细」展示上游返回的单次实扣积分，支持 TRAE 国内版新提供的对话结算。
+- 「我的应用」新增讯飞 AStudio、百度搭子、WPS 灵犀、Codely 和 QuWork。登录后可查看余额，在活动开放时辅助领取，并核对当日或当月进度的官方回执。
+- MonkeyCode 国内版与国际版、白鹿编码、华为云码道国内版支持保存账号、查余额和核对当日奖励。在账号详情打开官方窗口完成验证或领取。网页登录使用 Chrome 或 Microsoft Edge。
+- 七牛云可用本人 API Key 接入 Conatus Free。模型目录只收录官方活动模型，账号下多个密钥共享额度，应用按此密钥展示用量。
+- Qoder 国内与国际的普通免费体验账号已停止提供每日 100 Credits。当前没有可领活动时，账号详情隐藏领取按钮。仍具备资格的试用和订阅账号按官方活动处理。
+
+免费资格、历史到账样本与账号限制案例见[本版核验记录](https://github.com/SailingLoong/LoongPass/blob/v1.0.3-beta.67/docs/verification/2026-11-29-community-rewards.md)。新增奖励来源的本次个人账号到账仍待实测。
 
 安装与升级
 
@@ -22,10 +25,10 @@ macOS 使用 LoongPass-macOS-universal.zip。Windows 提供安装版和便携 ZI
 
 macOS 使用本地签名，Windows 更新器通过 Ed25519 验证安装包。安装包 SHA-256 和构建对应的源码提交见本页的 SHA256SUMS 与 SOURCE_COMMIT。
 </description>
-            <enclosure url="https://loongpass.com/api/download/v1.0.3-beta.66/LoongPass-macOS-universal.zip" length="49871876" type="application/octet-stream" sparkle:edSignature="6D9mqCga2O7E7+eSNezt5a7Chr9IDJEz8TimBpD7prhae8+NrUowTDcJYcc/Ux7YY9a5birXWuEek/eCSeAPCg=="></enclosure>
+            <enclosure url="https://loongpass.com/api/download/v1.0.3-beta.67/LoongPass-macOS-universal.zip" length="50030155" type="application/octet-stream" sparkle:edSignature="L4QSC/i22Q0CQ2CbkAWwyUJIHn/ApVD5QF1G9x8D3Y1rbuRSz2EscCJQkiXepwFINCC0nWzm5Xviq3ua5sdQCg=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: MI+VprObYYS2Z8EbQNJSc7KylrTVsxnfSoE0ed4nHo+10NodjK2qvPGHw4fH8cmXG8wAm0GPCcIdmIF/Ym8uCQ==
-length: 2461
+edSignature: URBqQf4PGkq/qlIN8ZmP7K53JGRTL4NJ4Nu+446/3Jbn8+9j0IG5W1/24UkpVAt7dRd9wtjD2lAv1z1kc0dGBQ==
+length: 2696
 -->
