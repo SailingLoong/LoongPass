@@ -17,7 +17,11 @@ void main() {
         await File(installation.hostPath).readAsBytes(),
         await File('runtime/vendor/magpie/host.js').readAsBytes(),
       );
-      expect(installation.plugins.length, 6);
+      final packages = installation.manifest['packages'] as List;
+      expect(
+        installation.plugins.map((plugin) => plugin['spec']),
+        orderedEquals(packages.map((package) => package['spec'])),
+      );
       expect(
         await File(
           '${installation.codePath}/vendor/plugins/minimax/connector-tools.mjs',

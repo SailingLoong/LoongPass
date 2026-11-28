@@ -109,6 +109,16 @@ class PluginRewards {
       account.provider == 'zcode' ||
       accounts.providers[account.provider]?['checkin'] == true;
 
+  /// The account can still refresh eligibility while its current offer is closed.
+  bool hasOpenOffer(PluginAccount account) {
+    final reward = account.facts['reward'];
+    if (reward is! Map || account.provider == 'zcode') return true;
+    final outcome = reward['outcome'] ?? reward['status'];
+    if (outcome != 'inactive' && outcome != 'ineligible') return true;
+    final until = _time(reward['until']);
+    return until != null && !now().isBefore(until);
+  }
+
   bool _eligible(PluginAccount a) =>
       a.active &&
       a.uid.trim().isNotEmpty &&
@@ -137,6 +147,8 @@ class PluginRewards {
       for (final account in accounts.accounts)
         if ((selection == null || selection.contains(account.registration)) &&
             _eligible(account) &&
+            accounts.providers[account.provider]?['checkinInteractive'] !=
+                true &&
             (account.provider == 'zcode' ||
                 !_waitingForWindow(
                   account.facts['reward'] as Map? ?? const {},
@@ -299,11 +311,19 @@ class PluginRewards {
       ); // Last local gate; an already dispatched hook cannot be undone.
       Object? reply;
       try {
-        reply = await accounts.runtime.call('checkin', {
-          'provider': account.provider,
-          'account': key,
-          if (attempt['scope'] != null) 'expectedScope': attempt['scope'],
-        });
+        reply = await accounts.runtime.call(
+          'checkin',
+          {
+            'provider': account.provider,
+            'account': key,
+            if (attempt['scope'] != null) 'expectedScope': attempt['scope'],
+          },
+          timeout:
+              accounts.providers[account.provider]?['checkinInteractive'] ==
+                  true
+              ? const Duration(minutes: 4)
+              : const Duration(seconds: 30),
+        );
       } catch (_) {
         reply = {
           'outcome': 'failed',
@@ -376,6 +396,16 @@ class PluginRewards {
       }
       _check(account);
     }
+    final interactive =
+        accounts.providers[account.provider]?['checkinInteractive'] == true;
+    final canReopenWindow =
+        interactive &&
+        before['observationOnly'] == true &&
+        before['uid'] == account.uid &&
+        before['realm'] == account.realm &&
+        status['outcome'] == 'claimable' &&
+        _scope(status['scope']) != null &&
+        !(before['history'] as List).any(_pendingEvidence);
     final reconciles =
         before['status'] == 'pending' &&
         {'done', 'claimed'}.contains(status['outcome']) &&
@@ -403,8 +433,13 @@ class PluginRewards {
         if (reconciles) {
           reward.addAll(_nativeResult(status, now()));
           _saveJournal(data, account, reward);
+          return;
         }
-        return;
+        if (!canReopenWindow) return;
+        // This attempt only watched the person's official window. A newly
+        // observed open offer can be shown again without replaying any write.
+        reward.remove('attemptId');
+        reward['status'] = 'claimable';
       }
       final history = [...reward['history'] as List];
       final prior = _priorCampaignResult(reward, status, account);
@@ -463,6 +498,7 @@ class PluginRewards {
         ...identity,
         ...attempt!,
         'status': 'pending',
+        if (interactive) 'observationOnly': true,
         'submittedAt': now().millisecondsSinceEpoch,
         'history': history,
       });
@@ -716,7 +752,11 @@ Map<String, dynamic> _nativeResult(Object? value, DateTime observed) {
         _scope(value['scope']) != null)
       'dispatched': false,
     if (value['credit'] is num) 'credit': value['credit'],
-    if (value['credit'] is num) 'unit': 'credits',
+    if (value['credit'] is num)
+      'unit':
+          value['unit'] is String && (value['unit'] as String).trim().isNotEmpty
+          ? (value['unit'] as String).trim()
+          : 'credits',
     if (value['outcome'] == 'claimed' &&
         (value['credit'] as num? ?? 0) > 0 &&
         _time(value['creditExpiresAt']) != null)

@@ -132,6 +132,7 @@ final _previousOfficialByKey = {
 // Spark: xfyun.cn/doc/spark/Spark-X2.5.html
 // Ark: console.volcengine.com/ark/region:cn-beijing/docs/coding-plan-personal-model-release
 final _officialByKey = {
+  _key('qiniu/conatus-free'): 'qiniu/conatus-free',
   ..._previousOfficialByKey,
   for (final id in [
     'doubao-seed-evolving',

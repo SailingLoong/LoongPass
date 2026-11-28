@@ -80,7 +80,7 @@ class AppNavigationItemState extends State<AppNavigationItem> {
                 children: [
                   SidebarNavigationButton(
                     key: ValueKey('app-${app.name}'),
-                    label: app.label,
+                    label: app.navigationLabel,
                     tooltip: '${app.label} · ${app.region}',
                     icon: icon,
                     compact: widget.compact,
@@ -168,7 +168,7 @@ class ManagedAppIcon extends StatelessWidget {
             height: 20,
             fit: BoxFit.contain,
           ),
-          if (app.regionCode == 'CN')
+          if (app.regionCode == 'CN' || app.navigationLabel != app.label)
             Positioned(
               right: 0,
               bottom: 0,

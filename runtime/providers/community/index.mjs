@@ -1,0 +1,40 @@
+import { accountPlugin } from './account-plugin.mjs'
+import { codearts } from './codearts.mjs'
+import { astudio } from './astudio.mjs'
+import { dumate } from './dumate.mjs'
+import { monkeycode } from './monkeycode.mjs'
+import { bailu } from './bailu.mjs'
+import { quwork } from './quwork.mjs'
+import { lingxi } from './lingxi.mjs'
+export { codelyPlugin } from './codely.mjs'
+export { qiniuPlugin } from './qiniu.mjs'
+
+export const AStudio = host => accountPlugin({ id: 'astudio', name: '讯飞 AStudio',
+  login: 'https://agent.xfyun.cn/studio-credits', origins: ['https://agent.xfyun.cn'],
+  readPath: '/xingchen-studio/membership/me', adapter: astudio }, host)
+export const DuMate = host => accountPlugin({ id: 'dumate', name: '百度搭子',
+  login: 'https://login.bce.baidu.com/?from=oa_dumate&redirect=https%3A%2F%2Fconsole.bce.baidu.com%2F',
+  origins: ['https://console.bce.baidu.com'], readPath: '/api/dumate/user/info', adapter: dumate }, host)
+export const Lingxi = host => accountPlugin({ id: 'wps-lingxi', name: 'WPS 灵犀',
+  login: 'https://lingxi.wps.cn/', origins: ['https://lingxi.wps.cn', 'https://lingxi.kdocs.cn'],
+  readPath: '/api/public/v1/account/profile', adapter: lingxi }, host)
+
+
+function monkeyAccount(host, id, origin) {
+  return accountPlugin({ id, name: id === 'monkeycode' ? 'MonkeyCode 国内版' : 'MonkeyCode 国际版',
+    login: origin + '/', origins: [origin], readPath: '/api/v1/users/status', verificationPage: '/',
+    adapter: monkeycode }, host)
+}
+export const MonkeyCode = host => monkeyAccount(host, 'monkeycode', 'https://monkeycode-ai.com')
+export const MonkeyCodeGlobal = host => monkeyAccount(host, 'monkeycode-global', 'https://monkeycode-ai.net')
+export const Bailu = host => accountPlugin({ id: 'bailucode', name: '白鹿编码',
+  login: 'https://bailucode.com/auth/', origins: ['https://bailucode.com'], readPath: '/auth/',
+  verificationPage: '/auth/', adapter: bailu }, host)
+
+export const QuWork = host => accountPlugin({ id: 'quwork', name: 'QuWork',
+  login: 'https://llm.rrzu.com/login', origins: ['https://llm.rrzu.com'], readPath: '/api/user/self', adapter: quwork }, host)
+
+export const CodeArts = host => accountPlugin({ id: 'codearts', name: '华为云码道',
+  login: 'https://devcloud.cn-north-4.huaweicloud.com/chat/login?service=https%3A%2F%2Fdevcloud.cn-north-4.huaweicloud.com%2Fchat%2Frest%2Fme',
+  origins: ['https://devcloud.cn-north-4.huaweicloud.com'], readPath: '/chat/rest/me', verificationPage: '/chat/',
+  adapter: codearts }, host)

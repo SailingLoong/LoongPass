@@ -469,10 +469,17 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
               enabled: !_busy,
               run: () => _verifyResult(a),
             ),
-          if (!pending && !binding.conflict && _canClaim(a))
+          if (!pending &&
+              !binding.conflict &&
+              _canClaim(a) &&
+              widget.rewards.hasOpenOffer(a))
             (
               id: 'claim',
-              label: {'verificationRequired', 'captcha'}.contains(state)
+              label:
+                  {'verificationRequired', 'captcha'}.contains(state) ||
+                      widget.accounts.providers[a
+                              .provider]?['checkinInteractive'] ==
+                          true
                   ? '完成官方验证'
                   : a.provider == 'zcode'
                   ? '核对并领取活动'

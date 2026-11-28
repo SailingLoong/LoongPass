@@ -1,10 +1,11 @@
 # Native Magpie runtime
 
-`upstream.lock.json` is the source/version owner. It pins the Magpie host, all six
-complete community packages and Bun archives together. `PluginInstallation`
+`upstream.lock.json` is the source/version owner. It pins the Magpie host, six complete upstream community packages, the locally maintained account plugin and Bun archives together. `PluginInstallation`
 verifies the packaged files and installs an immutable tree; `launcher.mjs` owns
 the exclusive OS lease for native plugin-auth. Credentials are never written by
 the Dart UI, the model bridge, or a second supplier adapter.
+
+`providers/community` implements the native auth, usage and assisted check-in hooks for account and reward integrations. Browser authorization uses Chrome or Edge with a private profile per login. The browser retains the official session, while native auth stores its profile identifier and the verified account identity. Removing an account releases its private profile. Interactive verification opens only from an explicit action on that account. Other integrations use the provider's device authorization (Codely) or the user's official API key (Qiniu). The host's optional interactive flag, typed balance/receipt units and profile cleanup hook are captured in `patches/community-rewards.patch`. See the [dated source and acceptance record](../docs/verification/2026-11-29-community-rewards.md).
 
 Before starting Bun, `pluginHostEnvironment` supplies the OS manual HTTP/HTTPS proxy when
 the process has no explicit proxy environment. macOS reads `scutil --proxy`;

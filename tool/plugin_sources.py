@@ -45,10 +45,15 @@ def verify(root):
         meta = json.loads((directory / 'package.json').read_text(encoding='utf-8'))
         if package['spec'] != meta['name'] + '@' + meta['version']:
             raise ValueError('Package pin differs from metadata')
-        for path in meta['files']:
+        owned = verified
+        if package.get('source') == 'local':
+            if directory.parent != runtime / 'providers':
+                raise ValueError('Invalid local package directory')
+            owned = set(manifest['localFiles'])
+        for path in ['package.json', *meta['files']]:
             if not (directory / path).is_file():
                 raise ValueError('Missing package file: ' + path)
-            if (directory / path).relative_to(runtime).as_posix() not in verified:
+            if (directory / path).relative_to(runtime).as_posix() not in owned:
                 raise ValueError('Unverified package file: ' + path)
     assets = re.findall(r'^    - (.+)$', (root / 'pubspec.yaml').read_text(encoding='utf-8'), re.M)
     for path in [runtime / 'upstream.lock.json',
