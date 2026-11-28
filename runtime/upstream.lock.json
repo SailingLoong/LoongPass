@@ -102,7 +102,12 @@
       "name": "community-accounts",
       "spec": "@loongpass/community-accounts@1.0.0",
       "target": "providers/community",
-      "source": "local"
+      "source": "local",
+      "upstreamPackages": [
+        "astudio",
+        "bailucode",
+        "codearts"
+      ]
     }
   ],
   "files": [

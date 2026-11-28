@@ -164,6 +164,30 @@ test('Qiniu admits only Conatus Free and reports used tokens for this key', asyn
   expect(p.auth.checkin).toBeUndefined()
 })
 
+test('Qiniu forwards only the selected free chat request, preserving its bytes and stream', async () => {
+  const body = JSON.stringify({ model: 'qiniu/conatus-free', stream: true, messages: [{ role: 'user', content: 'fixture' }] })
+  const endpoint = 'https://api.qnaigc.com/v1/chat/completions'
+  let calls = 0
+  const plugin = qiniuPlugin({}, { fetch: async request => {
+    calls++
+    expect(request.url).toBe(endpoint)
+    expect(request.redirect).toBe('error')
+    expect(request.headers.get('authorization')).toBe('Bearer local-fixture')
+    expect(request.headers.has('x-api-key')).toBe(false)
+    expect(await request.text()).toBe(body)
+    return new Response('data: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } })
+  } })
+  const { fetch: forward } = await plugin.auth.loader(async () => ({ key: 'local-fixture' }))
+  for (const [url, payload] of [[endpoint, '{}'], [endpoint, '{"model":"other"}'], [endpoint + '?model=other', body],
+    ['https://example.test/v1/chat/completions', body], ['https://api.qnaigc.com/v1/responses', body], [endpoint, 'invalid']]) {
+    await expect(forward(url, { method: 'POST', body: payload })).rejects.toThrow()
+  }
+  expect(calls).toBe(0)
+  const response = await forward(endpoint, { method: 'POST', body, headers: { 'x-api-key': 'ignored' } })
+  expect(await response.text()).toBe('data: [DONE]\n\n')
+  expect(calls).toBe(1)
+})
+
 test('explicit saved accounts retain their private profiles and never claim after an identity change', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'loongpass-account-test-')), origin = 'https://example.invalid'
   let uid = 'fixture-a', writes = 0

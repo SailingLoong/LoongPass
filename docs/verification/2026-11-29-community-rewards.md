@@ -14,7 +14,7 @@
 | 白鹿编码 | 官网登录、读取编码 Credits 和通用 API Tokens 两个钱包；用户在官方窗口完成编码签到后核对当天状态。 | 官网页面显示每日 3,500 编码 Credits。协议定向 Tokens 属另一活动，本版只确认编码活动。接口未给实际增量时只记“已领”。[官网钱包](https://bailucode.com/dashboard/) · [上游实现及评审](https://github.com/magpie-community/plugins/pull/1586) |
 | 华为云码道国内版 | 在华为云官网授权，查询积分包和 WEB 渠道投放的每日活动。用户在官方窗口完成领取后，核对当天相同活动实例的完成状态。 | 11 月 28 日起分批升级，积分制个人体验版权益为日领 50，当日有效。11 月 27 日存量记录早于切换，本次未取得新档单户入账。实际活动号和金额以个人账号为准。[当前规则](https://support.huaweicloud.com/offers-codeartsagent/codeartsagent_offers_0004.html) · [升级公告](https://www.huaweicloud.com/notice/20261120184415441.html) · [历史账号记录](https://github.com/iJetLi/dsh-providers-hub/issues/187) |
 | QuWork | 在运营方账号控制台登录。分列可用、永久和限时积分；辅助领取后核对当日状态和本次发放额。若官方要求先绑定微信，在账号中显示原因。 | 官网标明当期日签 100 积分、注册另送 1,000。公开页面与运营方接口均已核实。未取得本次单户入账。[产品官网](https://www.quwork.cn/) · [运营方控制台](https://llm.rrzu.com/login) · [社区实现](https://github.com/Practice019/magpie-quwork/tree/9eb81b7d38438fc71e53270c9be17880265042ba) |
-| 七牛云 Conatus Free | 用本人的官方 AI API Key 读取此密钥当日用量，向 Magpie 提供官方目录中的 `qiniu/conatus-free`。账号下的所有密钥共享活动额度。 | 已实名且未充值为每日 1 亿 Tokens，输入和输出合计。官方写明该模型只能消耗活动免费额度。现场目录列出 1,000,000 上下文和 128,000 最大输出；本次没有执行推理或读取个人用量。活动至 12 月 31 日。[运营方活动与 API](https://www.qiniu.com/ai/free-models/conatus-2026) · [官方在线目录](https://api.qnaigc.com/v1/models) |
+| 七牛云 Conatus Free | 用本人的官方 AI API Key 读取此密钥当日用量，向 Magpie 提供官方目录中的 `qiniu/conatus-free`。账号下的所有密钥共享活动额度。 | 已实名且未充值为每日 1 亿 Tokens，输入和输出合计。官方写明该模型只能消耗活动免费额度。现场目录列出 1,000,000 上下文和 128,000 最大输出，本次没有执行推理或读取个人用量。活动至 12 月 31 日。[运营方活动与 API](https://www.qiniu.com/ai/free-models/conatus-2026) · [官方在线目录](https://api.qnaigc.com/v1/models) |
 
 本版新增来源中，七牛提供模型连接。上述九个地区或产品的奖励在原平台使用。WPS 智点、白鹿编码 Credits、算力积分及 API Tokens 按回执保留原单位。对只出具状态的上游，界面可显示“已领取”，数量保持未知。
 
@@ -37,6 +37,6 @@ Qoder 国内与国际的普通免费体验账号从 11 月 19 日 10:00 起失�
 
 ## 版本验收
 
-在 Apple Silicon 上使用实际安装的 Chrome、隔离的账号目录和本地测试账本，验证了官方窗口交互所用的浏览器链路。相同账号重启后能读取当日记录，重复点击只有一次领取请求，另一个账号或过期活动不会提交。关闭人工验证窗口后，程序仍须读到当前账号有开放活动，并由用户再点击才能重开。白鹿样例的余额为 259.5 编码 Credits 和 38,000 API Tokens，MonkeyCode 的 101,250 个最小单位为 101.25 积分。原生宿主实际加载了发布包的十个 provider。用例及账本均保存在测试源码中。[浏览器用例](../../test/native_community_browser.test.mjs) · [账号与金额用例](../../test/native_community_rewards.test.mjs) · [领取事务用例](../../test/plugin_rewards_test.dart)
+在 Apple Silicon 上使用实际安装的 Chrome、隔离的账号目录和本地测试账本，验证了官方窗口交互所用的浏览器链路。相同账号重启后能读取当日记录，重复点击只有一次领取请求，另一个账号或过期活动不会提交。关闭人工验证窗口后，程序仍须读到当前账号有开放活动，并由用户再点击才能重开。白鹿样例的余额为 259.5 编码 Credits 和 38,000 API Tokens，MonkeyCode 的 101,250 个最小单位为 101.25 积分。原生宿主实际加载了发布包的十个 provider，并用隔离密钥和模拟官方目录走过七牛的登录、账号绑定和模型发现。合成请求覆盖免费模型的标准流式转发，以及阻止请求正文选择其他型号、改用其他接口或跟随重定向。用例及账本均保存在测试源码中。[浏览器用例](../../test/native_community_browser.test.mjs) · [账号与金额用例](../../test/native_community_rewards.test.mjs) · [领取事务用例](../../test/plugin_rewards_test.dart)
 
 上述测试没有使用个人生产账号或调用计费 API。官网文案、未登录接口响应、领取按钮与历史社区账本各自只能证明对应环节。这里列出的新渠道尚无这版 LoongPass 在个人生产账号下完成授权、辅助领取及官方到账的全链路实录。桌面构建和发布窗口检查的运行结果可在对应版本的发布工作流中查看。[桌面发布工作流](https://github.com/SailingLoong/LoongPass/actions/workflows/macos-beta.yml)

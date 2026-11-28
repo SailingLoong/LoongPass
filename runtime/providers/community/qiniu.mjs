@@ -13,7 +13,8 @@ export function qiniuPlugin(_host, options = {}) {
     if (!response.ok) throw new Error('七牛用量暂时无法核对')
     const reply = await response.json()
     if (reply?.status !== true || !Array.isArray(reply.data)) throw new Error('七牛用量暂时无法核对')
-    const row = reply.data.find(entry => entry?.id === modelId)
+    const row = reply.data.find(entry => entry?.id === modelId &&
+          (entry.service_status === undefined || entry.service_status === 'available'))
     const windows = []
     for (const item of row?.items ?? []) {
       const scale = { ktoken: 1000, token: 1, mtoken: 1_000_000 }[String(item.unit).toLowerCase()]
@@ -41,7 +42,22 @@ export function qiniuPlugin(_host, options = {}) {
         },
       }],
       async usage(getAuth) { return usage((await getAuth()).key) },
-      async loader(getAuth) { return { baseURL: api + '/v1', apiKey: (await getAuth()).key } },
+      async loader(getAuth) {
+        const key = (await getAuth()).key
+        return { baseURL: api + '/v1', apiKey: key, async fetch(input, init) {
+          const request = new Request(input, init)
+          const url = new URL(request.url)
+          if (request.method !== 'POST' || url.origin !== api || url.pathname !== '/v1/chat/completions' || url.search) {
+            throw new Error('请选择七牛 Conatus Free 的 Chat Completions 接口')
+          }
+          const payload = await request.clone().json()
+          if (payload?.model !== modelId) throw new Error('此账号连接仅开放 Conatus Free')
+          const headers = new Headers(request.headers)
+          headers.delete('x-api-key')
+          headers.set('authorization', 'Bearer ' + key)
+          return fetcher(new Request(request, { headers, redirect: 'error', credentials: 'omit' }))
+        } }
+      },
     },
     provider: {
       id: 'qiniu',
@@ -49,7 +65,8 @@ export function qiniuPlugin(_host, options = {}) {
         if (!auth?.key) return {}
         const response = await fetcher(api + '/v1/models', { redirect: 'error', signal: AbortSignal.timeout(7000) })
         if (!response.ok) return {}
-        const model = (await response.json()).data?.find(entry => entry?.id === modelId)
+        const model = (await response.json()).data?.find(entry => entry?.id === modelId &&
+          (entry.service_status === undefined || entry.service_status === 'available'))
         if (!model) return {}
         return { [modelId]: { id: modelId, name: modelId, free: true,
           ...(model.context_length > 0 && model.max_tokens > 0 ? { limit: { context: model.context_length, output: model.max_tokens } } : {}) } }
