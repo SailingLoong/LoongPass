@@ -77,7 +77,13 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey(SettingsSection.platforms)));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(const Key('invitation-workbuddy')));
+      final invitationButton = find.byKey(const Key('invitation-workbuddy'));
+      await Scrollable.ensureVisible(
+        tester.element(invitationButton),
+        alignment: .5,
+      );
+      await tester.pumpAndSettle();
+      expect(invitationButton.hitTestable(), findsOneWidget);
       await tester.tap(find.byKey(const Key('invitation-workbuddy')));
       await tester.pumpAndSettle();
       final invitation = tester.element(

@@ -60,6 +60,10 @@ void main() {
         'traeCn',
         'loomy',
         'codex',
+        ...ManagedApp.values
+            .skipWhile((app) => app != ManagedApp.codex)
+            .skip(1)
+            .map((app) => app.name),
       ]);
       expect(restored.isFavorite('qoderCn/same-id'), isTrue);
       expect(restored.isFavorite('qoder/same-id'), isFalse);
@@ -95,6 +99,10 @@ void main() {
         'traeCn',
         'loomy',
         'codex',
+        ...ManagedApp.values
+            .skipWhile((app) => app != ManagedApp.codex)
+            .skip(1)
+            .map((app) => app.name),
       ]);
       expect(preferences.pageSize('qoder'), 10);
       expect(preferences.themeMode, ThemeMode.system);
@@ -146,6 +154,10 @@ void main() {
         'traeCn',
         'loomy',
         'codex',
+        ...ManagedApp.values
+            .skipWhile((app) => app != ManagedApp.codex)
+            .skip(1)
+            .map((app) => app.name),
       ]);
       fail = true;
       preferences.setComfortable(true);

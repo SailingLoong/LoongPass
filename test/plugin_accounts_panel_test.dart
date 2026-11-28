@@ -204,13 +204,8 @@ class _Bindings extends Fake implements PluginZcodeRewards {
   Future<void> captureBinding(String key) async => captured.add(key);
 }
 
-class _Rewards implements PluginRewards {
-  _Rewards(this.accounts, {PluginZcodeRewards? zcode})
-    : zcode = zcode ?? PluginZcodeRewards(accounts);
-  @override
-  final PluginAccounts accounts;
-  @override
-  final PluginZcodeRewards zcode;
+class _Rewards extends PluginRewards {
+  _Rewards(super.accounts, {super.zcode}) : super(timers: false);
   int claims = 0, refreshes = 0;
   bool failRefresh = false, refreshedUsage = false;
   Completer<void>? refreshGate;

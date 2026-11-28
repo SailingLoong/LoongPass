@@ -468,13 +468,26 @@ void main() {
         final labelLeft = tester.getTopLeft(accountLabel).dx;
         for (final app in ManagedApp.values) {
           final button = find.byKey(ValueKey('app-${app.name}'));
+          await tester.scrollUntilVisible(
+            button,
+            44,
+            scrollable: find
+                .descendant(
+                  of: find.byKey(const PageStorageKey('account-app-scroll')),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          );
           final label = find.descendant(
             of: button,
-            matching: find.text(app.label),
+            matching: find.text(app.navigationLabel),
           );
           final paragraph = tester.renderObject<RenderParagraph>(label);
           final boxes = paragraph.getBoxesForSelection(
-            TextSelection(baseOffset: 0, extentOffset: app.label.length),
+            TextSelection(
+              baseOffset: 0,
+              extentOffset: app.navigationLabel.length,
+            ),
           );
           expect(paragraph.didExceedMaxLines, isFalse, reason: app.label);
           expect(
@@ -503,6 +516,17 @@ void main() {
           }
         }
         final label = find.text('MiniMax CN');
+        await tester.scrollUntilVisible(
+          label,
+          -44,
+          scrollable: find
+              .descendant(
+                of: find.byKey(const PageStorageKey('account-app-scroll')),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await tester.pumpAndSettle();
         final before = tester.getRect(label);
         final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
         await mouse.addPointer(location: tester.getCenter(label));
@@ -642,7 +666,9 @@ void main() {
           expect(tester.getRect(button), positions[section]);
         }
         expect(find.byKey(const Key('app-all')), findsNothing);
-        await tester.tap(find.byKey(const Key('app-codex')));
+        final last = find.byKey(ValueKey('app-${ManagedApp.values.last.name}'));
+        await tester.scrollUntilVisible(last, 48, scrollable: scrollable);
+        await tester.tap(last);
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('nav-models')));
         await tester.pumpAndSettle();
@@ -703,20 +729,23 @@ void main() {
       expect(find.byKey(const Key('toggle-sidebar')), findsOneWidget);
       expect(find.byKey(const Key('app-all')), findsNothing);
       expect(find.text('Qoder CN'), findsOneWidget);
+      final scroll = find
+          .descendant(
+            of: find.byKey(const PageStorageKey('account-app-scroll')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
       for (final app in ManagedApp.values) {
+        final row = find.byKey(ValueKey('app-${app.name}'));
+        await tester.scrollUntilVisible(row, 48, scrollable: scroll);
         final paragraph = tester.renderObject<RenderParagraph>(
-          find.descendant(
-            of: find.text(app.label),
-            matching: find.byType(RichText),
-          ),
+          find.descendant(of: row, matching: find.text(app.navigationLabel)),
         );
-        expect(
-          paragraph.didExceedMaxLines,
-          isFalse,
-          reason: '${app.label} should be fully visible',
-        );
+        expect(paragraph.didExceedMaxLines, isFalse, reason: app.label);
       }
-      await tester.tap(find.byKey(const Key('app-qoder')));
+      final qoder = find.byKey(const Key('app-qoder'));
+      await tester.scrollUntilVisible(qoder, -48, scrollable: scroll);
+      await tester.tap(qoder);
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('draft')), 'keep me');
       await tester.tap(find.byKey(const Key('nav-models')));

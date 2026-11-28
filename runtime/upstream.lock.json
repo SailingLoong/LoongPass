@@ -31,7 +31,22 @@
     "patches/zcode-device-ownership.patch",
     "patches/plan-wallet-scope.patch",
     "patches/credit-ledger.patch",
-    "patches/trae-settled-usage.patch"
+    "patches/trae-settled-usage.patch",
+    "patches/community-rewards.patch",
+    "providers/community/account-plugin.mjs",
+    "providers/community/astudio.mjs",
+    "providers/community/bailu.mjs",
+    "providers/community/browser.mjs",
+    "providers/community/codearts.mjs",
+    "providers/community/codely.mjs",
+    "providers/community/dumate.mjs",
+    "providers/community/index.mjs",
+    "providers/community/lingxi.mjs",
+    "providers/community/monkeycode.mjs",
+    "providers/community/package.json",
+    "providers/community/page.mjs",
+    "providers/community/qiniu.mjs",
+    "providers/community/quwork.mjs"
   ],
   "sources": {
     "magpie": {
@@ -82,6 +97,17 @@
       "name": "zcode",
       "spec": "@magpie-community/opencode-zcode-auth@0.1.70",
       "target": "vendor/plugins/zcode"
+    },
+    {
+      "name": "community-accounts",
+      "spec": "@loongpass/community-accounts@1.0.0",
+      "target": "providers/community",
+      "source": "local",
+      "upstreamPackages": [
+        "astudio",
+        "bailucode",
+        "codearts"
+      ]
     }
   ],
   "files": [
@@ -89,7 +115,7 @@
       "source": "magpie",
       "path": "internal/plugin/host.js",
       "target": "vendor/magpie/host.js",
-      "sha256": "b5172244c5e772230e0e7f179d5eacc8dcd02fa4ec8b0a87be3afbd2590a0812",
+      "sha256": "ce5419948cb4da5395c9cd4b8a08962bee522765facea5151f6e0db876cc3ca0",
       "upstreamSha256": "223444becd7e9ceb44e8dd617aed9d7bbd0f56e6fda5a2fa89e5978e97955a29"
     },
     {
@@ -390,6 +416,7 @@
     "patches/zcode-device-ownership.patch",
     "patches/plan-wallet-scope.patch",
     "patches/credit-ledger.patch",
-    "patches/trae-settled-usage.patch"
+    "patches/trae-settled-usage.patch",
+    "patches/community-rewards.patch"
   ]
 }

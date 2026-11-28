@@ -1,10 +1,11 @@
 # Native Magpie runtime
 
-`upstream.lock.json` is the source/version owner. It pins the Magpie host, all six
-complete community packages and Bun archives together. `PluginInstallation`
+`upstream.lock.json` is the source/version owner. It pins the Magpie host, six complete upstream community packages, the locally maintained account plugin and Bun archives together. `PluginInstallation`
 verifies the packaged files and installs an immutable tree; `launcher.mjs` owns
 the exclusive OS lease for native plugin-auth. Credentials are never written by
 the Dart UI, the model bridge, or a second supplier adapter.
+
+`providers/community` implements the native auth, usage and assisted check-in hooks for account and reward integrations. Browser authorization uses Chrome or Edge with a private profile per login. The browser retains the official session, while native auth stores its profile identifier and the verified account identity. Removing an account releases its private profile. Interactive verification opens only from an explicit action on that account. Other integrations use the provider's device authorization (Codely) or the user's official API key (Qiniu). The host's optional interactive flag, typed balance/receipt units and profile cleanup hook are captured in `patches/community-rewards.patch`. The local entry’s `upstreamPackages` lists the community monorepo packages to review when their contracts change. See the [dated source and acceptance record](../docs/verification/2026-11-29-community-rewards.md).
 
 Before starting Bun, `pluginHostEnvironment` supplies the OS manual HTTP/HTTPS proxy when
 the process has no explicit proxy environment. macOS reads `scutil --proxy`;
@@ -64,6 +65,7 @@ component; they are not duplicated as client or Dart protocol workarounds.
 | `usage-precision.patch` | Preserve exact MiniMax/TRAE quantities, Loomy explicit balances and Qoder package expiry and unavailable shared-pool admission. TRAE enterprise currency/credit quantities and ambiguous seat ownership remain native usage facts; Loomy spent/percentage calculation is now entirely upstream. Remove when native outputs pass the absolute-value corpus. |
 | `trae-settled-usage.patch` | Backport upstream TRAE session billing from magpie-community/plugins commit 44db729. Native responses can report a measured per-turn charge and cache read. Retire after advancing the package to include that commit. |
 | `credit-ledger.patch` | Retain dated native credit batches, date precision and Loomy read-only debit history. Use reconciled MiniMax balances and closed Loomy funding cycles for settlement. Remove when upstream publishes equivalent batch and ledger evidence. |
+| `community-rewards.patch` | Expose interactive verification, preserve native units, and release orphaned browser profiles after a known auth-store commit. Remove the individual changes when upstream provides equivalent hooks and receipt metadata. |
 | `host-usage.patch` | Keep unknown quantity fields distinct from zero. Remove when upstream normalizes those fields without fabricating numbers. |
 | `host-auth-snapshot.patch` | Read credential snapshots through native recovery/known-state semantics. Remove when upstream exposes an equivalent read-only snapshot RPC. |
 | `host-account-catalog.patch` | Support local-only discovery of provider capabilities and listing one verified account per scheduled job, including exclusion of quarantined slots before model or renewal hooks. Remove when upstream supports targeted account listings. |
