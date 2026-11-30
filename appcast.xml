@@ -5,19 +5,18 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>LoongPass</title>
         <item>
             <title>1.0.3</title>
-            <pubDate>Sat, 28 Nov 2026 23:24:45 +0000</pubDate>
-            <link>https://github.com/SailingLoong/LoongPass/releases/tag/v1.0.3-beta.67</link>
-            <sparkle:version>67</sparkle:version>
-            <sparkle:shortVersionString>1.0.3-beta.67</sparkle:shortVersionString>
+            <pubDate>Mon, 30 Nov 2026 21:59:37 +0000</pubDate>
+            <link>https://github.com/SailingLoong/LoongPass/releases/tag/v1.0.3-beta.69</link>
+            <sparkle:version>69</sparkle:version>
+            <sparkle:shortVersionString>1.0.3-beta.69</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>12.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown">LoongPass 1.0.3-beta.67
+            <description sparkle:format="markdown">LoongPass 1.0.3-beta.69
 
-- 「我的应用」新增讯飞 AStudio、百度搭子、WPS 灵犀、Codely 和 QuWork。登录后可查看余额，在活动开放时辅助领取，并核对当日或当月进度的官方回执。
-- MonkeyCode 国内版与国际版、白鹿编码、华为云码道国内版支持保存账号、查余额和核对当日奖励。在账号详情打开官方窗口完成验证或领取。网页登录使用 Chrome 或 Microsoft Edge。
-- 七牛云可用本人 API Key 接入 Conatus Free。模型目录只收录官方活动模型，账号下多个密钥共享额度，应用按此密钥展示用量。
-- Qoder 国内与国际的普通免费体验账号已停止提供每日 100 Credits。当前没有可领活动时，账号详情隐藏领取按钮。仍具备资格的试用和订阅账号按官方活动处理。
-
-免费资格、历史到账样本与账号限制案例见[本版核验记录](https://github.com/SailingLoong/LoongPass/blob/v1.0.3-beta.67/docs/verification/2026-11-29-community-rewards.md)。新增奖励来源的本次个人账号到账仍待实测。
+- 默认进入独立首页。可一键辅助签到、选择本次账号、核对本次回执，并继续使用最近的账号或模型。所有辅助签到动作旁的三角提示均可悬停、聚焦或轻点。
+- 应用和模型的子列表在各自标题下展开。切换目录时自动收起上一个，长列表可独立滚动。小窗口也可同时操作侧栏和右侧页面。
+- 应用按地区管理开放模型和设置。ZCode 可选择仅使用赠送额度（含 Start Plan），或赠送优先、允许动用已有个人 Plan。账号可单独限用赠送额度。
+- 模型来源行、账号详情和账号覆盖表均可直接开通、暂停和恢复单个账号的单个模型。首次开通只授权这一个模型，可以就地撤销。调用用量支持按实际模型和承接账号下钻。
+- 辅助签到页可添加账号，在「全部账号及原因」处理待验证或无法批量处理的账号。额度批次、客户端连接与模型页提供针对当前对象的操作。
 
 安装与升级
 
@@ -25,10 +24,10 @@ macOS 使用 LoongPass-macOS-universal.zip。Windows 提供安装版和便携 ZI
 
 macOS 使用本地签名，Windows 更新器通过 Ed25519 验证安装包。安装包 SHA-256 和构建对应的源码提交见本页的 SHA256SUMS 与 SOURCE_COMMIT。
 </description>
-            <enclosure url="https://loongpass.com/api/download/v1.0.3-beta.67/LoongPass-macOS-universal.zip" length="50030155" type="application/octet-stream" sparkle:edSignature="L4QSC/i22Q0CQ2CbkAWwyUJIHn/ApVD5QF1G9x8D3Y1rbuRSz2EscCJQkiXepwFINCC0nWzm5Xviq3ua5sdQCg=="></enclosure>
+            <enclosure url="https://loongpass.com/api/download/v1.0.3-beta.69/LoongPass-macOS-universal.zip" length="50132133" type="application/octet-stream" sparkle:edSignature="M11spLjoS10g3gi43ho8Ai6eLxEUmAA2BCTJHkwHbWpU7F+RVyc0b9SG9u3XodJGU4gYgkC7rLwx5zktq1rcAg=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: URBqQf4PGkq/qlIN8ZmP7K53JGRTL4NJ4Nu+446/3Jbn8+9j0IG5W1/24UkpVAt7dRd9wtjD2lAv1z1kc0dGBQ==
-length: 2696
+edSignature: iEiJSLLA+pnyaZ1htf/ibYKXVhY1eLsIaaBR0kBX9h44CtCNbCmC+ziowwVZM7aCupyq9iJzfIm8K+EX0WkSBQ==
+length: 2633
 -->
