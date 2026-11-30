@@ -35,44 +35,73 @@ class _Smoke extends StatefulWidget {
 
 class _SmokeState extends State<_Smoke> {
   var value = 'zcode';
-  var ticks = 0;
-  bool inspected = false;
   static const _probe = MethodChannel('loongpass.test/accessibility');
 
   @override
   void initState() {
     super.initState();
-    Timer.periodic(const Duration(seconds: 1), (timer) async {
-      if (++ticks == 6) {
-        timer.cancel();
-        if (!const bool.fromEnvironment('LEGACY_SELECTOR') && !inspected)
-          exit(2);
-        stdout.writeln('NATIVE_SELECTOR_SMOKE_PASS');
-        exit(0);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _run());
+  }
+
+  Future<void> _select(String next) async {
+    setState(() => value = next);
+    stdout.writeln('Changed selector: $next');
+    await WidgetsBinding.instance.endOfFrame;
+  }
+
+  Future<int> _expectSearchField(String query) async {
+    final elapsed = Stopwatch()..start();
+    Map<String, dynamic>? snapshot;
+    do {
+      snapshot = await _probe.invokeMapMethod<String, dynamic>(
+        'visibleTextFields',
+        query,
+      );
+      final roles = snapshot?['roles'] as List? ?? const [];
+      final fields = snapshot?['sizedFields'] as int? ?? 0;
+      // AppKit can expose the current query through the shared field editor.
+      final hasQuery = (snapshot?['field'] as Map?)?.isNotEmpty ?? false;
+      if (fields > 0 && roles.contains('AXTextField') && hasQuery) {
+        return fields;
       }
-      setState(() => value = ticks.isOdd ? 'workbuddy' : 'zcode');
-      stdout.writeln('Changed selector: $value');
-      if (!const bool.fromEnvironment('LEGACY_SELECTOR')) {
-        if (ticks == 2 || ticks == 4) {
-          unawaited(
-            Navigator.of(context).push<void>(
-              MaterialPageRoute<void>(builder: (_) => const _SearchPage()),
-            ),
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    } while (elapsed.elapsed < const Duration(seconds: 15));
+    throw StateError(
+      'Expected a sized AXTextField on the "$query" search page, saw $snapshot',
+    );
+  }
+
+  Future<void> _run() async {
+    final navigator = Navigator.of(context);
+    try {
+      if (const bool.fromEnvironment('LEGACY_SELECTOR')) {
+        for (var i = 0; i < 5; i++) {
+          await Future<void>.delayed(const Duration(seconds: 1));
+          await _select(i.isEven ? 'workbuddy' : 'zcode');
+        }
+        await Future<void>.delayed(const Duration(seconds: 1));
+      } else {
+        await _select('workbuddy');
+        for (final query in ['First search', 'Second search']) {
+          await _select('zcode');
+          final route = MaterialPageRoute<void>(
+            builder: (_) => _SearchPage(query),
           );
-        } else if (ticks == 3 || ticks == 5) {
-          final snapshot = await _probe.invokeMapMethod<String, dynamic>(
-            'visibleTextFields',
-          );
-          stdout.writeln('NATIVE_ACCESSIBILITY $snapshot');
-          final roles = snapshot?['roles'] as List? ?? const [];
-          final fields = snapshot?['sizedFields'] as int? ?? 0;
-          if (fields == 0 || !roles.contains('AXTextField')) exit(3);
-          inspected = true;
+          unawaited(navigator.push<void>(route));
+          await _expectSearchField(query);
+          await _select('workbuddy');
+          final fields = await _expectSearchField(query);
           stdout.writeln('NATIVE_TEXT_FIELD_FRAME_AND_ROLE $fields');
-          if (mounted) Navigator.of(context).pop();
+          navigator.pop();
+          await route.completed;
         }
       }
-    });
+      stdout.writeln('NATIVE_SELECTOR_SMOKE_PASS');
+      exit(0);
+    } catch (error, stack) {
+      stderr.writeln('$error\n$stack');
+      exit(1);
+    }
   }
 
   @override
@@ -96,7 +125,8 @@ class _SmokeState extends State<_Smoke> {
 }
 
 class _SearchPage extends StatefulWidget {
-  const _SearchPage();
+  const _SearchPage(this.query);
+  final String query;
 
   @override
   State<_SearchPage> createState() => _SearchPageState();
@@ -104,6 +134,14 @@ class _SearchPage extends StatefulWidget {
 
 class _SearchPageState extends State<_SearchPage> {
   final suggestions = OverlayPortalController()..show();
+  late final controller = TextEditingController(text: widget.query);
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     body: Center(
@@ -113,7 +151,10 @@ class _SearchPageState extends State<_SearchPage> {
           alignment: Alignment.bottomCenter,
           child: Text('Search suggestions'),
         ),
-        child: const SizedBox(width: 240, child: TextField(autofocus: true)),
+        child: SizedBox(
+          width: 240,
+          child: TextField(controller: controller, autofocus: true),
+        ),
       ),
     ),
   );
