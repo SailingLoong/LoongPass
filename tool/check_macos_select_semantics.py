@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise changing field values and roles through the macOS accessibility bridge."""
 import argparse
+import asyncio
 import os
 from pathlib import Path
 import re
@@ -13,8 +14,39 @@ from build_macos_release import build_lock
 from macos_flutter import BASE, SOURCE, digest, macos_flutter
 
 ROOT = Path(__file__).resolve().parents[1]
-# Allow for a cold AppKit launch and multiple asynchronous AX transitions on Intel runners.
-FIXTURE_TIMEOUT_SECONDS = 90
+
+
+async def run_fixture(command, *, env=None, idle_timeout=90):
+    """Allow a cold launch and bound the wait for each distinct native transition."""
+    process = await asyncio.create_subprocess_exec(
+        *command, env=env, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+    errors = asyncio.create_task(process.stderr.read())
+    clock = asyncio.get_running_loop().time
+    deadline = clock() + idle_timeout
+    states = set()
+    output = []
+    try:
+        while True:
+            line = await asyncio.wait_for(process.stdout.readline(), deadline - clock())
+            if not line:
+                break
+            output.append(line)
+            message = line.decode(errors='replace')
+            print(message, end='', flush=True)
+            state = message.strip()
+            if state.startswith('Checking ') and state not in states:
+                states.add(state)
+                deadline = clock() + idle_timeout
+        await asyncio.wait_for(process.wait(), deadline - clock())
+    except asyncio.TimeoutError:
+        if process.returncode is None:
+            process.kill()
+        await process.wait()
+        raise subprocess.TimeoutExpired(
+            command, idle_timeout, output=b''.join(output), stderr=await errors) from None
+    return subprocess.CompletedProcess(command, process.returncode,
+                                      b''.join(output).decode(errors='replace'),
+                                      (await errors).decode(errors='replace'))
 
 
 def main():
@@ -97,9 +129,12 @@ def main():
         (node as? NSTextField).map { [$0] } ?? node.subviews.flatMap(fields)
       }
       let sizedFields = fields(view).filter { !$0.frame.isEmpty }.count
-      result(["roles": roles.sorted(), "sizedFields": sizedFields, "values": values, "field": field])
+      result(["roles": roles.sorted(), "sizedFields": sizedFields, "values": values, "field": field,
+              "active": NSApp.isActive, "keyWindow": view.window?.isKeyWindow ?? false])
     }
     DispatchQueue.main.async {
+      self.makeKeyAndOrderFront(nil)
+      if #available(macOS 14.0, *) { NSApp.activate() }
       flutterViewController.engine.setValue(true, forKey: "semanticsEnabled")
     }""")
         window.write_text(native)
@@ -108,8 +143,7 @@ def main():
                         '--dart-define=LEGACY_SELECTOR=' + str(args.legacy).lower()],
                        cwd=fixture, env=environment, check=True)
         executable = fixture / 'build/macos/Build/Products/Release/select_smoke.app/Contents/MacOS/select_smoke'
-        result = subprocess.run([str(executable)], capture_output=True, text=True, timeout=FIXTURE_TIMEOUT_SECONDS)
-        print(result.stdout, end='')
+        result = asyncio.run(run_fixture([str(executable)], env=environment))
         assert 'Invalid engine handle' not in result.stderr, result.stderr
         if args.legacy:
             assert result.returncode != 0 and 'startEditing' in result.stderr, result.stderr
@@ -124,22 +158,21 @@ def main():
         for field in ('calendar', 'selectable', 'readOnly', 'disabled', 'disabledSemantics'):
             print(f'Checking native {field}', flush=True)
             try:
-                check = subprocess.run([str(executable)], capture_output=True, text=True,
-                                       timeout=FIXTURE_TIMEOUT_SECONDS,
-                                       env=dict(environment, LOONGPASS_TEST_FIELD=field))
+                check = asyncio.run(run_fixture([str(executable)],
+                                    env=dict(environment, LOONGPASS_TEST_FIELD=field)))
             except subprocess.TimeoutExpired as error:
                 output = (error.stdout or b'') + (error.stderr or b'')
-                failures.append(f'{field} timed out after {error.timeout}s:\n{output.decode(errors="replace")}')
+                failures.append(f'{field} made no progress for {error.timeout}s:\n{output.decode(errors="replace")}')
                 continue
             if args.legacy:
                 passed = check.returncode != 0 and 'AXPlatformNodeCocoa startEditing' in check.stderr
             else:
                 passed = (check.returncode == 0 and f'NATIVE_FIELD_PASS {field}' in check.stdout
                           and 'Failed to update ui::AXTree' not in check.stderr)
-            if passed:
-                print(f'Confirmed original {field} crash' if args.legacy else check.stdout.strip())
-            else:
+            if not passed:
                 failures.append(f'{field} (exit {check.returncode}): {check.stdout}\n{check.stderr}')
+            elif args.legacy:
+                print(f'Confirmed original {field} crash')
         if failures:
             raise SystemExit('\n'.join(failures))
 
