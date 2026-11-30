@@ -45,6 +45,7 @@ for check in sorted((root / "test").glob("*checks.py")):
     run([sys.executable, str(check)])
 
 if sys.platform == "darwin":
+    run([sys.executable, 'test/native_fixture_progress_test.py'])
     with tempfile.TemporaryDirectory(prefix="loongpass-native-checks-") as scratch:
         sparkle = os.environ.get('SPARKLE_FRAMEWORK_ROOT', str(root / 'build/macos/SourcePackages/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64'))
         update_driver = str(Path(scratch) / 'update-driver-checks')

@@ -50,6 +50,8 @@ class _SmokeState extends State<_Smoke> {
   }
 
   Future<int> _expectSearchField(String query) async {
+    stdout.writeln('Checking "$query" search field with $value selected');
+    await stdout.flush();
     final elapsed = Stopwatch()..start();
     Map<String, dynamic>? snapshot;
     do {
