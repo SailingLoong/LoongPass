@@ -38,6 +38,11 @@ class _ReadOnlyFieldSmokeState extends State<ReadOnlyFieldSmoke> {
     String? selection,
   }) async {
     stdout.writeln('Checking ${widget.field} for $role with "$value"');
+    // AppKit receives the new role, value and selection from a rendered frame.
+    // A paused desktop window can still answer probes with its previous tree.
+    final binding = WidgetsBinding.instance;
+    binding.scheduleFrame();
+    await binding.endOfFrame;
     Map<String, dynamic>? snapshot;
     for (var attempt = 0; attempt < 60; attempt++) {
       snapshot = await probe.invokeMapMethod<String, dynamic>(
