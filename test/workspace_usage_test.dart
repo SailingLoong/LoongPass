@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show SemanticsAction;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -50,7 +51,8 @@ Map<String, dynamic> ledger(DateTime date, {int calls = 3}) {
 }
 
 class FixtureUsage extends MagpieUsage {
-  FixtureUsage() : super(clock: () => DateTime(2026, 11, 25, 12));
+  FixtureUsage({DateTime? now})
+    : super(clock: () => now ?? DateTime(2026, 11, 25, 12));
   @override
   UsageDay? day(DateTime date) => UsageDay.fromLedger(
     date,
@@ -151,6 +153,40 @@ void main() {
       }
     }
   });
+
+  testDesktopWidgets(
+    'selecting a timeline date through accessibility updates the day',
+    (tester) async {
+      final today = DateTime.now();
+      final month = '${today.year}/${today.month}';
+      final usage = FixtureUsage(now: DateTime(today.year, today.month, 25, 12));
+      final accounts = WorkspaceFixtureAccounts();
+      addTearDown(usage.dispose);
+      addTearDown(accounts.dispose);
+      await tester.pumpWidget(
+        DesktopTestApp(
+          home: WorkspaceUsageSummary(usage: usage, accounts: accounts),
+        ),
+      );
+      await tester.tap(find.text('近 7 天到期未用'));
+      await tester.pumpAndSettle();
+      final picker = find.semantics.byLabel('$month/25');
+      expect(picker.evaluate().single.flagsCollection.isButton, isTrue);
+      tester.semantics.performAction(picker, SemanticsAction.tap);
+      await tester.pumpAndSettle();
+      final day = find.semantics.byLabel(
+        RegExp('${today.year}年${today.month}月24日'),
+      );
+      tester.semantics.performAction(day, SemanticsAction.tap);
+      await tester.pumpAndSettle();
+      expect(find.semantics.byLabel('$month/24'), findsOne);
+      expect(find.text('${today.month} 月 24 日 全天'), findsOneWidget);
+    },
+    variant: TargetPlatformVariant({
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+    }),
+  );
 
   testDesktopWidgets(
     'overview opens the chosen metric, drills into hours and returns',

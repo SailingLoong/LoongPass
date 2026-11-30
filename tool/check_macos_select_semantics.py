@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise selector changes through the real macOS accessibility bridge."""
+"""Exercise changing field values and roles through the macOS accessibility bridge."""
 import argparse
 import os
 from pathlib import Path
@@ -10,7 +10,7 @@ import sys
 import tempfile
 
 from build_macos_release import build_lock
-from macos_flutter import macos_flutter
+from macos_flutter import BASE, SOURCE, digest, macos_flutter
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -21,7 +21,12 @@ def main():
     args = parser.parse_args()
     if sys.platform != 'darwin':
         parser.error('This check requires the macOS embedder')
-    flutter = str(macos_flutter())
+    if args.legacy:
+        flutter = shutil.which(os.environ.get('FLUTTER_BIN') or 'flutter')
+        if not flutter or digest(Path(flutter).resolve().parents[1] / SOURCE) != BASE:
+            parser.error('--legacy requires FLUTTER_BIN to point to the unmodified pinned Flutter SDK')
+    else:
+        flutter = str(macos_flutter())
     environment = dict(os.environ, PUB_HOSTED_URL='https://pub.dev')
     lock = (ROOT / 'pubspec.lock').read_text()
 
@@ -41,6 +46,7 @@ def main():
             "flutter:\n  uses-material-design: true\n")
         shutil.copy2(ROOT / 'pubspec.lock', fixture / 'pubspec.lock')
         shutil.copy2(ROOT / 'lib/select_field_semantics.dart', fixture / 'lib/select_field_semantics.dart')
+        shutil.copy2(ROOT / 'tool/read_only_field_smoke.dart', fixture / 'lib/read_only_field_smoke.dart')
         source = (ROOT / 'tool/select_semantics_smoke.dart').read_text()
         source = source.replace("'../lib/select_field_semantics.dart'", "'select_field_semantics.dart'")
         (fixture / 'lib/main.dart').write_text(source)
@@ -52,17 +58,30 @@ def main():
         native = native.replace(needle, needle + """
     let probe = FlutterMethodChannel(name: "loongpass.test/accessibility",
                                      binaryMessenger: flutterViewController.engine.binaryMessenger)
-    probe.setMethodCallHandler { [weak flutterViewController] _, result in
+    probe.setMethodCallHandler { [weak flutterViewController] call, result in
       guard let view = flutterViewController?.view else { result(0); return }
       // AppKit materializes Flutter's native editable fields when an AX client
       // accesses their parents. Exercise the same public traversal first.
       var roles = Set<String>()
+      var values = [String: [String]]()
+      var field = [String: Any]()
       var seen = Set<ObjectIdentifier>()
       func visit(_ node: NSObject) {
         guard seen.insert(ObjectIdentifier(node)).inserted else { return }
         let role = NSSelectorFromString("accessibilityRole")
         if node.responds(to: role), let value = node.perform(role)?.takeUnretainedValue() as? String {
           roles.insert(value)
+          let axValue = NSSelectorFromString("accessibilityValue")
+          if node.responds(to: axValue),
+             let text = node.perform(axValue)?.takeUnretainedValue() as? String {
+            values[value, default: []].append(text)
+            if text == call.arguments as? String, let ax = node as? NSAccessibilityProtocol {
+              field["enabled"] = ax.isAccessibilityEnabled()
+              if ax.accessibilitySelectedTextRange().length > 0 {
+                field["selection"] = ax.accessibilitySelectedText()
+              }
+            }
+          }
         }
         let selector = NSSelectorFromString("accessibilityChildren")
         if node.responds(to: selector),
@@ -76,7 +95,7 @@ def main():
         (node as? NSTextField).map { [$0] } ?? node.subviews.flatMap(fields)
       }
       let sizedFields = fields(view).filter { !$0.frame.isEmpty }.count
-      result(["roles": roles.sorted(), "sizedFields": sizedFields])
+      result(["roles": roles.sorted(), "sizedFields": sizedFields, "values": values, "field": field])
     }
     DispatchQueue.main.async {
       flutterViewController.engine.setValue(true, forKey: "semanticsEnabled")
@@ -99,6 +118,21 @@ def main():
             assert 'NATIVE_SELECTOR_SMOKE_PASS' in result.stdout, result.stderr
             assert result.stdout.count('NATIVE_TEXT_FIELD_FRAME_AND_ROLE') == 2, result.stdout
             print('Native selectors, search field frames and accessibility roles passed')
+        failures = []
+        for field in ('calendar', 'selectable', 'readOnly', 'disabled', 'disabledSemantics'):
+            check = subprocess.run([str(executable)], capture_output=True, text=True, timeout=30,
+                                   env=dict(environment, LOONGPASS_TEST_FIELD=field))
+            if args.legacy:
+                passed = check.returncode != 0 and 'AXPlatformNodeCocoa startEditing' in check.stderr
+            else:
+                passed = (check.returncode == 0 and f'NATIVE_FIELD_PASS {field}' in check.stdout
+                          and 'Failed to update ui::AXTree' not in check.stderr)
+            if passed:
+                print(f'Confirmed original {field} crash' if args.legacy else check.stdout.strip())
+            else:
+                failures.append(f'{field} (exit {check.returncode}): {check.stdout}\n{check.stderr}')
+        if failures:
+            raise SystemExit('\n'.join(failures))
 
 
 if __name__ == '__main__':

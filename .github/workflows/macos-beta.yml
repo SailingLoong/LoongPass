@@ -39,7 +39,7 @@ jobs:
           flutter-version: ${{ steps.flutter.outputs.version }}
           channel: stable
           cache: true
-      - name: Select macOS Flutter framework with upstream accessibility fixes
+      - name: Select the pinned macOS Flutter framework
         run: |
           sdk_bin=$(python3 tool/macos_flutter.py)
           echo "$sdk_bin" >> "$GITHUB_PATH"
@@ -71,8 +71,7 @@ jobs:
       - name: Open the release window on the clean macOS runner
         if: env.PACKAGE_APP == 'true'
         run: swift tool/check_macos_window.swift build/macos/Build/Products/Release/LoongPass.app
-      - name: Check native macOS selector accessibility
-        if: env.PACKAGE_APP == 'true'
+      - name: Check native macOS field accessibility
         run: python3 tool/check_macos_select_semantics.py
       - name: Package source-matched app
         if: env.PACKAGE_APP == 'true'

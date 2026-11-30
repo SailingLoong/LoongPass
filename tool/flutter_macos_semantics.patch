@@ -1,9 +1,10 @@
 Flutter macOS framework backports, Copyright The Flutter Authors. BSD-3-Clause.
 https://github.com/flutter/flutter/commit/b304cf18b6864d141cf08e26a07898901cddb4b5
 https://github.com/flutter/flutter/commit/feab0e0aa5679936d27bbed0b51ea3def7d2ee23
+LoongPass compatibility for Flutter issue https://github.com/flutter/flutter/issues/196761
 
 diff --git a/packages/flutter/lib/src/semantics/semantics.dart b/packages/flutter/lib/src/semantics/semantics.dart
-index e56f2f0..320ca16 100644
+index e56f2f0..a7cdace 100644
 --- a/packages/flutter/lib/src/semantics/semantics.dart
 +++ b/packages/flutter/lib/src/semantics/semantics.dart
 @@ -2997,6 +2997,11 @@ class SemanticsNode with DiagnosticableTreeMixin {
@@ -172,7 +173,28 @@ index e56f2f0..320ca16 100644
    }
 
    Int32List _childrenIdInHitTestOrder() {
-@@ -4306,7 +4360,7 @@ class SemanticsNode with DiagnosticableTreeMixin {
+@@ -4232,9 +4286,19 @@ class SemanticsNode with DiagnosticableTreeMixin {
+       }
+     }
+
++    // The macOS embedder creates a generic AX object for read-only or disabled
++    // text fields. Sending the editable field role makes VALUE_CHANGED call
++    // FlutterTextField.startEditing on that generic object (flutter/flutter#196761).
++    SemanticsFlags flags = data.flagsCollection;
++    if (!kIsWeb &&
++        defaultTargetPlatform == TargetPlatform.macOS &&
++        flags.isTextField &&
++        (flags.isReadOnly || flags.isEnabled == Tristate.isFalse)) {
++      flags = flags.copyWith(isTextField: false);
++    }
+     builder.updateNode(
+       id: id,
+-      flags: data.flagsCollection,
++      flags: flags,
+       actions: data.actions,
+       rect: data.rect,
+       identifier: data.identifier,
+@@ -4306,7 +4370,7 @@ class SemanticsNode with DiagnosticableTreeMixin {
          // order, is the child of the traversal child. In this case, no grafting
          // needed, otherwise, it will cause infinite loop.
          SemanticsNode? traversalParent =
@@ -181,7 +203,7 @@ index e56f2f0..320ca16 100644
          final int? traversalParentId = traversalParent?.id;
          while (traversalParent != null) {
            if (traversalParent == child) {
-@@ -5100,9 +5154,31 @@ class SemanticsOwner extends ChangeNotifier {
+@@ -5100,9 +5164,31 @@ class SemanticsOwner extends ChangeNotifier {
            }
          }
 
@@ -215,7 +237,7 @@ index e56f2f0..320ca16 100644
          // Clean up the node from the value set in owner._traversalChildNodes.
          for (final Set<SemanticsNode> childSet in _traversalChildNodes.values) {
            childSet.removeWhere((SemanticsNode oldNode) => node == oldNode);
-@@ -5140,6 +5216,36 @@ class SemanticsOwner extends ChangeNotifier {
+@@ -5140,6 +5226,36 @@ class SemanticsOwner extends ChangeNotifier {
                parentNode._markDirty();
              }
            }
@@ -252,7 +274,7 @@ index e56f2f0..320ca16 100644
          }
        }
      }
-@@ -5165,7 +5271,16 @@ class SemanticsOwner extends ChangeNotifier {
+@@ -5165,7 +5281,16 @@ class SemanticsOwner extends ChangeNotifier {
        // which happens e.g. when the node is no longer contributing
        // semantics).
        if (node._dirty && node.attached) {
