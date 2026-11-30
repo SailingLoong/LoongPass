@@ -3,10 +3,9 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
 
 import 'app_order_item.dart';
-import 'invitation_settings.dart';
-import 'invitation_settings_panel.dart';
-import 'managed_app.dart';
 import 'ui_preferences.dart';
+import 'workspace_rows.dart';
+import 'workspace_controls.dart';
 
 class SettingsOption extends StatelessWidget {
   const SettingsOption({
@@ -118,93 +117,54 @@ class _Choice<T> extends StatelessWidget {
 }
 
 class SettingsAppearance extends StatelessWidget {
-  const SettingsAppearance({super.key, required this.preferences});
+  const SettingsAppearance({
+    super.key,
+    required this.preferences,
+    this.openOrder,
+    this.orderKey,
+  });
   final UiPreferences preferences;
+  final VoidCallback? openOrder;
+  final Key? orderKey;
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      SettingsOption(
-        title: '主题',
-        control: _Choice(
-          key: const Key('appearance-theme'),
-          value: preferences.themeMode,
-          options: const {
-            ThemeMode.system: '跟随系统',
-            ThemeMode.light: '浅色',
-            ThemeMode.dark: '深色',
-          },
-          onChange: preferences.setTheme,
-        ),
+  Widget build(BuildContext context) => WorkspaceList([
+    WorkspaceRow(
+      '外观',
+      subtitle: '当前显示方案',
+      marker: const WorkspaceMarker(FLucideIcons.sun),
+      end: _Choice(
+        key: const Key('appearance-theme'),
+        value: preferences.themeMode,
+        options: const {
+          ThemeMode.system: '跟随系统',
+          ThemeMode.light: '浅色',
+          ThemeMode.dark: '深色',
+        },
+        onChange: preferences.setTheme,
       ),
-      SettingsOption(
-        title: '账号行距',
-        control: _Choice(
-          key: const Key('account-row-density'),
-          value: preferences.comfortable,
-          options: const {false: '紧凑', true: '舒适'},
-          onChange: preferences.setComfortable,
-        ),
+    ),
+    WorkspaceRow(
+      '侧栏',
+      subtitle: '点一级目录自动展开子项，同一时间最多展开一组。',
+      marker: const WorkspaceMarker(FLucideIcons.panelLeft),
+      end: WorkspaceAction('应用排序', openOrder, key: orderKey, link: true),
+    ),
+    WorkspaceRow(
+      '账号行距',
+      marker: const WorkspaceMarker(FLucideIcons.list),
+      end: _Choice(
+        key: const Key('account-row-density'),
+        value: preferences.comfortable,
+        options: const {false: '紧凑', true: '舒适'},
+        onChange: preferences.setComfortable,
       ),
-    ],
-  );
+    ),
+  ]);
 }
 
 class SettingsPlatforms extends StatelessWidget {
-  const SettingsPlatforms({
-    super.key,
-    required this.preferences,
-    required this.invitations,
-    required this.draftFor,
-  });
+  const SettingsPlatforms({super.key, required this.preferences});
   final UiPreferences preferences;
-  final Map<ManagedApp, InvitationSettings> invitations;
-  final TextEditingController Function(InvitationSettings) draftFor;
-
-  Future<void> _edit(
-    BuildContext context,
-    ManagedApp app,
-    InvitationSettings settings,
-  ) => showFDialog<void>(
-    context: context,
-    builder: (context, style, animation) => FDialog(
-      animation: animation,
-      constraints: const BoxConstraints(maxWidth: 448),
-      builder: (context, style) => SingleChildScrollView(
-        padding: const EdgeInsets.all(22),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              '${app.label} 邀请设置',
-              style: context.theme.typography.display.xl.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 12),
-            InvitationSettingsPanel(
-              key: ValueKey(app),
-              settings: settings,
-              controller: draftFor(settings),
-            ),
-            const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerRight,
-              child: FButton(
-                size: FButtonSizeVariant.sm,
-                variant: FButtonVariant.outline,
-                mainAxisSize: MainAxisSize.min,
-                onPress: () => Navigator.of(context).pop(),
-                child: const Text('关闭'),
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-
   @override
   Widget build(BuildContext context) {
     final titleStyle = context.theme.typography.display.lg.copyWith(
@@ -218,7 +178,7 @@ class SettingsPlatforms extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text(
-              '平台顺序',
+              '应用排序',
               key: const Key('platform-order-settings'),
               style: titleStyle,
             ),
@@ -264,23 +224,6 @@ class SettingsPlatforms extends StatelessWidget {
             );
           },
         ),
-        if (invitations.isNotEmpty) ...[
-          const SizedBox(height: 24),
-          Text('邀请设置', style: titleStyle),
-          for (final entry in invitations.entries)
-            SettingsOption(
-              title: entry.key.label,
-              control: FButton(
-                key: ValueKey('invitation-${entry.key.name}'),
-                size: FButtonSizeVariant.sm,
-                variant: FButtonVariant.outline,
-                mainAxisSize: MainAxisSize.min,
-                semanticsLabel: '编辑 ${entry.key.label} 邀请设置',
-                onPress: () => _edit(context, entry.key, entry.value),
-                child: const Text('编辑'),
-              ),
-            ),
-        ],
       ],
     );
   }

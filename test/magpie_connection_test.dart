@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/magpie_connection.dart';
 import '../lib/plugin_accounts.dart';
+import '../lib/plugin_model_catalog.dart' show PluginModelBinding;
+import '../lib/plugin_model_quota.dart';
 import '../lib/plugin_model_service.dart';
 import 'magpie_fixture.dart';
 
@@ -109,6 +111,52 @@ void main() {
     'local-grant',
     true,
   );
+  test('explicit client test targets exactly the selected account and native model', () async {
+    final calls = <List<String>>[];
+    var url = 'http://127.0.0.1:7777';
+    final client = MagpieConnection(
+      run: (args, {input}) async {
+        calls.add(args);
+        if (args.first == 'status')
+          return jsonEncode({'running': true, 'url': url});
+        return 'LOONGPASS_OK';
+      },
+    );
+    final b = PluginModelBinding(
+      grant,
+      {'id': 'glm-5.3-trial'},
+      true,
+      pluginModelQuota(null, 'glm-5.3-trial', DateTime(2026, 11, 25)),
+    );
+    expect(await client.testClaudeSource(b), isTrue);
+    expect(calls, [
+      ['status', '--json'],
+      [
+        'claude',
+        'run',
+        '--bare',
+        '--no-session-persistence',
+        '--tools',
+        '',
+        '--strict-mcp-config',
+        '--max-turns',
+        '1',
+        '--model',
+        'loongpass/accounts/zcode%23saved/zcode/glm-5.3-trial',
+        '--output-format',
+        'text',
+        '-p',
+        'Reply with only LOONGPASS_OK.',
+      ],
+    ]);
+    calls.clear();
+    url = 'https://example.invalid';
+    await expectLater(client.testClaudeSource(b), throwsFormatException);
+    expect(calls, [
+      ['status', '--json'],
+    ]);
+  });
+
   test(
     'native connection retires only owned legacy sources after verification',
     () async {

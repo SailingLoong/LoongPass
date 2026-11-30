@@ -70,6 +70,12 @@ class PluginModelService extends ChangeNotifier {
         _rows[account.key]?['token'] ?? '',
         _rows[account.key]?['enabled'] == true &&
             _rows[account.key]?['registrationId'] == account.registrationId,
+        selectedModels:
+            _rows[account.key]?['registrationId'] == account.registrationId
+            ? (_rows[account.key]?['selectedModels'] as List?)
+                  ?.whereType<String>()
+                  .toSet()
+            : null,
       ),
   ]);
 
@@ -185,6 +191,9 @@ class PluginModelService extends ChangeNotifier {
         }
         final old = rows[ref.key] as Map?;
         rows[ref.key] = {
+          if (old?['registrationId'] == ref.id &&
+              old?['selectedModels'] != null)
+            'selectedModels': old!['selectedModels'],
           'token': old?['registrationId'] == ref.id ? old!['token'] : _token(),
           'enabled': value,
           'registrationId': ref.id,
@@ -208,16 +217,127 @@ class PluginModelService extends ChangeNotifier {
     return routing;
   }
 
-  Future<void> setModelAccountEnabled(String id, String account, bool value) =>
+  Future<void> setAppModel(String provider, String id, bool value) =>
       _edit((data) {
-        final model = catalog.singleWhere((model) => model.id == id);
-        if (!model.bindings.any((binding) => binding.account.key == account)) {
-          throw StateError('Account does not serve this model');
+        final model = catalog.singleWhere((m) => m.id == id && m.official);
+        if (!model.bindings.any((b) => b.account.provider == provider)) {
+          throw StateError('Model is not supplied by this application');
         }
-        final routing = _routingForEdit(data);
-        final rows = routing.putIfAbsent('accounts', () => {}) as Map;
-        (rows.putIfAbsent(id, () => {}) as Map)[account] = value;
+        final policy = _appPolicy(data, provider);
+        (policy.putIfAbsent('models', () => {}) as Map)[id] = value;
       });
+
+  Future<void> setAppGiftOnly(bool value) =>
+      _edit((data) => _appPolicy(data, 'zcode')['giftOnly'] = value);
+
+  Map _appPolicy(Map<String, dynamic> data, String provider) {
+    final apps =
+        _routingForEdit(data).putIfAbsent('applications', () => {}) as Map;
+    return apps.putIfAbsent(provider, () => {}) as Map;
+  }
+
+  Future<void> setModelAccountEnabled(String id, String account, bool value) {
+    final registration = accounts.accounts
+        .singleWhere((a) => a.key == account)
+        .registration;
+    return setSourceParticipation(id, registration, value).then((_) {});
+  }
+
+  /// Saves this account/model pair. Undo is bound to the observed registration
+  /// and restores a dormant grant only while no other model was added to it.
+  Future<Future<void> Function()> setSourceParticipation(
+    String id,
+    AccountRegistration registration,
+    bool value,
+  ) async {
+    final key = registration.key;
+    Map? previous, written;
+    Map? copy(Map? row) =>
+        row == null ? null : jsonDecode(jsonEncode(row)) as Map;
+    Map? member(Map data) => (data['grants'] as Map?)?[key] as Map?;
+    bool? previousOverride;
+    void toggle(Map<String, dynamic> data, bool active) {
+      final group = data['grants'] as Map;
+      final row = member(data);
+      final same = row?['registrationId'] == registration.id;
+      if (!same || row?['enabled'] != true) {
+        if (active)
+          group[key] = {
+            'registrationId': registration.id,
+            'enabled': true,
+            'token': same ? row!['token'] : _token(),
+            'selectedModels': [id],
+          };
+      } else if (row!['selectedModels'] case final List selected) {
+        final ids = selected.whereType<String>().toSet();
+        active ? ids.add(id) : ids.remove(id);
+        row['selectedModels'] = ids.toList();
+        if (ids.isEmpty) row['enabled'] = false;
+      } else {
+        final byModel =
+            _routingForEdit(data).putIfAbsent('accounts', () => {}) as Map;
+        (byModel.putIfAbsent(id, () => {}) as Map)[key] = active;
+      }
+    }
+
+    await _edit((data) {
+      final sources = catalog
+          .where((m) => m.id == id && m.official)
+          .expand((m) => m.bindings)
+          .where((b) => b.account.registration == registration);
+      if (sources.isEmpty ||
+          value &&
+              !sources.any(
+                (b) =>
+                    !b.grant.authorizationRequired &&
+                    b.appAllowsModel &&
+                    b.fundingAllowed &&
+                    b.account.catalogObserved &&
+                    b.status != ModelQuotaStatus.exhausted &&
+                    b.status != ModelQuotaStatus.expired,
+              ))
+        throw StateError('Account cannot serve this model');
+      previous = copy(member(data));
+      previousOverride = data['routing']?['accounts']?[id]?[key] as bool?;
+      toggle(data, value);
+      written = copy(member(data));
+    });
+    return () => _edit((data) {
+      final row = member(data);
+      if (!accounts.accounts.any((a) => a.registration == registration) ||
+          row?['registrationId'] != registration.id)
+        throw StateError('Account registration changed');
+      if (jsonEncode(row) == jsonEncode(written)) {
+        if (written?['selectedModels'] is List) {
+          final rows = data['grants'] as Map;
+          if (previous == null ||
+              previous!['registrationId'] != registration.id) {
+            rows.remove(key);
+          } else {
+            rows[key] = previous;
+          }
+        } else {
+          final rules = _routingForEdit(data)['accounts']?[id] as Map?;
+          if (rules?[key] != value)
+            throw StateError('Account participation changed');
+          if (previousOverride == null) {
+            rules?.remove(key);
+          } else {
+            rules![key] = previousOverride;
+          }
+        }
+      } else {
+        // Preserve independent choices made since this edit. A whole-account
+        // authorization or identity replacement supersedes the old undo.
+        final ids = row?['selectedModels'];
+        if (row?['enabled'] != true ||
+            ids is! List ||
+            ids.contains(id) != value)
+          throw StateError('Account participation changed');
+        toggle(data, !value);
+      }
+    });
+  }
 
   // Magpie owns display order. Keep its last observed order for offline views
   // and as the initial order when restoring groups on a new installation.
@@ -443,7 +563,7 @@ class PluginModelService extends ChangeNotifier {
       }
       // The native ZCode plugin chooses the debit path from the Messages
       // body. A cached bridge marker alone cannot enforce a spending choice.
-      if (binding.account.zcodeGiftOnly) {
+      if (binding.onlyGiftFunds) {
         final message = jsonDecode(utf8.decode(payload));
         final url = Uri.parse(body['url'] as String);
         if (message is! Map ||
@@ -602,4 +722,11 @@ class PluginModelService extends ChangeNotifier {
     await _writes;
     super.dispose();
   }
+}
+
+extension ApplicationModelPolicy on PluginModelService {
+  bool allowsModel(String provider, String id) =>
+      appModelAllowed(routingSettings, provider, id);
+  bool giftOnlyForApp(String provider) =>
+      appUsesGiftOnly(routingSettings, provider);
 }

@@ -9,8 +9,19 @@ FThemeData loongPassDesignTheme(Brightness brightness) {
   final base = brightness == Brightness.dark
       ? FTheme.neutral.dark.desktop
       : FTheme.neutral.light.desktop;
+  final palette = DesktopPalette.of(brightness);
+  final dark = brightness == Brightness.dark;
+  final colors = base.colors.copyWith(
+    primary: palette.brand,
+    primaryForeground: palette.brandForeground,
+    foreground: Color(dark ? 0xffe9edf5 : 0xff192337),
+    background: Color(dark ? 0xff191d25 : 0xffffffff),
+    mutedForeground: Color(dark ? 0xffb3bece : 0xff536378),
+    border: Color(dark ? 0xff374150 : 0xffdce1e8),
+    muted: Color(dark ? 0xff202732 : 0xfff7f9fc),
+  );
   final typeface = FTypeface.inherit(
-    colors: base.colors,
+    colors: colors,
     touch: false,
     fontFamily: FTypeface.defaultFontFamily,
     fontFamilyFallback: const ['SourceHanSansSC'],
@@ -18,11 +29,10 @@ FThemeData loongPassDesignTheme(Brightness brightness) {
   // Rebuild global and component styles from the typography, as required by
   // Forui's theme contract. Retained styles would keep old form-field fonts.
   final theme = FThemeData(
-    colors: base.colors,
+    colors: colors,
     touch: false,
     typography: FTypography(display: typeface, body: typeface),
   );
-  final palette = DesktopPalette.of(brightness);
   return theme.copyWith(
     buttonStyles: .delta([
       .exact(

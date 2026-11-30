@@ -2,6 +2,7 @@ part of 'account_details.dart';
 
 extension on AccountDetailSection {
   String get title => switch (this) {
+    AccountDetailSection.models => '模型权限',
     AccountDetailSection.summary => '账号详情',
     AccountDetailSection.expiry => '到期明细',
     AccountDetailSection.receipt => '领取记录',
@@ -143,6 +144,11 @@ class _AccountSummary extends StatelessWidget {
           row.details,
           const SizedBox(height: 24),
         ],
+        if (row.onOpenUsage != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: WorkspaceAction('此账号的调用用量', row.onOpenUsage, link: true),
+          ),
         _DetailLink(
           section: AccountDetailSection.profile,
           label: '账号资料',
@@ -354,11 +360,13 @@ class _ExpiryDetailsState extends State<_ExpiryDetails> {
               row.expiryModels.containsKey(batches[i]))
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-              child: Text(
-                row.expiryModels[batches[i]]!.isEmpty
-                    ? '暂无可核实的已开放模型'
-                    : '可用模型  ${row.expiryModels[batches[i]]!.join('、')}',
-              ),
+              child:
+                  row.expiryModelActions[batches[i]] ??
+                  Text(
+                    row.expiryModels[batches[i]]!.isEmpty
+                        ? '暂无可核实的已开放模型'
+                        : '可用模型  ${row.expiryModels[batches[i]]!.join('、')}',
+                  ),
             ),
         ],
         if (row.credits case final credits? when credits.withoutExpiry > 0)

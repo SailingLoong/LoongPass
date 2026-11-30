@@ -64,6 +64,68 @@ class FixtureUsage extends MagpieUsage {
 class _LoopbackHttp extends HttpOverrides {}
 
 void main() {
+  test(
+    'paginated days reconcile every final request, tokens and serving identity',
+    () async {
+      final date = DateTime(2026, 11, 25);
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      final offsets = <int>[];
+      final all = [
+        for (var i = 0; i < 204; i++)
+          {
+            't': date.add(Duration(hours: 8, seconds: i)).toIso8601String(),
+            'provider': 'loongpass',
+            'req': 'group/auto',
+            'served': 'loongpass/accounts/work%2Fteam/qoder-cn/deepseek-flash',
+            'in': i == 203 ? 0 : 120,
+            'out': i == 203 ? 0 : 15,
+            'handed_on': i == 203,
+            'status': i == 202 ? 500 : 200,
+          },
+      ];
+      server.listen((request) async {
+        final q = request.uri.queryParameters;
+        final d = DateTime.parse(q['period']!.split('..').first);
+        final source = d == date ? all : const [];
+        final offset = int.parse(q['offset']!);
+        if (d == date) offsets.add(offset);
+        request.response.write(
+          jsonEncode({
+            ...ledger(d, calls: d == date ? 203 : 0),
+            'total': source.length,
+            'offset': offset,
+            'rows': source.skip(offset).take(int.parse(q['limit']!)).toList(),
+          }),
+        );
+        await request.response.close();
+      });
+      final usage = HttpOverrides.runWithHttpOverrides(
+        () => MagpieUsage(
+          clock: () => date.add(const Duration(hours: 12)),
+          locate: () async => Uri.http('127.0.0.1:${server.port}'),
+        ),
+        _LoopbackHttp(),
+      );
+      addTearDown(usage.dispose);
+      await usage.refresh();
+      final day = usage.day(date)!;
+      expect(offsets, [0, 200, 0]);
+      expect(day.detailsComplete, isTrue);
+      expect(day.calls.where((c) => c.finalAttempt), hasLength(203));
+      expect(day.calls.where((c) => c.status == '最终失败'), hasLength(1));
+      expect(day.calls.fold(0, (n, c) => n + c.input), 24360);
+      expect(day.calls.fold(0, (n, c) => n + c.output), 3045);
+      expect(day.calls.map((c) => (c.account, c.model)).toSet(), {
+        ('work/team', 'deepseek-flash'),
+      });
+      final mismatched = {...ledger(date, calls: 3), 'output': 44};
+      expect(
+        () => UsageDay.fromLedger(date, date, mismatched),
+        throwsFormatException,
+      );
+    },
+  );
   test('seven independent local ledger days retain a known zero and last good data on failure', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
@@ -159,7 +221,9 @@ void main() {
     (tester) async {
       final today = DateTime.now();
       final month = '${today.year}/${today.month}';
-      final usage = FixtureUsage(now: DateTime(today.year, today.month, 25, 12));
+      final usage = FixtureUsage(
+        now: DateTime(today.year, today.month, 25, 12),
+      );
       final accounts = WorkspaceFixtureAccounts();
       addTearDown(usage.dispose);
       addTearDown(accounts.dispose);

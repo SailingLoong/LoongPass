@@ -15,140 +15,137 @@ class _ExpiryCalendar extends StatefulWidget {
 
 class _ExpiryCalendarState extends State<_ExpiryCalendar> {
   DateTime? selection;
+  ManagedApp? app;
+  String query = '';
   @override
   Widget build(BuildContext context) {
-    final week = WorkspaceExpiryWeek(widget.accounts, DateTime.now());
-    final day = week.days.contains(selection) ? selection! : week.days.first;
-    final batches = week.on(day);
-    final colors = context.theme.colors;
-    final palette = context.desktopPalette;
+    final now = DateTime.now();
+    final today = usageDate(now);
+    final rows = <WorkspaceExpiryBatch>[];
+    for (final a in widget.accounts) {
+      if (app != null && app != a.app) continue;
+      final search =
+          '${a.entry.label} ${a.entry.identity} ${a.entry.plan ?? ''} ${a.app.label} ${a.app.region}'
+              .toLowerCase();
+      if (!search.contains(query)) continue;
+      for (final b in a.entry.expiryBatches) {
+        final at = b.at.toLocal();
+        final dateOnly = a.entry.dateOnlyExpiries.contains(b);
+        final end = dateOnly ? DateTime(at.year, at.month, at.day + 1) : at;
+        if (end.isAfter(now))
+          rows.add((account: a, at: at, amount: b.amount, dateOnly: dateOnly));
+      }
+    }
+    rows.sort((a, b) => a.at.compareTo(b.at));
+    final days = rows.map((r) => usageDate(r.at)).toSet();
+    final chosen = days.contains(selection) ? selection : null;
+    final visible = rows.where(
+      (r) => chosen == null || usageDate(r.at) == chosen,
+    );
+    String dateLabel(DateTime d) =>
+        '${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: 8,
+          runSpacing: 8,
           children: [
-            Expanded(
-              child: Text(
-                '额度到期日程',
-                style: context.theme.typography.display.lg.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+            WorkspaceSearchField(
+              '搜索账号、套餐或应用',
+              (q) => setState(() => query = q.trim().toLowerCase()),
             ),
-            if (widget.onTimeline != null)
-              FButton(
-                variant: FButtonVariant.ghost,
-                size: FButtonSizeVariant.sm,
-                mainAxisSize: MainAxisSize.min,
-                onPress: () => widget.onTimeline!(day),
-                child: const Text('查看时间图'),
-              ),
-            Text(
-              '未来 7 天',
-              style: context.theme.typography.body.xs.copyWith(
-                color: colors.mutedForeground,
+            SizedBox(
+              width: 190,
+              child: FSelect<String>(
+                items: {
+                  '全部应用与地区': 'all',
+                  for (final a in widget.accounts.map((a) => a.app).toSet())
+                    '${a.navigationLabel} · ${a.region}': a.name,
+                },
+                control: FSelectControl.lifted(
+                  value: app?.name ?? 'all',
+                  onChange: (v) => setState(
+                    () => app = ManagedApp.values
+                        .where((a) => a.name == v)
+                        .firstOrNull,
+                  ),
+                ),
+                size: FTextFieldSizeVariant.sm,
               ),
             ),
           ],
         ),
         const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            color: palette.sidebar,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Row(
-            children: [
-              for (final (index, date) in week.days.indexed)
-                Expanded(
-                  child: FTappable(
-                    key: Key('expiry-day-$index'),
-                    selected: date == day,
-                    semanticsLabel:
-                        '${accountDate(date)}，${week.on(date).length} 批到期',
-                    excludeSemantics: true,
-                    semanticsInMutuallyExclusiveGroup: true,
-                    onPress: () => setState(() => selection = date),
-                    builder: (context, states, _) {
-                      final selected = date == day;
-                      final color = selected
-                          ? palette.brandForeground
-                          : colors.foreground;
-                      final pips = week.on(date).length.clamp(0, 3);
-                      return Container(
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(6),
-                          color: selected
-                              ? palette.brand
-                              : states.contains(WidgetState.hovered)
-                              ? palette.selected
-                              : null,
-                        ),
-                        child: Column(
-                          children: [
-                            Text(
-                              index == 0
-                                  ? '今天'
-                                  : '周${'一二三四五六日'[date.weekday - 1]}',
-                              style: context.theme.typography.body.xs.copyWith(
-                                color: color,
-                              ),
-                            ),
-                            Text(
-                              '${date.day}',
-                              style: context.theme.typography.display.lg
-                                  .copyWith(
-                                    color: color,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                            ),
-                            SizedBox(
-                              height: 5,
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  for (var i = 0; i < pips; i++)
-                                    Container(
-                                      width: 3,
-                                      height: 3,
-                                      margin: const EdgeInsets.symmetric(
-                                        horizontal: 1,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: color,
-                                        shape: BoxShape.circle,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
+        Wrap(
+          spacing: 6,
+          runSpacing: 5,
+          children: [
+            WorkspaceAction(
+              '全部日期',
+              () => setState(() => selection = null),
+              primary: chosen == null,
+            ),
+            for (final day in days)
+              WorkspaceAction(
+                dateLabel(day),
+                () => setState(() => selection = day),
+                key: ValueKey(
+                  'expiry-day-${DateTime.utc(day.year, day.month, day.day).difference(DateTime.utc(today.year, today.month, today.day)).inDays}',
                 ),
-            ],
-          ),
+                primary: chosen == day,
+              ),
+          ],
         ),
-        const SizedBox(height: 10),
-        Text(
-          '${day.month} 月 ${day.day} 日 · ${batches.isEmpty ? '没有已知到期批次' : '${batches.length} 批已知到期额度'}',
-          style: context.theme.typography.body.xs.copyWith(
-            color: colors.mutedForeground,
-          ),
-        ),
-        for (final batch in batches)
-          _AccountLine(
-            batch.account,
-            widget.registry,
-            batchAt: batch.at,
-            status: batch.dateOnly
-                ? '当天到期 · 仅知日期'
-                : '${accountTime(batch.at)} 到期',
-            amount: batch.amount,
+        const SizedBox(height: 14),
+        WorkspaceList([
+          for (final r in visible)
+            Builder(
+              builder: (ctx) {
+                final entry = r.account.entry;
+                final batch = (at: r.at, amount: r.amount);
+                void open() => showAccountDetails(
+                  ctx,
+                  listenable: widget.registry,
+                  app: r.account.app,
+                  read: () => widget.registry.entries
+                      .where((e) => e.id == entry.id)
+                      .firstOrNull,
+                  batch: batch,
+                );
+                return WorkspaceRow(
+                  '${dateLabel(r.at)} 到期 · ${r.amount ?? '额度未知'}',
+                  marker: Image.asset(
+                    r.account.app.iconAsset,
+                    width: 27,
+                    height: 27,
+                  ),
+                  subtitle:
+                      '${entry.label} · ${r.account.app.navigationLabel} · ${r.account.app.region}${r.dateOnly ? ' · 仅知日期' : ''}',
+                  open: open,
+                  openKey: ValueKey(('expiry-batch', entry.id, r.at, r.amount)),
+                  end:
+                      entry.expiryModelActions[batch] ??
+                      WorkspaceAction(
+                        entry.expiryModels[batch]?.isNotEmpty == true
+                            ? '查看可用模型'
+                            : '查看批次',
+                        open,
+                      ),
+                );
+              },
+            ),
+          if (visible.isEmpty) const WorkspaceRow('这个范围没有已知到期批次。'),
+        ]),
+        if (widget.onTimeline != null)
+          Align(
+            alignment: Alignment.centerRight,
+            child: WorkspaceAction(
+              '查看时间图',
+              () => widget.onTimeline!(chosen ?? today),
+              link: true,
+            ),
           ),
       ],
     );

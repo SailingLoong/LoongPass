@@ -2,7 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
 import 'plugin_model_catalog.dart';
-import 'model_plan_quota.dart';
+import 'workspace_controls.dart';
+import 'workspace_rows.dart';
 
 class PluginModelList extends StatelessWidget {
   const PluginModelList({
@@ -12,79 +13,55 @@ class PluginModelList extends StatelessWidget {
     required this.onSelect,
     required this.onPublish,
     required this.candidates,
+    this.onUse,
   });
   final List<PluginModel> models;
   final bool busy;
   final ValueChanged<String> onSelect;
+  final ValueChanged<PluginModel>? onUse;
   final void Function(String, bool) onPublish;
   final List<PluginModel>? candidates;
-
   @override
-  Widget build(BuildContext context) {
-    final muted = context.theme.typography.body.xs.copyWith(
-      color: context.theme.colors.mutedForeground,
-    );
-    final order = candidates;
-    return ListView.builder(
-      shrinkWrap: true,
-      primary: false,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: models.length,
-      itemBuilder: (context, index) {
-        final model = models[index];
-        return Container(
-          key: ValueKey('model-${model.id}'),
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(color: context.theme.colors.border),
+  Widget build(BuildContext context) => WorkspaceList([
+    for (final m in models)
+      WorkspaceRow(
+        m.name,
+        key: ValueKey('model-${m.id}'),
+        open: () => onSelect(m.id),
+        openKey: ValueKey('open-model-${m.id}'),
+        marker: const WorkspaceMarker(FLucideIcons.layers),
+        subtitle:
+            '${m.bindings.map((b) => b.account.provider).toSet().length} 个应用来源',
+        end: Wrap(
+          spacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            WorkspacePill(
+              '${m.availableAccounts} / ${m.bindings.map((b) => b.account.key).toSet().length} 个可参与',
+              good: m.availableAccounts > 0,
             ),
-          ),
-          child: Row(
-            children: [
-              if (order != null)
-                Text(
-                  (order.indexOf(model) + 1).toString().padLeft(2, '0'),
-                  style: muted,
-                ),
-              Expanded(
-                child: FButton(
-                  key: ValueKey('open-model-${model.id}'),
-                  variant: FButtonVariant.ghost,
-                  size: FButtonSizeVariant.sm,
-                  mainAxisAlignment: MainAxisAlignment.start,
-                  onPress: () => onSelect(model.id),
-                  child: Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          model.name,
-                          style: context.theme.typography.body.md.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        Text(
-                          '${modelPlans(model).values.where((group) => group.any((b) => b.available)).length} 个可用套餐',
-                          style: muted,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              if (order == null)
-                FSwitch(
-                  key: ValueKey('model-published-${model.id}'),
-                  semanticsLabel: '在 Magpie 中显示并参与 Auto ${model.name}',
-                  value: model.published,
-                  enabled: !busy,
-                  onChange: (value) => onPublish(model.id, value),
-                ),
-            ],
-          ),
-        );
-      },
-    );
-  }
+            WorkspaceAction(
+              !m.published
+                  ? '发布模型'
+                  : m.availableAccounts > 0
+                  ? '使用模型'
+                  : '查看来源',
+              busy
+                  ? null
+                  : () {
+                      if (!m.published) {
+                        onPublish(m.id, true);
+                      } else if (m.availableAccounts > 0 && onUse != null) {
+                        onUse!(m);
+                      } else {
+                        onSelect(m.id);
+                      }
+                    },
+              link: m.availableAccounts == 0 && m.published,
+            ),
+          ],
+        ),
+      ),
+    if (models.isEmpty) const WorkspaceRow('当前范围没有匹配的模型。'),
+  ]);
 }

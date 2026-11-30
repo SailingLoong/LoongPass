@@ -37,6 +37,8 @@ void main() {
       expect(find.text('正在刷新模型与额度…').hitTestable(), findsOneWidget);
       await tester.tap(find.byKey(const Key('nav-accounts')));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('全部账号').hitTestable());
+      await tester.pumpAndSettle();
       expect(find.text(saved.label).hitTestable(), findsOneWidget);
       expect(find.text('正在读取模型').hitTestable(), findsOneWidget);
       expect(find.text('需要重新授权').hitTestable(), findsNothing);
@@ -57,6 +59,8 @@ void main() {
     await tester.pumpWidget(AccountToolApp(application: app));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('nav-accounts')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('全部账号').hitTestable());
     await tester.pumpAndSettle();
   }
 
@@ -133,7 +137,7 @@ void main() {
       final overview = find.byKey(const Key('nav-overview'));
       await click(overview);
       await click(find.byKey(const Key('nav-activity')));
-      await click(find.text('最近领取 0'));
+      await click(find.text('领取记录'));
       expect(find.text('暂无已确认的领取记录。'), findsOneWidget);
       await click(find.byKey(const Key('nav-accounts')));
       expect(find.byKey(const Key('section-accounts')), findsOneWidget);

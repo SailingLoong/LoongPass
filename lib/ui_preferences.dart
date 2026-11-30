@@ -26,7 +26,15 @@ class UiPreferences extends ChangeNotifier {
   final Future<void> Function(String)? write;
   List<ManagedApp> _order = [...ManagedApp.values];
   final Set<ManagedApp> _hiddenApps = {};
-  _ExpandedNavigation? _expandedNavigation = _ExpandedNavigation.accounts;
+  _ExpandedNavigation? _expandedNavigation;
+  String? recentAccount, recentModel;
+  void rememberItem({String? account, String? model}) {
+    if (recentAccount == account && recentModel == model) return;
+    recentAccount = account;
+    recentModel = model;
+    _changed('recentItem');
+  }
+
   final Set<String> _favorites = {};
   final Map<String, int> _pageSizes = {};
   bool _comfortable = false, _disposed = false;
@@ -72,9 +80,11 @@ class UiPreferences extends ChangeNotifier {
       _expandedNavigation = null;
       if (json['modelsExpanded'] == true) {
         _expandedNavigation = _ExpandedNavigation.models;
-      } else if (json['appsExpanded'] != false) {
+      } else if (json['appsExpanded'] == true) {
         _expandedNavigation = _ExpandedNavigation.accounts;
       }
+      recentAccount = json['recentAccount'] as String?;
+      recentModel = json['recentModel'] as String?;
       _comfortable = json['comfortable'] == true;
       _themeMode =
           ThemeMode.values.where((v) => v.name == json['theme']).firstOrNull ??
@@ -161,6 +171,8 @@ class UiPreferences extends ChangeNotifier {
     final payload = jsonEncode({
       'appOrder': _order.map((a) => a.name).toList(),
       'hiddenApps': _hiddenApps.map((app) => app.name).toList(),
+      'recentAccount': recentAccount,
+      'recentModel': recentModel,
       'appsExpanded': appsExpanded,
       'modelsExpanded': modelsExpanded,
       'comfortable': _comfortable,

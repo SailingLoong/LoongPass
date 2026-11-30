@@ -2,11 +2,15 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
 import 'account_amount.dart';
+import 'account_model_permissions.dart';
 import 'account_plan_controls.dart';
 import 'login_batch.dart';
 import 'login_batch_bar.dart';
 import 'plugin_model_service.dart';
-import 'claim_receipt.dart';
+import 'plugin_claim_receipts.dart';
+import 'reward_notice.dart';
+import 'workspace_controls.dart';
+import 'model_access_controls.dart';
 import 'compact_accounts_table.dart';
 import 'credit_summary_view.dart';
 import 'native_zcode_activity.dart';
@@ -38,6 +42,11 @@ class PluginAccountsPanel extends StatefulWidget {
     this.onConnection,
     this.onModels,
     this.onOtherApp,
+    this.workspaceHeader = false,
+    this.onSelectModel,
+    this.onUseModel,
+    this.onAppModels,
+    this.onAccountUsage,
   });
   final PluginAccounts accounts;
   final PluginRewards rewards;
@@ -45,6 +54,10 @@ class PluginAccountsPanel extends StatefulWidget {
   final Map<String, String> accountModelStatus;
   final List<PluginModel> modelCatalog;
   final String title;
+  final bool workspaceHeader;
+  final ValueChanged<String>? onSelectModel, onUseModel;
+  final VoidCallback? onAppModels;
+  final ValueChanged<String>? onAccountUsage;
   final LoginBatch? loginBatch;
   final PluginModelService? models;
   final VoidCallback? onConnection, onModels, onOtherApp;
@@ -57,6 +70,14 @@ class PluginAccountsPanel extends StatefulWidget {
 class PluginAccountsPanelState extends State<PluginAccountsPanel> {
   Future<void> addAccount({bool quickStart = false}) =>
       _authorize(null, quickStart: quickStart);
+
+  Future<void> reauthorize(PluginAccount account) async {
+    final saved = widget.accounts.accounts
+        .where((a) => a.registration == account.registration)
+        .firstOrNull;
+    if (saved != null && widget.providerIds.contains(saved.provider) && !_busy)
+      await _authorize(saved);
+  }
 
   LoginMethod? _lastMethod;
   AccountPlan? _plan;
@@ -469,23 +490,12 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
               enabled: !_busy,
               run: () => _verifyResult(a),
             ),
-          if (!pending &&
-              !binding.conflict &&
-              _canClaim(a) &&
-              widget.rewards.hasOpenOffer(a))
+          if (_rewardAction(a, binding) case final action?)
             (
               id: 'claim',
-              label:
-                  {'verificationRequired', 'captcha'}.contains(state) ||
-                      widget.accounts.providers[a
-                              .provider]?['checkinInteractive'] ==
-                          true
-                  ? '完成官方验证'
-                  : a.provider == 'zcode'
-                  ? '核对并领取活动'
-                  : '核对并领取',
-              enabled: !_busy && !_needsAuthorization(a),
-              run: () => _claim(a),
+              label: action.label,
+              enabled: action.run != null,
+              run: () => action.run?.call(),
             ),
           if (_canActivate(a))
             (
@@ -515,16 +525,19 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
       runSpacing: 8,
       children: [
         for (final action in actions.where(
-          (v) => v.id == primary || v.id == 'refresh',
+          (v) => v.id == primary || v.id == 'refresh' || v.id == 'claim',
         ))
-          FButton(
-            variant: action.id == primary
-                ? FButtonVariant.primary
-                : FButtonVariant.outline,
-            size: FButtonSizeVariant.sm,
-            mainAxisSize: MainAxisSize.min,
-            onPress: action.enabled ? action.run : null,
-            child: Text(action.label),
+          RewardControl(
+            showNotice: action.id == 'claim',
+            child: FButton(
+              variant: action.id == primary
+                  ? FButtonVariant.primary
+                  : FButtonVariant.outline,
+              size: FButtonSizeVariant.sm,
+              mainAxisSize: MainAxisSize.min,
+              onPress: action.enabled ? action.run : null,
+              child: Text(action.label),
+            ),
           ),
         FPopoverMenu(
           menuAnchor: Alignment.topRight,
@@ -533,7 +546,8 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
             FItemGroup(
               children: [
                 for (final action in actions.where(
-                  (v) => v.id != primary && v.id != 'refresh',
+                  (v) =>
+                      v.id != primary && v.id != 'refresh' && v.id != 'claim',
                 ))
                   FItem(
                     title: Text(action.label),
@@ -562,6 +576,34 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
     );
   }
 
+  ({String label, VoidCallback? run})? _rewardAction(
+    PluginAccount a,
+    ZcodeBindingOptions binding,
+  ) {
+    if (_pending(a) ||
+        binding.conflict ||
+        !_canClaim(a) ||
+        !widget.rewards.hasOpenOffer(a))
+      return null;
+    final interactive = widget.rewards.needsOfficialVerification(a);
+    return (
+      label: interactive ? '完成官方验证' : '辅助签到',
+      run: _busy || _needsAuthorization(a) ? null : () => _claim(a),
+    );
+  }
+
+  Widget? _modelAccess(PluginAccount a) {
+    final service = widget.models;
+    if (service == null) return null;
+    return AccountModelPermissions(
+      service: service,
+      account: a,
+      openModel: widget.onSelectModel,
+      openAppModels: widget.onAppModels,
+      reauthorize: () => reauthorize(a),
+    );
+  }
+
   Widget? _expiryObservation(PluginAccount a) {
     if (a.provider != 'zcode') return null;
     final activity = a.usesZcodeRewardExpiry;
@@ -585,38 +627,33 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (widget.models case final models?)
-          ListenableBuilder(
-            listenable: models,
-            builder: (context, _) {
-              final grant = models.grants
-                  .where((g) => g.account.registration == a.registration)
-                  .firstOrNull;
-              if (grant == null) return const SizedBox.shrink();
-              return FSwitch(
-                value: grant.enabled,
-                enabled:
-                    !_busy && (grant.enabled || !grant.authorizationRequired),
-                label: const Text('用于模型'),
-                onChange: (value) => _run(
-                  () => models.enableRegistrations({a.registration}, value),
-                  accountKey: a.key,
-                ),
-              );
-            },
-          ),
         if (a.provider == 'zcode') ...[
+          Text(
+            '应用上限 · ${widget.models?.giftOnlyForApp('zcode') == true ? giftFundsLabel : personalFundsLabel}',
+          ),
+          Text(
+            '当前生效 · ${a.zcodeGiftOnly || widget.models?.giftOnlyForApp('zcode') == true ? giftFundsLabel : personalFundsLabel}',
+          ),
           FSelect<bool>(
             key: ValueKey('zcode-plan-${a.key}'),
             builder: selectFieldSemantics,
             label: const Text('模型调用可用额度'),
-            items: const {'仅赠送额度（含 Start Plan）': true, '全部 Plan（赠送优先）': false},
+            items: const {'仅赠送额度（含 Start Plan）': true, '跟随应用': false},
             size: FTextFieldSizeVariant.sm,
             enabled: !_busy && a.active,
             control: FSelectControl.lifted(
               value: a.zcodeGiftOnly,
-              onChange: (value) {
+              onChange: (value) async {
                 if (value != null && value != a.zcodeGiftOnly) {
+                  if (!value &&
+                      widget.models?.giftOnlyForApp('zcode') != true &&
+                      !await confirmWorkspaceChange(
+                        context,
+                        '允许使用已有个人 Plan',
+                        '${a.label} 将在赠送额度耗尽后使用已有个人套餐。',
+                        '跟随应用',
+                      ))
+                    return;
                   _run(
                     () => widget.accounts.setZcodeGiftOnly(a, value),
                     accountKey: a.key,
@@ -692,32 +729,33 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AccountPanelToolbar(
-            title: widget.title,
-            accountCount: rows.length,
-            helpText:
-                '通过官方授权保存多个账号。授权保存在本机应用私有目录；应用运行期间可辅助领取。'
-                '同一活动的领取回执未确认时不会重复提交。各额度窗口保留官方单位，不合计重叠额度。',
-            actions: [
-              if (saved.isEmpty)
-                FButton(
-                  variant: FButtonVariant.primary,
-                  size: FButtonSizeVariant.sm,
-                  mainAxisSize: MainAxisSize.min,
-                  prefix: const Icon(FLucideIcons.plus, size: 16),
-                  child: const Text('添加账号'),
-                  onPress: _busy ? null : addAccount,
-                ),
-              if (saved.isEmpty)
-                FButton(
-                  variant: FButtonVariant.ghost,
-                  size: FButtonSizeVariant.sm,
-                  mainAxisSize: MainAxisSize.min,
-                  child: const Text('刷新账号与额度'),
-                  onPress: _busy ? null : _refresh,
-                ),
-            ],
-          ),
+          if (!widget.workspaceHeader)
+            AccountPanelToolbar(
+              title: widget.title,
+              accountCount: rows.length,
+              helpText:
+                  '通过官方授权保存多个账号。授权保存在本机应用私有目录；应用运行期间可辅助领取。'
+                  '同一活动的领取回执未确认时不会重复提交。各额度窗口保留官方单位，不合计重叠额度。',
+              actions: [
+                if (saved.isEmpty)
+                  FButton(
+                    variant: FButtonVariant.primary,
+                    size: FButtonSizeVariant.sm,
+                    mainAxisSize: MainAxisSize.min,
+                    prefix: const Icon(FLucideIcons.plus, size: 16),
+                    child: const Text('添加账号'),
+                    onPress: _busy ? null : addAccount,
+                  ),
+                if (saved.isEmpty)
+                  FButton(
+                    variant: FButtonVariant.ghost,
+                    size: FButtonSizeVariant.sm,
+                    mainAxisSize: MainAxisSize.min,
+                    child: const Text('刷新账号与额度'),
+                    onPress: _busy ? null : _refresh,
+                  ),
+              ],
+            ),
           if (widget.loginBatch case final batch?)
             if (widget.models case final models?)
               LoginBatchBar(
@@ -743,17 +781,8 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
             ),
           if (widget.accounts.error != null)
             const Text('最近一次查询未完成，当前保留已保存的结果。'),
-          if (widget.models case final models?
-              when rows.isNotEmpty && saved.isEmpty)
-            AccountPlanControls(
-              rows: rows,
-              plans: plans,
-              selected: plan,
-              models: models,
-              rewards: widget.rewards,
-              onSelected: (value) => setState(() => _plan = value),
-            ),
           CompactAccountsTable(
+            applicationList: widget.workspaceHeader,
             visibleIds: plan == null
                 ? null
                 : {
@@ -762,6 +791,33 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
                   },
             entries: [for (final a in rows) _entry(a, rows)],
           ),
+          if (widget.models case final models?
+              when rows.isNotEmpty && saved.isEmpty)
+            if (widget.workspaceHeader)
+              FAccordion(
+                children: [
+                  FAccordionItem(
+                    title: const Text('按套餐管理账号用途'),
+                    child: AccountPlanControls(
+                      rows: rows,
+                      plans: plans,
+                      selected: plan,
+                      models: models,
+                      rewards: widget.rewards,
+                      onSelected: (value) => setState(() => _plan = value),
+                    ),
+                  ),
+                ],
+              )
+            else
+              AccountPlanControls(
+                rows: rows,
+                plans: plans,
+                selected: plan,
+                models: models,
+                rewards: widget.rewards,
+                onSelected: (value) => setState(() => _plan = value),
+              ),
         ],
       );
     },
@@ -778,9 +834,20 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
         (at: batch.at.toLocal(), amount: _formatBalance(batch.amount)),
     ];
     final expiryObservation = _expiryObservation(a);
-    final receipts = _receipts(a).toList(growable: false);
+    final receipts = pluginClaimReceipts(a).toList(growable: false);
     final receipt = receipts.firstOrNull;
     final binding = _bindingOptions(a, rows);
+    final now = DateTime.now();
+    final batchModels = {
+      for (var i = 0; i < batches.length; i++)
+        expiryBatches[i]: batchModelOptions(
+          widget.modelCatalog,
+          a,
+          batches[i],
+          batches,
+          now,
+        ),
+    };
     return AccountTableEntry(
       id: a.key,
       label: a.label.isEmpty ? '身份未提供' : a.label,
@@ -822,21 +889,56 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
       expiringAmount: _formatBalance(next?.amount),
       attention: _attention(a, binding),
       resolution: _resolution(a, binding),
+      rewardAction: _rewardAction(a, binding),
+      modelAccess: _modelAccess(a),
       expiryBatches: expiryBatches,
       dateOnlyExpiries: {
         for (var i = 0; i < batches.length; i++)
           if (batches[i].dateOnly) expiryBatches[i],
       },
       expiryModels: {
-        for (var i = 0; i < batches.length; i++)
-          expiryBatches[i]: spendableModels(
-            widget.modelCatalog,
-            a,
-            batches[i],
-            batches,
-            DateTime.now(),
-          ),
+        for (final batch in batchModels.entries)
+          batch.key: [
+            for (final o in batch.value)
+              if (o.usable) o.model.name,
+          ],
       },
+      expiryModelActions: {
+        for (final batch in batchModels.entries)
+          if (batch.value.isNotEmpty &&
+              widget.onUseModel != null &&
+              widget.models != null)
+            batch.key: Wrap(
+              spacing: 10,
+              runSpacing: 4,
+              children: [
+                for (final o in batch.value)
+                  if (o.usable)
+                    WorkspaceAction(
+                      '使用 ${o.model.name}',
+                      () => widget.onUseModel!(o.model.id),
+                      link: true,
+                    )
+                  else
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(o.model.name),
+                        ModelAccountAction(
+                          widget.models!,
+                          o.model,
+                          a,
+                          key: ValueKey((a.registration, o.model.id)),
+                          onReauthorize: () => reauthorize(a),
+                        ),
+                      ],
+                    ),
+              ],
+            ),
+      },
+      onOpenUsage: widget.onAccountUsage == null
+          ? null
+          : () => widget.onAccountUsage!(a.key),
       onActivate: _canActivate(a) ? () => _activate(a) : null,
       activationEnabled: !_busy && a.active,
     );
@@ -1025,29 +1127,6 @@ String? _rewardState(PluginAccount account) {
   return reward['status'] == 'unavailable'
       ? reward['outcome'] as String?
       : reward['status'] as String?;
-}
-
-Iterable<ClaimReceipt> _receipts(PluginAccount a) sync* {
-  final reward = _reward(a);
-  if (a.provider != 'zcode') {
-    for (final r in [
-      reward,
-      ...(reward['history'] as List? ?? const []).reversed,
-    ]) {
-      if (r is Map && {'claimed', 'done'}.contains(r['status'])) {
-        yield ClaimReceipt(
-          amount: r['credit'] is num ? r['credit'] : null,
-          unit: _unit(r),
-          confirmedAt: _millis(r['confirmedAt']),
-          observedAt: _millis(r['observedAt']),
-          creditExpiresAt: _date(r['creditExpiresAt']),
-          day: r['day'] is String ? r['day'] : null,
-        );
-      }
-    }
-    return;
-  }
-  yield* _zcodeReceipts(reward);
 }
 
 String? _formatBalance(PluginCreditBalance? amount) =>

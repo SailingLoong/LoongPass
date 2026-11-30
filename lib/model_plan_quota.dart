@@ -29,8 +29,11 @@ Map<AccountPlan, List<PluginModelBinding>> modelPlans(PluginModel model) {
         PluginModelBinding(
           binding.grant,
           binding.native,
-          binding.enabled,
+          binding.participates,
           quota,
+          appAllowsModel: binding.appAllowsModel,
+          fundingAllowed: binding.fundingAllowed,
+          onlyGiftFunds: binding.onlyGiftFunds,
         ),
       );
     }

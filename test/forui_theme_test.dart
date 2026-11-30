@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart' show ThemeMode;
 
 import '../lib/main.dart';
 import '../lib/ui_preferences.dart';
-import '../lib/workspace_tools.dart';
 
 void main() {
   testDesktopWidgets(
@@ -56,7 +55,10 @@ void main() {
 
       expect(find.byType(FTheme), findsOneWidget);
       final context = tester.element(find.byKey(const Key('app-sidebar')));
-      expect(context.theme.colors, FTheme.neutral.light.desktop.colors);
+      expect(
+        context.theme.colors,
+        loongPassDesignTheme(Brightness.light).colors,
+      );
       expect(
         context.theme.typography.body.fontFamily,
         FTypeface.defaultFontFamily,
@@ -72,27 +74,29 @@ void main() {
 
       preferences.setTheme(ThemeMode.dark);
       await tester.pumpAndSettle();
-      expect(context.theme.colors, FTheme.neutral.dark.desktop.colors);
-      await tester.tap(find.byKey(const Key('nav-settings')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey(SettingsSection.platforms)));
-      await tester.pumpAndSettle();
-      final invitationButton = find.byKey(const Key('invitation-workbuddy'));
-      await Scrollable.ensureVisible(
-        tester.element(invitationButton),
-        alignment: .5,
+      expect(
+        context.theme.colors,
+        loongPassDesignTheme(Brightness.dark).colors,
       );
+      await tester.tap(find.byKey(const Key('nav-accounts')));
       await tester.pumpAndSettle();
-      expect(invitationButton.hitTestable(), findsOneWidget);
-      await tester.tap(find.byKey(const Key('invitation-workbuddy')));
+      await tester.tap(find.byKey(const Key('visible-workbuddy')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('应用设置').first);
       await tester.pumpAndSettle();
       final invitation = tester.element(
         find.byKey(const Key('workbuddy-invitation-code')),
       );
-      expect(invitation.theme.colors, FTheme.neutral.dark.desktop.colors);
+      expect(
+        invitation.theme.colors,
+        loongPassDesignTheme(Brightness.dark).colors,
+      );
       preferences.setTheme(ThemeMode.light);
       await tester.pumpAndSettle();
-      expect(context.theme.colors, FTheme.neutral.light.desktop.colors);
+      expect(
+        context.theme.colors,
+        loongPassDesignTheme(Brightness.light).colors,
+      );
       expect(tester.takeException(), isNull);
     },
   );

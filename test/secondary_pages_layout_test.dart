@@ -12,6 +12,7 @@ import '../lib/app_sidebar.dart'
     show AppWorkspace, AppWorkspaceState, WorkspaceSection;
 import '../lib/app_updates.dart';
 import '../lib/invitation_settings.dart';
+import '../lib/workspace_applications.dart';
 import '../lib/managed_app.dart';
 import '../lib/plugin_accounts.dart';
 import '../lib/plugin_runtime.dart';
@@ -153,14 +154,21 @@ void main() {
                 child: AppWorkspace(
                   key: workspace,
                   preferences: preferences,
-                  pages: const {
-                    ManagedApp.workbuddy: Text('Synthetic accounts'),
+                  pages: {
+                    ManagedApp.workbuddy: ApplicationDetail(
+                      app: ManagedApp.workbuddy,
+                      tab: ApplicationTab.settings,
+                      onTab: (_) {},
+                      accountPanel: const Text('Synthetic accounts'),
+                      openModel: (_) {},
+                      add: () {},
+                      invitation: invitation,
+                    ),
                   },
                   sections: {
                     WorkspaceSection.settings: WorkspaceSettingsPage(
                       preferences: preferences,
                       updates: updates,
-                      invitations: {ManagedApp.workbuddy: invitation},
                     ),
                   },
                   footerBuilder: (context, compact) => AppUpdateBadge(
@@ -196,6 +204,14 @@ void main() {
 
         Future<void> topic(SettingsSection section) async {
           final label = find.byKey(ValueKey(section));
+          if (label.evaluate().isEmpty) {
+            final page = find.byKey(const Key('section-settings'));
+            final list = find
+                .descendant(of: page, matching: find.byType(Scrollable))
+                .first;
+            await tester.drag(list, const Offset(0, 1500));
+            await tester.pumpAndSettle();
+          }
           await reveal(label);
           await tester.tap(label);
           await tester.pumpAndSettle();
@@ -206,10 +222,9 @@ void main() {
         expect(find.text('检查更新').hitTestable(), findsOneWidget);
         await reveal(find.text('接收 Beta 版更新'));
         expect(find.text('接收 Beta 版更新').hitTestable(), findsOneWidget);
+        await topic(SettingsSection.appearance);
         await topic(SettingsSection.platforms);
-        final edit = find.byKey(const Key('invitation-workbuddy'));
-        await reveal(edit);
-        await tester.tap(edit);
+        workspace.currentState!.selectApp(ManagedApp.workbuddy);
         await tester.pumpAndSettle();
         await reveal(find.byKey(const Key('workbuddy-invitation-code')));
         await tester.enterText(
@@ -223,8 +238,7 @@ void main() {
           findsOneWidget,
         );
         expect(tester.takeException(), isNull);
-        await reveal(find.text('关闭').last);
-        await tester.tap(find.text('关闭').last);
+        workspace.currentState!.selectSection(WorkspaceSection.settings);
         await tester.pumpAndSettle();
         await topic(SettingsSection.updates);
         for (final phase in ['ready', 'downloading', 'error']) {

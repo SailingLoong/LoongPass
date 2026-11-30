@@ -19,6 +19,9 @@ import 'account_workspace_registry.dart';
 import 'account_table_view_model.dart';
 import 'desktop_theme.dart';
 import 'managed_app.dart';
+import 'workspace_controls.dart';
+import 'workspace_rows.dart';
+import 'reward_notice.dart';
 
 class CompactAccountsTable extends StatefulWidget {
   const CompactAccountsTable({
@@ -27,6 +30,7 @@ class CompactAccountsTable extends StatefulWidget {
     this.preferenceScope = 'accounts',
     this.registry,
     this.visibleIds,
+    this.applicationList = false,
     this.hasCredits = true,
     this.hasRewards = true,
     this.emptyMessage = '选择平台并添加账号，开始管理你的账号与额度。',
@@ -35,7 +39,7 @@ class CompactAccountsTable extends StatefulWidget {
   final AccountWorkspaceRegistry? registry;
   final Set<String>? visibleIds;
   final String preferenceScope, emptyMessage;
-  final bool hasCredits, hasRewards;
+  final bool hasCredits, hasRewards, applicationList;
   @override
   State<CompactAccountsTable> createState() => CompactAccountsTableState();
 }
@@ -175,6 +179,87 @@ class CompactAccountsTableState extends State<CompactAccountsTable> {
         });
       }
     }
+    if (widget.applicationList)
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.entries.length > 8 || _search.text.isNotEmpty)
+            WorkspaceSearchField(
+              '搜索此应用的账号',
+              (v) => setState(() => _model.search = v),
+              controller: _search,
+            ),
+          WorkspaceList([
+            for (final row in rows)
+              Column(
+                key: ValueKey('account-${row.id}'),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  WorkspaceRow(
+                    row.label,
+                    open: () => _details(row.id),
+                    marker: _source == null
+                        ? const WorkspaceMarker(FLucideIcons.userRound)
+                        : Image.asset(
+                            _source!.app.iconAsset,
+                            width: 28,
+                            height: 28,
+                          ),
+                    subtitle: [
+                      if (row.plan?.isNotEmpty == true) row.plan!,
+                      ?row.authorizationLabel,
+                      ?row.modelStatus,
+                    ].join(' · '),
+                    end: Wrap(
+                      spacing: 5,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (row.resolution case final action?)
+                          RewardControl(
+                            showNotice: row.rewardAction?.label == action.label,
+                            child: WorkspaceAction(action.label, action.run),
+                          )
+                        else if (row.rewardAction case final reward?)
+                          RewardControl(
+                            child: WorkspaceAction(reward.label, reward.run),
+                          ),
+                        if (row.onActivate != null)
+                          WorkspaceAction(
+                            '切换客户端账号',
+                            row.activationEnabled ? row.onActivate : null,
+                          )
+                        else if (row.rewardAction == null &&
+                            row.resolution == null)
+                          WorkspaceAction(
+                            '账号详情',
+                            () => _details(row.id),
+                            link: true,
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (row.modelAccess case final modelAccess?)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: FAccordion(
+                        children: [
+                          FAccordionItem(
+                            title: const Text('管理此账号的模型'),
+                            child: modelAccess,
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            if (rows.isEmpty)
+              WorkspaceRow(
+                widget.entries.isEmpty ? '尚未保存这个应用的账号。' : '没有匹配的账号。',
+              ),
+          ]),
+        ],
+      );
     final pages = _model.pages(rows.length);
     final page = _model.currentPage(rows.length);
     final visible = _model.visible(rows);

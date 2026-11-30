@@ -672,7 +672,7 @@ void main() {
       final bindings = models.expand((model) => model.bindings);
       expect(
         bindings
-            .where((b) => b.account.key == 'limited')
+            .where((b) => b.account.key == 'limited' && b.enabled)
             .map((b) => b.nativeId),
         [trial],
       );

@@ -7,8 +7,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../lib/plugin_accounts.dart';
 import '../lib/model_connection.dart';
+import '../lib/magpie_usage.dart';
 import '../lib/plugin_application.dart';
-import '../lib/plugin_model_accounts.dart';
 import '../lib/plugin_model_service.dart';
 import '../lib/plugin_model_catalog.dart';
 import '../lib/plugin_model_page.dart';
@@ -60,6 +60,16 @@ class _Service extends ChangeNotifier implements PluginModelService {
   List<PluginModel> get catalog =>
       pluginModelCatalog(grants, settings, DateTime.now());
   @override
+  Future<Future<void> Function()> setSourceParticipation(
+    String id,
+    AccountRegistration registration,
+    bool value,
+  ) async {
+    await setModelAccountEnabled(id, registration.key, value);
+    return () => setModelAccountEnabled(id, registration.key, !value);
+  }
+
+  @override
   Future<void> setModelAccountEnabled(
     String id,
     String account,
@@ -95,6 +105,8 @@ class _Service extends ChangeNotifier implements PluginModelService {
 }
 
 class _Application implements PluginApplication {
+  @override
+  final usage = MagpieUsage();
   _Application(this.models) : connection = ModelConnection(models, '/bridge');
   @override
   final ModelConnection connection;
@@ -146,45 +158,38 @@ void main() {
               ),
             ),
           );
-          expect(find.text(loomy.label), findsNothing);
-          final plan = find.byKey(ValueKey(loomy.plan));
-          await tester.ensureVisible(plan);
-          await tester.tap(plan);
-          await tester.pumpAndSettle();
-          expect(find.text('海外账号'), findsNothing);
-          final open = find.bySemanticsLabel('向本机模型服务开放 ${loomy.label}');
-          final participate = find.byKey(
-            ValueKey('model-account-${loomy.key}'),
-          );
-          final rowError = find.descendant(
-            of: find.byType(PluginModelAccounts),
-            matching: find.text('设置保存失败，请重试。'),
-          );
-          expect(participate, findsNothing);
-          await tester.ensureVisible(open);
-          expect(open.hitTestable(), findsOneWidget);
+          final row = find.byKey(ValueKey(loomy.key));
+          Finder action(String label) =>
+              find.descendant(of: row, matching: find.text(label));
+          Future<void> invoke(String label) async {
+            final target = action(label);
+            await tester.ensureVisible(target);
+            await tester.tap(target);
+            await tester.pumpAndSettle();
+          }
+
+          expect(find.text(loomy.label), findsOneWidget);
           store.beforeWrite = () async => throw StateError('write rejected');
-          await tester.tap(open);
-          await tester.pumpAndSettle();
-          expect(rowError, findsOneWidget);
+          await invoke('开通此模型');
+          expect(action('保存失败，重试'), findsOneWidget);
           expect(service.grants.any((g) => g.enabled), isFalse);
-          expect(participate, findsNothing);
           store.beforeWrite = null;
-          await tester.tap(open);
-          await tester.pumpAndSettle();
-          expect(open, findsNothing);
-          expect(rowError, findsNothing);
+          await invoke('保存失败，重试');
           expect(
-            service.grants.singleWhere((g) => g.enabled).account.key,
-            loomy.key,
+            service.catalog
+                .singleWhere((m) => m.id == 'deepseek-flash')
+                .availableAccounts,
+            1,
           );
           expect(
-            service.catalog.every((m) => m.preferred?.account.key == loomy.key),
-            isTrue,
+            service.catalog
+                .singleWhere((m) => m.id == 'glm-5.3-flash')
+                .availableAccounts,
+            0,
           );
-          await tester.ensureVisible(participate);
-          await tester.tap(participate);
-          await tester.pumpAndSettle();
+          await invoke('撤销');
+          expect(service.grants.any((g) => g.enabled), isFalse);
+          await invoke('开通此模型');
           await tester.pumpWidget(const SizedBox.shrink());
           await service.close();
           service = PluginModelService(accounts: accounts, store: store);
@@ -196,16 +201,16 @@ void main() {
           expect(
             service.catalog
                 .singleWhere((m) => m.id == 'deepseek-flash')
-                .preferred,
-            isNull,
-          );
-          expect(
-            service.catalog
-                .singleWhere((m) => m.id == 'glm-5.3-flash')
                 .preferred
                 ?.account
                 .key,
             loomy.key,
+          );
+          expect(
+            service.catalog
+                .singleWhere((m) => m.id == 'glm-5.3-flash')
+                .preferred,
+            isNull,
           );
           expect(tester.takeException(), isNull);
         } finally {
@@ -241,19 +246,16 @@ void main() {
           body: PluginModelServicesPage(
             application: app,
             selectedModelId: 'deepseek-flash',
-            onOpenAccount: (a) => opened = a,
+            onReauthorize: (a) => opened = a,
           ),
         ),
       ),
     );
-    final plan = find.byKey(ValueKey(saved.plan));
-    await tester.ensureVisible(plan);
-    await tester.tap(plan);
-    await tester.pumpAndSettle();
-    expect(find.text('平台账号需重新授权'), findsOneWidget);
-    expect(find.text('开放账号'), findsNothing);
-    expect(find.byKey(ValueKey('model-account-${saved.key}')), findsNothing);
-    final account = find.text('查看账号');
+    expect(find.text('需要重新授权'), findsOneWidget);
+    final account = find.descendant(
+      of: find.byKey(ValueKey(expired.key)),
+      matching: find.text('重新授权'),
+    );
     await tester.ensureVisible(account);
     await tester.tap(account);
     expect(opened, same(expired));
@@ -398,16 +400,13 @@ void main() {
       ),
     );
     expect(find.byKey(const Key('model-deepseek-flash')), findsOneWidget);
-    expect(find.text('01'), findsOneWidget);
+    expect(find.byKey(const Key('model-deepseek-flash')), findsOneWidget);
     expect(find.text('渠道图像模型'), findsNothing);
     expect(find.byKey(const Key('model-MiniMax-M3')), findsNothing);
     expect(find.text('加入 Auto'), findsNothing);
     await tester.tap(find.byKey(const Key('open-model-deepseek-flash')));
     await tester.pumpAndSettle();
-    expect(
-      find.byKey(const Key('model-published-deepseek-flash')),
-      findsOneWidget,
-    );
+    expect(find.text('调整发布范围'), findsOneWidget);
     expect(find.text('参与 Auto'), findsNothing);
   });
 
@@ -428,7 +427,7 @@ void main() {
             ),
           ),
         );
-        await tester.tap(find.text('连接设置'));
+        await tester.tap(find.text('客户端连接'));
         await tester.pumpAndSettle();
         final colors = loongPassDesignTheme(brightness).colors;
         final boundary = tester.renderObject<RenderRepaintBoundary>(
@@ -510,7 +509,7 @@ void main() {
         ),
       );
       expect(find.text('尚未连接应用'), findsOneWidget);
-      expect(find.text('连接设置'), findsOneWidget);
+      expect(find.text('客户端连接'), findsOneWidget);
       expect(app.connection.checkedAt, isNull);
       expect(service.changes, 0);
     },
@@ -538,18 +537,21 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.text('MiniMax-M3'), findsOneWidget);
-        await tester.tap(find.byKey(const Key('model-published-MiniMax-M3')));
+        await tester.tap(find.text('发布模型'));
         await tester.pumpAndSettle();
         await tester.enterText(find.byKey(const Key('model-search')), '');
         await tester.pumpAndSettle();
-        expect(find.text('MiniMax-M3'), findsOneWidget);
         expect(
           service.catalog.where((m) => m.published).single.id,
           'MiniMax-M3',
         );
-        await tester.tap(find.byKey(const Key('model-published-MiniMax-M3')));
+        await tester.tap(find.byKey(const Key('open-model-MiniMax-M3')));
         await tester.pumpAndSettle();
-        expect(find.text('MiniMax-M3'), findsNothing);
+        await tester.tap(find.text('调整发布范围'));
+        await tester.pumpAndSettle();
+        expect(service.catalog.any((m) => m.published), isTrue);
+        await tester.tap(find.text('停止发布'));
+        await tester.pumpAndSettle();
         expect(service.catalog.any((model) => model.published), isFalse);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
@@ -595,16 +597,12 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      await tester.ensureVisible(find.byKey(const Key('show-all-models')));
+      await tester.ensureVisible(find.text('全部模型'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('show-all-models')));
+      await tester.tap(find.text('全部模型'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text(modelName));
       await tester.tap(find.text(modelName));
-      await tester.pumpAndSettle();
-      final plan = find.byKey(ValueKey(service.grants.first.account.plan));
-      await tester.ensureVisible(plan);
-      await tester.tap(plan);
       await tester.pumpAndSettle();
       await tester.dragUntilVisible(
         find.text(accountName).first,
@@ -634,9 +632,9 @@ void main() {
           ),
         ),
       );
-      await tester.ensureVisible(find.byKey(const Key('show-all-models')));
+      await tester.ensureVisible(find.text('全部模型'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('show-all-models')));
+      await tester.tap(find.text('全部模型'));
       await tester.pumpAndSettle();
       expect(find.text('glm-5.3-flash'), findsOneWidget);
       expect(find.text('deepseek-flash'), findsOneWidget);
@@ -649,26 +647,27 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('glm-5.3-flash'));
       await tester.pumpAndSettle();
-      final plan = find.byKey(ValueKey(service.grants.first.account.plan));
-      await tester.ensureVisible(plan);
-      await tester.tap(plan);
+      await tester.ensureVisible(find.text('来源详情'));
+      await tester.tap(find.text('来源详情'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('来源与额度详情'));
-      await tester.pumpAndSettle();
-      expect(find.text('仅赠送'), findsOneWidget);
-      expect(find.text('赠送优先，可转套餐'), findsOneWidget);
+      expect(find.textContaining('仅赠送'), findsWidgets);
+      expect(find.textContaining('赠送优先，可转套餐'), findsWidgets);
       service.publish();
       await tester.pumpAndSettle();
       await tester.tap(find.text('Demo account').hitTestable());
       expect(identical(opened, service.grants.first.account), isTrue);
       expect(service.changes, 0);
-      final semantics = tester.ensureSemantics();
+      final control = find.text('暂停参与');
+      await tester.ensureVisible(control);
       expect(
-        find.bySemanticsLabel(RegExp('参与此模型路由 Demo account')),
-        findsWidgets,
+        tester
+            .getSemantics(control)
+            .getSemanticsData()
+            .flagsCollection
+            .isButton,
+        isTrue,
       );
-      semantics.dispose();
-      await tester.tap(find.byKey(const ValueKey('model-account-zcode#one')));
+      await tester.tap(control);
       await tester.pumpAndSettle();
       expect(service.catalog.first.bindings.every((b) => !b.enabled), isTrue);
       expect(service.catalog.last.bindings.every((b) => b.enabled), isTrue);
@@ -702,9 +701,9 @@ void main() {
       );
       service.publish();
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(const Key('show-all-models')));
+      await tester.ensureVisible(find.text('全部模型'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('show-all-models')));
+      await tester.tap(find.text('全部模型'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text(name));
       await tester.pumpAndSettle();
@@ -727,7 +726,7 @@ void main() {
     );
     final grants = find.text('应用与套餐（1）');
     expect(grants, findsNothing);
-    await tester.tap(find.text('连接设置'));
+    await tester.tap(find.text('客户端连接'));
     await tester.pumpAndSettle();
     expect(grants, findsOneWidget);
     expect(find.text('Demo account').hitTestable(), findsNothing);

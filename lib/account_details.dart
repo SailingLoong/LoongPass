@@ -4,6 +4,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart' show SelectableText;
 
 import 'account_amount.dart';
+import 'workspace_controls.dart';
 import 'account_table_entry.dart';
 import 'credit_summary_view.dart';
 import 'desktop_theme.dart';
@@ -12,7 +13,7 @@ import 'ui_preferences.dart';
 
 part 'account_detail_sections.dart';
 
-enum AccountDetailSection { summary, expiry, receipt, quota, profile }
+enum AccountDetailSection { summary, expiry, receipt, quota, profile, models }
 
 /// Pushes an opaque page into the workspace navigator. Opening it consumes the
 /// owner's latest snapshot; reads never initiate a query or a reward action.
@@ -27,12 +28,28 @@ Future<void> showAccountDetails(
 }) async {
   final row = read();
   final preferences = UiPreferencesScope.maybeOf(context);
+  if (row != null)
+    preferences?.rememberItem(
+      account:
+          preferenceId ??
+          row.preferenceId ??
+          (app == null || row.id.startsWith('${app.name}/')
+              ? row.id
+              : '${app.name}/${row.id}'),
+    );
   row?.onOpenDetails?.call();
   await Navigator.of(context).push<void>(
     PageRouteBuilder<void>(
       transitionDuration: Duration.zero,
       reverseTransitionDuration: Duration.zero,
-      settings: RouteSettings(name: '/accounts/${row?.id}'),
+      settings: RouteSettings(
+        name: '/accounts/${row?.id}',
+        arguments: [
+          '应用',
+          if (app != null) app.navigationLabel,
+          row?.label ?? '账号详情',
+        ].join(' / '),
+      ),
       pageBuilder: (_, animation, secondaryAnimation) => _AccountDetailPage(
         listenable: listenable,
         read: read,
@@ -140,20 +157,22 @@ class _AccountDetailPageState extends State<_AccountDetailPage> {
               ),
             ),
           ),
-        if (!summary)
+        WorkspaceTabs(
+          const ['账号详情', '模型权限'],
+          section == AccountDetailSection.models ? 1 : 0,
+          (i) => _show(
+            i == 1 ? AccountDetailSection.models : AccountDetailSection.summary,
+          ),
+        ),
+        if (section != AccountDetailSection.summary &&
+            section != AccountDetailSection.models)
           Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: Semantics(
-              header: true,
-              child: Text(
-                section.title,
-                style: theme.typography.display.sm.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(section.title, style: theme.typography.display.sm),
           ),
         switch (section) {
+          AccountDetailSection.models =>
+            row.modelAccess ?? const Text('暂无已核实的适配模型。'),
           AccountDetailSection.summary => _AccountSummary(
             row: row,
             onOpen: _show,
@@ -201,18 +220,6 @@ class _AccountDetailPageState extends State<_AccountDetailPage> {
                 : null,
           ),
         ),
-        divider,
-        Expanded(
-          child: SingleChildScrollView(
-            controller: _scroll,
-            child: _inset(
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 24),
-                child: _body(row, source),
-              ),
-            ),
-          ),
-        ),
         if (row?.actions case final actions?) ...[
           divider,
           _inset(
@@ -225,6 +232,18 @@ class _AccountDetailPageState extends State<_AccountDetailPage> {
             ),
           ),
         ],
+        divider,
+        Expanded(
+          child: SingleChildScrollView(
+            controller: _scroll,
+            child: _inset(
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 24),
+                child: _body(row, source),
+              ),
+            ),
+          ),
+        ),
       ],
     );
     return ColoredBox(
@@ -301,7 +320,7 @@ class _DetailHeader extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: theme.typography.display.lg.copyWith(
-                      fontSize: 21,
+                      fontSize: 30,
                       height: 1.22,
                       fontWeight: FontWeight.w600,
                     ),

@@ -1,5 +1,3 @@
-import 'package:forui/forui.dart';
-
 import 'desktop_test_app.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -41,12 +39,12 @@ void main() {
       );
       await tester.pumpWidget(overview(status: const Text('账号服务未能启动')));
       expect(find.text('账号服务未能启动'), findsOneWidget);
-      expect(find.text('添加账号'), findsNothing);
-      expect(find.text('没有需要你操作的账号。'), findsNothing);
+      expect(find.text('一键辅助签到（0）'), findsOneWidget);
       await tester.pumpWidget(overview());
-      final tile = find.byKey(const Key('home-app-workbuddy'));
-      await tester.ensureVisible(tile);
-      await tester.tap(tile);
+      await tester.tap(find.text('添加账号'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('WorkBuddy'));
+      await tester.pumpAndSettle();
       expect(selected, ManagedApp.workbuddy);
       expect(find.text('选择平台'), findsNothing);
     },
@@ -180,32 +178,18 @@ void main() {
       ),
     );
     expect(operations, 0);
-    final name = tester.getRect(find.text('Account 1'));
-    final attentionRow = find.ancestor(
-      of: find.text('Account 1'),
-      matching: find.byType(FItem),
-    );
-    final platform = tester.getRect(
-      find.descendant(of: attentionRow, matching: find.text('ZCode')),
-    );
-    final status = tester.getRect(find.text('需要重新授权').first);
-    expect(platform.top, greaterThan(name.top));
-    expect(status.left, greaterThan(name.right));
-    expect(
-      tester.getRect(find.text('重新授权').first).left,
-      greaterThan(status.right),
-    );
+    expect(find.byKey(const Key('home-task-zcode/1')), findsOneWidget);
     await tester.tap(find.text('重新授权').first);
     await tester.pumpAndSettle();
     expect(operations, 1);
-    expect(find.text('Account 6'), findsNothing);
+    expect(find.textContaining('Account 6'), findsNothing);
     final showAll = find.byKey(const Key('overview-all-attention'));
     await tester.ensureVisible(showAll);
     await tester.tap(showAll);
     await tester.pumpAndSettle();
-    expect(find.text('Account 6'), findsOneWidget);
-    await tester.ensureVisible(find.text('Account 6'));
-    await tester.tap(find.text('Account 6'));
+    expect(find.textContaining('Account 6'), findsOneWidget);
+    await tester.ensureVisible(find.textContaining('Account 6'));
+    await tester.tap(find.textContaining('Account 6'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('account-detail-page')), findsOneWidget);
     await openQuota(tester);
@@ -215,7 +199,7 @@ void main() {
   });
 
   testDesktopWidgets(
-    'overview retains a known expiry when the remaining amount is unknown',
+    'credit calendar retains a known expiry when the remaining amount is unknown',
     (tester) async {
       final registry = AccountWorkspaceRegistry();
       addTearDown(registry.dispose);
@@ -246,18 +230,16 @@ void main() {
       ]);
       await tester.pumpWidget(
         DesktopTestApp(
-          home: Scaffold(
-            body: WorkspaceOverviewPage(registry: registry, onOpenApp: (_) {}),
-          ),
+          home: Scaffold(body: WorkspaceCreditsPage(registry: registry)),
         ),
       );
       expect(tester.takeException(), isNull);
-      expect(find.text('Known date'), findsNothing);
+      expect(find.textContaining('Known date'), findsNWidgets(2));
       await tester.tap(find.byKey(const Key('expiry-day-1')));
       await tester.pumpAndSettle();
-      expect(find.text('Known date'), findsOneWidget);
-      expect(find.text('额度未知'), findsOneWidget);
-      await tester.tap(find.text('Known date'));
+      expect(find.textContaining('Known date'), findsOneWidget);
+      expect(find.textContaining('额度未知'), findsOneWidget);
+      await tester.tap(find.text('查看批次'));
       await tester.pumpAndSettle();
       expect(find.text('Owner expiry details'), findsOneWidget);
       expect(find.text('暂无可核实的已开放模型'), findsOneWidget);
@@ -304,7 +286,12 @@ void main() {
         ),
       );
       expect(find.text('核验结果'), findsNothing);
-      await tester.tap(find.text('待确认账号'));
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('home-task-qoderCn/pending')),
+          matching: find.text('领取回执未确认'),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('account-detail-page')), findsOneWidget);
       await openQuota(tester);
@@ -412,10 +399,12 @@ void main() {
           ),
         ),
       );
+      await tester.tap(find.text('全部账号及原因'));
+      await tester.pumpAndSettle();
       expect(find.text('Pending'), findsOneWidget);
       expect(find.text('Confirmed'), findsOneWidget);
-      expect(find.text('签到账号 2'), findsOneWidget);
-      await tester.tap(find.text('最近领取 1'));
+      expect(find.text('本次可处理'), findsOneWidget);
+      await tester.tap(find.text('领取记录'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Confirmed'), findsOneWidget);
       expect(find.textContaining('金额未知'), findsOneWidget);
@@ -429,7 +418,7 @@ void main() {
       expect(find.textContaining('500000000'), findsNothing);
       await back(tester);
       expect(find.text('Confirmed'), findsOneWidget);
-      await tester.tap(find.text('待处理 1'));
+      await tester.tap(find.text('本次可处理'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Pending'), findsOneWidget);
       expect(find.textContaining('Confirmed'), findsNothing);

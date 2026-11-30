@@ -423,7 +423,10 @@ void main() {
         accounts.expiryHistory.where((r) => r.batch.unused == null),
         hasLength(1),
       );
-      expect(accounts.expiryHistory.where((r) => r.batch.unused == 0), hasLength(1));
+      expect(
+        accounts.expiryHistory.where((r) => r.batch.unused == 0),
+        hasLength(1),
+      );
       expect(store.data['expiryHistory'], hasLength(1));
       official.buckets.clear();
       await rewards.refresh(_key);
@@ -449,7 +452,10 @@ void main() {
       zcodeDevice: device,
     );
     expect(
-      zcodeBindingLabel(target.zcodeDevice, [target, other(target.uid, _device)]),
+      zcodeBindingLabel(target.zcodeDevice, [
+        target,
+        other(target.uid, _device),
+      ]),
       _device,
     );
     expect(
@@ -880,7 +886,7 @@ void main() {
     },
   );
 
-  test('a batch with an old pending status can claim a separately offered plan once', () async {
+  test('a pending account waits for a read-only eligibility check before claiming a distinct offer', () async {
     await legacy({
       'status': 'pending',
       'bindingHistory': [
@@ -896,6 +902,8 @@ void main() {
     official.offers.add('weekend');
     final actions = PluginRewards(accounts, zcode: rewards, timers: false);
     addTearDown(actions.close);
+    expect(actions.candidates, isEmpty);
+    await rewards.refresh(_key);
     await Future.wait([actions.claimAll(), actions.claimAll()]);
     expect(
       official.requests
@@ -1089,7 +1097,9 @@ void main() {
       official.grant = false;
       official.claimBody = {
         'code': 0.0,
-        'data': {'plan': {'status': 'active', 'ends_at': 1793903600}},
+        'data': {
+          'plan': {'status': 'active', 'ends_at': 1793903600},
+        },
       };
       await rewards.claim(_key);
       expect(reward()['status'], 'claimed');
@@ -1276,22 +1286,25 @@ void main() {
     expect(reward()['status'], 'claimed');
   });
 
-  test('cancelled or missing captcha proof never dispatches an unverified claim', () async {
-    official.captcha = true;
-    var prompts = 0;
-    await rewards.claim(
-      _key,
-      verify: (_) async {
-        prompts++;
-        return null;
-      },
-    );
-    await rewards.claim(_key);
-    await rewards.claim(_key);
-    expect(prompts, 1);
-    expect(official.posts, 0);
-    expect(reward()['claims']['night']['state'], 'verificationRequired');
-  });
+  test(
+    'cancelled or missing captcha proof never dispatches an unverified claim',
+    () async {
+      official.captcha = true;
+      var prompts = 0;
+      await rewards.claim(
+        _key,
+        verify: (_) async {
+          prompts++;
+          return null;
+        },
+      );
+      await rewards.claim(_key);
+      await rewards.claim(_key);
+      expect(prompts, 1);
+      expect(official.posts, 0);
+      expect(reward()['claims']['night']['state'], 'verificationRequired');
+    },
+  );
 
   test(
     'removal or reauthorization during captcha invalidates pending work',
@@ -1369,7 +1382,9 @@ void main() {
       final before = jsonEncode(reward());
       final claim = rewards.claim(_key);
       await started.future;
-      await accounts.edit((data) => data['accounts'][_key]['registrationId'] = 'new-grant');
+      await accounts.edit(
+        (data) => data['accounts'][_key]['registrationId'] = 'new-grant',
+      );
       final cancelled = expectLater(
         claim,
         throwsA(isA<ZcodeFailure>().having((e) => e.code, 'code', 'cancelled')),
@@ -1381,34 +1396,41 @@ void main() {
     },
   );
 
-  test('replacing a grant after dispatch preserves pending for reconciliation', () async {
-    final started = Completer<void>(), resume = Completer<void>();
-    official.afterClaim = () async {
-      started.complete();
-      await resume.future;
-    };
-    final claim = rewards.claim(_key);
-    await started.future;
-    expect(reward()['claims']['night']['state'], 'pending');
-    await accounts.edit((data) => data['accounts'][_key]['registrationId'] = 'new-grant');
-    final cancelled = expectLater(
-      claim,
-      throwsA(isA<ZcodeFailure>().having((e) => e.code, 'code', 'cancelled')),
-    );
-    resume.complete();
-    await cancelled;
-    expect(official.posts, 1);
-    expect(reward()['claims']['night']['state'], 'pending');
-    await rewards.refresh(_key);
-    expect(reward()['claims']['night']['instance'], 'new-instance');
-    expect(reward()['claims']['night']['state'], 'claimed');
-    expect(official.posts, 1);
-  });
+  test(
+    'replacing a grant after dispatch preserves pending for reconciliation',
+    () async {
+      final started = Completer<void>(), resume = Completer<void>();
+      official.afterClaim = () async {
+        started.complete();
+        await resume.future;
+      };
+      final claim = rewards.claim(_key);
+      await started.future;
+      expect(reward()['claims']['night']['state'], 'pending');
+      await accounts.edit(
+        (data) => data['accounts'][_key]['registrationId'] = 'new-grant',
+      );
+      final cancelled = expectLater(
+        claim,
+        throwsA(isA<ZcodeFailure>().having((e) => e.code, 'code', 'cancelled')),
+      );
+      resume.complete();
+      await cancelled;
+      expect(official.posts, 1);
+      expect(reward()['claims']['night']['state'], 'pending');
+      await rewards.refresh(_key);
+      expect(reward()['claims']['night']['instance'], 'new-instance');
+      expect(reward()['claims']['night']['state'], 'claimed');
+      expect(official.posts, 1);
+    },
+  );
 
   test(
     'an old scheduling preference does not prevent a manual activity claim',
     () async {
-      await accounts.edit((data) => data['accounts'][_key]['automatic'] = false);
+      await accounts.edit(
+        (data) => data['accounts'][_key]['automatic'] = false,
+      );
       await rewards.claim(_key);
       expect(official.posts, 1);
       expect(reward()['claims']['night']['state'], 'claimed');

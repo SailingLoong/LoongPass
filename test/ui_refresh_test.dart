@@ -123,18 +123,12 @@ void main() {
           ),
         ),
       );
-      final cnAccount = find.ancestor(
-        of: find.text('Qoder CN').last,
-        matching: find.byType(FItem),
-      );
-      final globalAccount = find.ancestor(
-        of: find.text('Qoder').last,
-        matching: find.byType(FItem),
-      );
+      final cnAccount = find.byKey(const Key('home-task-qoderCn/same'));
+      final globalAccount = find.byKey(const Key('home-task-qoder/same'));
       expect(cnAccount, findsOneWidget);
       expect(globalAccount, findsOneWidget);
       await tester.tap(
-        find.descendant(of: cnAccount, matching: find.text('same')),
+        find.descendant(of: cnAccount, matching: find.textContaining('same')),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('detail-quota')));
@@ -152,9 +146,12 @@ void main() {
       expect(find.text('账号已移除'), findsOneWidget);
       await tester.tap(find.byKey(const Key('account-back')));
       await tester.pumpAndSettle();
-      expect(find.text('我的应用'), findsOneWidget);
+      expect(find.text('首页'), findsOneWidget);
       await tester.tap(
-        find.descendant(of: globalAccount, matching: find.text('same')),
+        find.descendant(
+          of: globalAccount,
+          matching: find.textContaining('same'),
+        ),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('detail-quota')));
@@ -186,7 +183,7 @@ void main() {
         ),
       );
       expect(find.byKey(const Key('app-order')), findsNothing);
-      expect(find.byKey(const Key('account-apps')), findsOneWidget);
+      expect(find.byKey(const Key('account-apps')), findsNothing);
       expect(find.byKey(const Key('platform-filter')), findsNothing);
       workspace.currentState!.selectApp(ManagedApp.qoder);
       await tester.pumpAndSettle();
@@ -196,15 +193,6 @@ void main() {
       await tester.tap(find.byKey(const Key('nav-models')));
       await tester.pumpAndSettle();
       expect(find.text('Models'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('nav-accounts')),
-        -200,
-        scrollable: find.descendant(
-          of: find.byKey(const Key('app-sidebar')),
-          matching: find.byType(Scrollable),
-        ),
-      );
-      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('nav-accounts')));
       await tester.pumpAndSettle();
       expect(find.text('All accounts'), findsOneWidget);

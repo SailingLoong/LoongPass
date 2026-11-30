@@ -35,7 +35,7 @@ class AppNavigationItemState extends State<AppNavigationItem> {
     final app = widget.app;
     final actionsVisible = _hovered || _focused;
     Widget icon = ManagedAppIcon(app: app);
-    if (widget.onHide != null && !widget.compact)
+    if (widget.onHide != null && !widget.compact && !widget.nested)
       icon = ReorderableDragStartListener(
         key: ValueKey('drag-${app.name}'),
         index: widget.index,
@@ -80,7 +80,9 @@ class AppNavigationItemState extends State<AppNavigationItem> {
                 children: [
                   SidebarNavigationButton(
                     key: ValueKey('app-${app.name}'),
-                    label: app.navigationLabel,
+                    label: widget.nested
+                        ? '${app.navigationLabel} · ${app.region}'
+                        : app.navigationLabel,
                     tooltip: '${app.label} · ${app.region}',
                     icon: icon,
                     compact: widget.compact,
@@ -107,6 +109,25 @@ class AppNavigationItemState extends State<AppNavigationItem> {
                             ),
                           ),
                   ),
+                  if (widget.nested && widget.onHide != null && actionsVisible)
+                    Positioned(
+                      right: 27,
+                      top: 2,
+                      child: ReorderableDragStartListener(
+                        key: ValueKey('drag-${app.name}'),
+                        index: widget.index,
+                        child: MouseRegion(
+                          cursor: SystemMouseCursors.grab,
+                          child: ColoredBox(
+                            color: context.theme.colors.muted,
+                            child: const Padding(
+                              padding: EdgeInsets.all(3),
+                              child: Icon(FLucideIcons.gripVertical, size: 14),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   if (widget.onHide != null)
                     Positioned(
                       right: widget.compact ? 0 : 4,
@@ -229,14 +250,19 @@ class SidebarNavigationButton extends StatelessWidget {
           >.delta([.all(.boxDelta(color: palette.selected))])
         : null;
     final iconSlot = SizedBox.square(
-      dimension: 20,
+      dimension: nested ? 16 : 22,
       child: Center(
         child: selected
             ? IconTheme.merge(
                 data: IconThemeData(color: palette.selectedForeground),
                 child: icon,
               )
-            : icon,
+            : IconTheme.merge(
+                data: IconThemeData(
+                  color: context.theme.colors.mutedForeground,
+                ),
+                child: icon,
+              ),
       ),
     );
     final button = Semantics(
@@ -266,24 +292,31 @@ class SidebarNavigationButton extends StatelessWidget {
                 contentStyle: FButtonContentStyleDelta.delta(
                   padding: EdgeInsetsGeometryDelta.value(
                     EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: nested ? 6 : 10,
+                      horizontal: MediaQuery.sizeOf(context).width <= 520
+                          ? 3
+                          : 7,
+                      vertical: MediaQuery.sizeOf(context).height <= 520
+                          ? 2
+                          : nested
+                          ? 4
+                          : 8,
                     ),
                   ),
-                  spacing: 8,
+                  spacing: MediaQuery.sizeOf(context).width <= 520 ? 4 : 8,
                 ),
               ),
               selected: selected,
               onPress: onPressed,
               mainAxisSize: MainAxisSize.max,
               mainAxisAlignment: MainAxisAlignment.start,
-              prefix: iconSlot,
+              prefix: nested ? null : iconSlot,
               suffix: trailing,
               child: Expanded(
                 child: Text(
                   label,
                   style: nested
                       ? TextStyle(
+                          fontSize: 12,
                           fontWeight: selected
                               ? FontWeight.w500
                               : FontWeight.w400,
@@ -291,12 +324,12 @@ class SidebarNavigationButton extends StatelessWidget {
                               ? palette.selectedForeground
                               : context.theme.colors.mutedForeground,
                         )
-                      : (selected
-                            ? TextStyle(
-                                color: palette.selectedForeground,
-                                fontWeight: FontWeight.w600,
-                              )
-                            : null),
+                      : TextStyle(
+                          color: selected
+                              ? palette.selectedForeground
+                              : context.theme.colors.mutedForeground,
+                          fontWeight: FontWeight.w600,
+                        ),
                   maxLines: maxLines,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -328,24 +361,34 @@ class SidebarDisclosure extends StatelessWidget {
   final bool expanded, showToggle;
   final VoidCallback onToggle;
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Expanded(child: navigation),
-      if (showToggle)
-        Semantics(
-          expanded: expanded,
-          child: FButton.icon(
-            key: ValueKey('disclose-$label'),
-            size: FButtonSizeVariant.sm,
-            variant: FButtonVariant.ghost,
-            semanticsLabel: '${expanded ? '收起' : '展开'}$label',
-            onPress: onToggle,
-            child: Icon(
-              expanded ? FLucideIcons.chevronDown : FLucideIcons.chevronRight,
-              size: 14,
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color:
+          navigation is SidebarNavigationButton &&
+              (navigation as SidebarNavigationButton).selected
+          ? context.desktopPalette.selected
+          : const Color(0x00000000),
+      borderRadius: BorderRadius.circular(7),
+    ),
+    child: Row(
+      children: [
+        Expanded(child: navigation),
+        if (showToggle)
+          Semantics(
+            expanded: expanded,
+            child: FButton.icon(
+              key: ValueKey('disclose-$label'),
+              size: FButtonSizeVariant.sm,
+              variant: FButtonVariant.ghost,
+              semanticsLabel: '${expanded ? '收起' : '展开'}$label',
+              onPress: onToggle,
+              child: Icon(
+                expanded ? FLucideIcons.chevronDown : FLucideIcons.chevronRight,
+                size: 14,
+              ),
             ),
           ),
-        ),
-    ],
+      ],
+    ),
   );
 }

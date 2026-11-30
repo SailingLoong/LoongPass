@@ -8,6 +8,13 @@ import 'plugin_accounts.dart';
 import 'plugin_model_catalog.dart';
 import 'model_workspace_view_model.dart';
 import 'plugin_model_accounts.dart';
+import 'plugin_application.dart';
+import 'workspace_page.dart';
+import 'workspace_rows.dart';
+import 'workspace_controls.dart';
+import 'model_access_controls.dart';
+
+part 'workspace_connection.dart';
 
 Future<void> showModelConnectionSheet(
   BuildContext context,
@@ -19,7 +26,49 @@ Future<void> showModelConnectionSheet(
   mainAxisMaxRatio: 1,
   constraints: const BoxConstraints(maxWidth: 462),
   draggable: false,
-  builder: (context) => ListenableBuilder(
+  builder: (context) =>
+      ModelConnectionWorkspace(vm: vm, connection: connection, sheet: true),
+);
+
+class WorkspaceConnectionPage extends StatefulWidget {
+  const WorkspaceConnectionPage({
+    super.key,
+    required this.application,
+    this.openModels,
+    this.addAccount,
+    this.reauthorize,
+  });
+  final VoidCallback? openModels, addAccount;
+  final ValueChanged<PluginAccount>? reauthorize;
+  final PluginApplication application;
+  @override
+  State<WorkspaceConnectionPage> createState() => _ConnectionPageState();
+}
+
+class _ConnectionPageState extends State<WorkspaceConnectionPage> {
+  late final vm = ModelWorkspaceViewModel(widget.application.models);
+  @override
+  void dispose() {
+    vm.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _ConnectionSteps(widget, vm);
+}
+
+class ModelConnectionWorkspace extends StatelessWidget {
+  const ModelConnectionWorkspace({
+    super.key,
+    required this.vm,
+    required this.connection,
+    this.sheet = false,
+  });
+  final ModelWorkspaceViewModel vm;
+  final ModelConnection connection;
+  final bool sheet;
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([vm, vm.service, connection]),
     builder: (context, _) {
       final groups = <AccountPlan, List<PluginModelGrant>>{};
@@ -29,113 +78,99 @@ Future<void> showModelConnectionSheet(
         }
       }
       final statuses = connection.accountModelStatus;
-      return Container(
-        width: double.infinity,
-        height: double.infinity,
+      return DecoratedBox(
         decoration: BoxDecoration(
           color: context.theme.colors.background,
-          border: Border(left: BorderSide(color: context.theme.colors.border)),
+          border: sheet
+              ? Border(left: BorderSide(color: context.theme.colors.border))
+              : null,
         ),
-        child: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.all(24),
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '连接设置',
-                      style: context.theme.typography.display.sm,
-                    ),
-                  ),
-                  FButton.icon(
-                    variant: FButtonVariant.ghost,
-                    semanticsLabel: '关闭连接设置',
-                    onPress: () => Navigator.pop(context),
-                    child: const Icon(FLucideIcons.x),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              FSwitch(
-                value: vm.service.enabled,
-                enabled: !vm.busy,
-                leadingLabel: true,
-                label: const Text('本机模型服务'),
-                description: Text(vm.service.running ? '本机服务运行中' : '本机服务已关闭'),
-                onChange: vm.enableService,
-              ),
-              if (vm.service.error != null) const Text('服务启动未完成，请检查本机端口。'),
-              const SizedBox(height: 24),
-              ModelConnectionPanel(connection: connection, enabled: !vm.busy),
-              const SizedBox(height: 16),
-              FAccordion(
-                children: [
-                  FAccordionItem(
-                    title: Text('应用与套餐（${groups.length}）'),
-                    child: Column(
-                      children: [
-                        if (groups.isEmpty) const Text('暂无已登录应用。'),
-                        for (final entry in groups.entries)
-                          Builder(
-                            builder: (context) {
-                              final group = entry.value;
-                              final enabled = group
-                                  .where((g) => g.enabled)
-                                  .length;
-                              final editable = group.where(
-                                (g) => g.enabled || !g.authorizationRequired,
-                              );
-                              final all =
-                                  editable.isNotEmpty &&
-                                  editable.every((g) => g.enabled);
-                              return Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 8,
+        child: WorkspacePage(
+          title: sheet ? '连接设置' : '客户端连接',
+          action: sheet
+              ? FButton.icon(
+                  variant: FButtonVariant.ghost,
+                  semanticsLabel: '关闭连接设置',
+                  onPress: () => Navigator.pop(context),
+                  child: const Icon(FLucideIcons.x),
+                )
+              : null,
+          children: [
+            FSwitch(
+              value: vm.service.enabled,
+              enabled: !vm.busy,
+              leadingLabel: true,
+              label: const Text('本机模型服务'),
+              description: Text(vm.service.running ? '本机服务运行中' : '本机服务已关闭'),
+              onChange: vm.enableService,
+            ),
+            if (vm.service.error != null) const Text('服务启动未完成，请检查本机端口。'),
+            const SizedBox(height: 24),
+            ModelConnectionPanel(connection: connection, enabled: !vm.busy),
+            const SizedBox(height: 16),
+            FAccordion(
+              children: [
+                FAccordionItem(
+                  title: Text('应用与套餐（${groups.length}）'),
+                  child: Column(
+                    children: [
+                      if (groups.isEmpty) const Text('暂无已登录应用。'),
+                      for (final entry in groups.entries)
+                        Builder(
+                          builder: (context) {
+                            final group = entry.value;
+                            final enabled = group
+                                .where((g) => g.enabled)
+                                .length;
+                            final editable = group.where(
+                              (g) => g.enabled || !g.authorizationRequired,
+                            );
+                            final all =
+                                editable.isNotEmpty &&
+                                editable.every((g) => g.enabled);
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: FSwitch(
+                                key: ValueKey(entry.key),
+                                value: all,
+                                enabled: editable.isNotEmpty && !vm.busy,
+                                leadingLabel: true,
+                                label: Text(
+                                  '${modelSourceName(entry.key.provider)} · ${entry.key.name ?? '套餐待核实'}',
                                 ),
-                                child: FSwitch(
-                                  key: ValueKey(entry.key),
-                                  value: all,
-                                  enabled: editable.isNotEmpty && !vm.busy,
-                                  leadingLabel: true,
-                                  label: Text(
-                                    '${modelSourceName(entry.key.provider)} · ${entry.key.name ?? '套餐待核实'}',
-                                  ),
-                                  description: Text(
-                                    [
-                                      if (entry.key.realm.isNotEmpty)
-                                        entry.key.realm,
-                                      '已开放 $enabled / ${group.length}',
-                                      ...{
-                                        for (final g in group)
-                                          if (statuses[g.account.key]
-                                              case final status?)
-                                            status,
-                                      },
-                                    ].join(' · '),
-                                  ),
-                                  onChange: (v) => vm.authorizeRegistrations({
-                                    for (final g in editable)
-                                      if (g.enabled != v)
-                                        g.account.registration,
-                                  }, v),
+                                description: Text(
+                                  [
+                                    if (entry.key.realm.isNotEmpty)
+                                      entry.key.realm,
+                                    '已开放 $enabled / ${group.length}',
+                                    ...{
+                                      for (final g in group)
+                                        if (statuses[g.account.key]
+                                            case final status?)
+                                          status,
+                                    },
+                                  ].join(' · '),
                                 ),
-                              );
-                            },
-                          ),
-                      ],
-                    ),
+                                onChange: (v) => vm.authorizeRegistrations({
+                                  for (final g in editable)
+                                    if (g.enabled != v) g.account.registration,
+                                }, v),
+                              ),
+                            );
+                          },
+                        ),
+                    ],
                   ),
-                ],
-              ),
-              if (vm.error case final error?) Text(error.message),
-            ],
-          ),
+                ),
+              ],
+            ),
+            if (vm.error case final error?) Text(error.message),
+          ],
         ),
       );
     },
-  ),
-);
+  );
+}
 
 class ModelConnectionPanel extends StatefulWidget {
   const ModelConnectionPanel({

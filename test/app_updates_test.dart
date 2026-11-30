@@ -365,7 +365,7 @@ void main() {
       addTearDown(updates.dispose);
       for (final (mode, trackColor, fillColor) in const [
         (Brightness.light, Color(0xffe5e5e5), Color(0xff2658d9)),
-        (Brightness.dark, Color(0xff35373b), Color(0xff86a9ff)),
+        (Brightness.dark, Color(0xff35373b), Color(0xff9ab6ff)),
       ]) {
         await tester.pumpWidget(
           DesktopTestApp(

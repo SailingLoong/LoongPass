@@ -22,19 +22,19 @@ class DesktopPalette {
   static const light = DesktopPalette._(
     brand: Color(0xff2658d9),
     brandForeground: Color(0xffffffff),
-    selected: Color(0xffe9efff),
-    selectedForeground: Color(0xff244eb7),
-    sidebar: Color(0xfff5f6f8),
-    warning: Color(0xff845400),
-    warningSurface: Color(0xfffcf3df),
+    selected: Color(0xffeaf0ff),
+    selectedForeground: Color(0xff2658d9),
+    sidebar: Color(0xfff4f6f9),
+    warning: Color(0xff865115),
+    warningSurface: Color(0xfffcf2e0),
   );
   static const dark = DesktopPalette._(
-    brand: Color(0xff86a9ff),
+    brand: Color(0xff9ab6ff),
     brandForeground: Color(0xff111214),
-    selected: Color(0xff252e45),
+    selected: Color(0xff273653),
     selectedForeground: Color(0xffb0c6ff),
-    sidebar: Color(0xff191a1d),
-    warning: Color(0xffedc77b),
+    sidebar: Color(0xff141922),
+    warning: Color(0xffefc48a),
     warningSurface: Color(0xff352d1e),
   );
 }
@@ -54,8 +54,10 @@ extension DesktopDesign on BuildContext {
 
   TextStyle get desktopPageTitle => theme.typography.display.xl3.copyWith(
     color: theme.colors.foreground,
-    fontWeight: FontWeight.w600,
-    height: 1.25,
+    fontSize: (MediaQuery.sizeOf(this).width * .031).clamp(25.0, 37.0),
+    fontWeight: FontWeight.w700,
+    letterSpacing: -1.1,
+    height: 1.19,
   );
 
   FTabsStyleDelta get desktopTabStyle => FTabsStyleDelta.delta(

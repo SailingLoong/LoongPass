@@ -1,110 +1,71 @@
-import 'dart:async';
-
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
-
-import 'desktop_theme.dart';
 
 class WorkspaceToolbar extends StatelessWidget {
   const WorkspaceToolbar({
     super.key,
-    required this.narrow,
-    required this.onToggle,
+    required this.title,
+    required this.onBack,
+    this.onSearch,
     this.action,
   });
-  final bool narrow;
-  final VoidCallback onToggle;
+  final String title;
+  final VoidCallback onBack;
+  final VoidCallback? onSearch;
   final Widget? action;
-
   @override
-  Widget build(BuildContext context) {
-    final colors = context.theme.colors;
-    final style = context.theme.typography.body.xs.copyWith(
-      color: colors.mutedForeground,
-    );
-    return Container(
-      constraints: BoxConstraints(minHeight: narrow ? 46 : 52),
-      padding: EdgeInsets.symmetric(horizontal: context.desktopGutter),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: colors.border)),
-      ),
-      child: DefaultTextStyle(
-        style: style,
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final wide = box.maxWidth > 460;
+      return Container(
+        height: 55,
+        padding: EdgeInsets.symmetric(horizontal: wide ? 24 : 7),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: context.theme.colors.border),
+          ),
+        ),
         child: Row(
           children: [
             FButton.icon(
-              key: const Key('toggle-sidebar'),
               variant: FButtonVariant.ghost,
               size: FButtonSizeVariant.sm,
-              semanticsLabel: '展开或收起主导航',
-              onPress: onToggle,
-              child: const Icon(FLucideIcons.panelLeft, size: 17),
+              key: const Key('workspace-back'),
+              semanticsLabel: '返回',
+              onPress: onBack,
+              child: const Icon(FLucideIcons.arrowLeft, size: 18),
             ),
-            const SizedBox(width: 8),
-            const Spacer(),
-            if (!narrow || action == null) _LocalDate(short: narrow),
-            if (action != null)
-              Flexible(
-                fit: FlexFit.loose,
-                child: Align(alignment: Alignment.centerRight, child: action),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.theme.typography.body.sm.copyWith(
+                  color: context.theme.colors.mutedForeground,
+                ),
               ),
+            ),
+            if (onSearch != null && wide)
+              FButton(
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                onPress: onSearch,
+                prefix: const Icon(FLucideIcons.search, size: 16),
+                child: const Text('搜索应用、账号、模型或操作    ⌘ K'),
+              )
+            else if (onSearch != null)
+              FButton.icon(
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                semanticsLabel: '搜索应用、账号、模型或操作',
+                onPress: onSearch,
+                child: const Icon(FLucideIcons.search, size: 18),
+              ),
+            if (action != null) action!,
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _LocalDate extends StatefulWidget {
-  const _LocalDate({required this.short});
-  final bool short;
-  @override
-  State<_LocalDate> createState() => _LocalDateState();
-}
-
-class _LocalDateState extends State<_LocalDate> with WidgetsBindingObserver {
-  Timer? _midnight;
-  late DateTime _today;
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _refresh();
-  }
-
-  void _refresh() {
-    _midnight?.cancel();
-    _today = DateTime.now();
-    final tomorrow = DateTime(_today.year, _today.month, _today.day + 1);
-    _midnight = Timer(tomorrow.difference(_today), () => setState(_refresh));
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) setState(_refresh);
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _midnight?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final date = '${_today.month} 月 ${_today.day} 日';
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(
-          FLucideIcons.calendarDays,
-          size: 15,
-          color: context.theme.colors.mutedForeground,
-        ),
-        const SizedBox(width: 6),
-        Text(widget.short ? date : '$date，星期${'一二三四五六日'[_today.weekday - 1]}'),
-      ],
-    );
-  }
+      );
+    },
+  );
 }

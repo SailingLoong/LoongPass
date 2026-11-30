@@ -22,9 +22,17 @@ enum AutoRoutingPriority {
 }
 
 class PluginModelGrant {
-  PluginModelGrant(this.account, this.token, this.enabled);
+  PluginModelGrant(
+    this.account,
+    this.token,
+    this.enabled, {
+    this.selectedModels,
+  });
   final PluginAccount account;
   final String token;
+
+  /// Null keeps the existing broad grant and its per-model exclusions.
+  final Set<String>? selectedModels;
   final bool enabled;
   bool get authorizationRequired =>
       !account.active || account.error == 'authorization_required';
@@ -32,10 +40,19 @@ class PluginModelGrant {
 }
 
 class PluginModelBinding {
-  PluginModelBinding(this.grant, this.native, this.enabled, this.quota);
+  PluginModelBinding(
+    this.grant,
+    this.native,
+    this.participates,
+    this.quota, {
+    this.appAllowsModel = true,
+    this.fundingAllowed = true,
+    this.onlyGiftFunds = false,
+  });
   final PluginModelGrant grant;
   final Map<String, dynamic> native;
-  final bool enabled;
+  final bool participates, appAllowsModel, fundingAllowed, onlyGiftFunds;
+  bool get enabled => participates && appAllowsModel && fundingAllowed;
   final PluginModelQuota quota;
   PluginAccount get account => grant.account;
   String get nativeId => native['id'];
@@ -70,6 +87,23 @@ List<String> spendableModels(
   PluginCreditExpiry batch,
   List<PluginCreditExpiry> accountBatches,
   DateTime now,
+) => [
+  for (final option in batchModelOptions(
+    catalog,
+    account,
+    batch,
+    accountBatches,
+    now,
+  ))
+    if (option.usable) option.model.name,
+];
+
+List<({PluginModel model, bool usable})> batchModelOptions(
+  List<PluginModel> catalog,
+  PluginAccount account,
+  PluginCreditExpiry batch,
+  List<PluginCreditExpiry> accountBatches,
+  DateTime now,
 ) {
   bool same(PluginCreditExpiry other) =>
       other.at.isAtSameMomentAs(batch.at) &&
@@ -79,34 +113,44 @@ List<String> spendableModels(
       !batch.at.isAfter(now) ||
       accountBatches.where(same).length != 1)
     return [];
-  return [
-    for (final model in catalog)
-      if (model.published &&
-          model.official &&
-          model.bindings.any((binding) {
-            if (binding.account.key != account.key ||
-                !binding.available ||
-                (binding.native['free'] == true && !binding.giftOnly))
-              return false;
-            final rate = binding.native['rate'];
-            if (account.provider == 'workbuddy' && rate is num && rate <= 0)
-              return false;
-            final windows = binding.quota.expiringWindows.where((window) {
-              if (account.provider != 'workbuddy') return true;
-              // The pinned plugin can lack pricing when the supplier model read fails.
-              return rate is num && rate > 0 ||
-                  (window['models'] as List?)?.isNotEmpty == true ||
-                  (window['notModels'] as List?)?.isNotEmpty == true ||
-                  (window['model'] as String?)?.isNotEmpty == true;
-            }).toList();
-            return pluginCreditExpiryBatches(
-              {'windows': windows},
-              const {},
-              now,
-            ).any(same);
-          }))
-        model.name,
-  ];
+  bool matches(PluginModelBinding binding) {
+    if (binding.account.registration != account.registration ||
+        !binding.appAllowsModel ||
+        !binding.fundingAllowed ||
+        binding.grant.authorizationRequired ||
+        {
+          ModelQuotaStatus.exhausted,
+          ModelQuotaStatus.expired,
+        }.contains(binding.status) ||
+        (binding.native['free'] == true && !binding.giftOnly))
+      return false;
+    final rate = binding.native['rate'];
+    if (account.provider == 'workbuddy' && rate is num && rate <= 0)
+      return false;
+    final windows = binding.quota.expiringWindows
+        .where(
+          (w) =>
+              account.provider != 'workbuddy' ||
+              rate is num && rate > 0 ||
+              (w['models'] as List?)?.isNotEmpty == true ||
+              (w['notModels'] as List?)?.isNotEmpty == true ||
+              (w['model'] as String?)?.isNotEmpty == true,
+        )
+        .toList();
+    return pluginCreditExpiryBatches(
+      {'windows': windows},
+      const {},
+      now,
+    ).any(same);
+  }
+
+  final options = <({PluginModel model, bool usable})>[];
+  for (final model in catalog.where((m) => m.official && m.published)) {
+    final sources = model.bindings.where(matches).toList();
+    if (sources.isNotEmpty)
+      options.add((model: model, usable: sources.any((b) => b.available)));
+  }
+  return options;
 }
 
 class PluginModel {
@@ -137,9 +181,16 @@ class PluginModel {
   PluginModelBinding? get preferred =>
       published ? bindings.where((b) => b.available).firstOrNull : null;
   String get searchText =>
-      '$id $name ${bindings.map((b) => '${b.nativeId} ${b.native['name'] ?? ''} ${b.account.plans.map((p) => p.name ?? '').join(' ')} ${b.account.provider}').join(' ')}'
+      '$id $name ${bindings.map((b) => '${b.nativeId} ${b.native['name'] ?? ''} ${b.account.plans.map((p) => p.name ?? '').join(' ')} ${b.account.provider} ${b.account.label} ${b.account.realm}').join(' ')}'
           .toLowerCase();
 }
+
+bool appModelAllowed(Map settings, String provider, String id) =>
+    settings['applications']?[provider]?['models']?[id] != false;
+
+bool appUsesGiftOnly(Map settings, String provider) =>
+    provider == 'zcode' &&
+    settings['applications']?[provider]?['giftOnly'] == true;
 
 bool _trialId(Object? id) =>
     id is String && id.toLowerCase().endsWith('-trial');
@@ -200,10 +251,11 @@ List<PluginModel> pluginModelCatalog(
       now,
     );
     for (final native in grant.account.models.where(supportedNativeModel)) {
-      if (grant.account.zcodeGiftOnly &&
-          (!_trialId(native['id']) || !_trialId(native['apiId'])))
-        continue;
       final provider = grant.account.provider;
+      final giftOnly =
+          grant.account.zcodeGiftOnly || appUsesGiftOnly(settings, provider);
+      final fundingAllowed =
+          !giftOnly || (_trialId(native['id']) && _trialId(native['apiId']));
       final canonical = officialModelId(provider, native);
       final id = canonical ?? unverifiedModelId(native);
       final oldId = legacyModelId(provider, native);
@@ -212,6 +264,7 @@ List<PluginModel> pluginModelCatalog(
       previousTargets.putIfAbsent(previousId, () => {}).add(id);
       final oldEnabled = legacy['models']?[oldId] != false;
       final accountEnabled =
+          grant.selectedModels?.contains(id) ??
           settings['accounts']?[id]?[grant.account.key] ??
           previous['accounts']?[previousId]?[grant.account.key] ??
           (legacy['accounts']?[oldId]?[grant.account.key] != false &&
@@ -226,6 +279,9 @@ List<PluginModel> pluginModelCatalog(
               native,
               accountEnabled,
               pluginModelQuota(usage, native['id'], now),
+              appAllowsModel: appModelAllowed(settings, provider, id),
+              fundingAllowed: fundingAllowed,
+              onlyGiftFunds: giftOnly,
             ),
           );
     }

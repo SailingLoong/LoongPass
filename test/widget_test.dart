@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/main.dart';
 import '../lib/app_sidebar.dart';
-import '../lib/workspace_tools.dart';
 
 Future<void> desktop(WidgetTester tester, {double width = 1280}) async {
   tester.view.physicalSize = Size(width, 900);
@@ -17,21 +16,18 @@ Future<void> desktop(WidgetTester tester, {double width = 1280}) async {
 }
 
 Future<void> openInvitation(WidgetTester tester, String platform) async {
-  if (find.text('关闭').hitTestable().evaluate().isNotEmpty) {
-    await tester.tap(find.text('关闭').hitTestable());
+  await tester.tap(find.byKey(const Key('nav-accounts')));
+  await tester.pumpAndSettle();
+  final settings = find.byKey(ValueKey('application-settings-$platform'));
+  if (settings.evaluate().isEmpty) {
+    final all = find.textContaining('全部应用（');
+    await tester.ensureVisible(all);
+    await tester.tap(all);
     await tester.pumpAndSettle();
   }
-  await tester.tap(find.byKey(const Key('nav-settings')));
+  await tester.ensureVisible(settings);
   await tester.pumpAndSettle();
-  await tester.ensureVisible(
-    find.byKey(const ValueKey(SettingsSection.platforms)),
-  );
-  await tester.tap(find.byKey(const ValueKey(SettingsSection.platforms)));
-  await tester.pumpAndSettle();
-  final section = find.byKey(Key('invitation-$platform'));
-  await tester.ensureVisible(section);
-  await tester.pumpAndSettle();
-  await tester.tap(section);
+  await tester.tap(settings);
   await tester.pumpAndSettle();
   await tester.ensureVisible(find.byKey(Key('$platform-invitation-code')));
   await tester.pumpAndSettle();
@@ -62,9 +58,7 @@ void main() {
         find.byKey(const Key('workbuddy-invitation-code')),
         'unsaved-workbuddy',
       );
-      await tester.tap(find.text('关闭').hitTestable());
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('nav-accounts')));
+      await tester.tap(find.byKey(const Key('nav-overview')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('workbuddy-invitation-code')), findsNothing);
       await openInvitation(tester, 'workbuddy');
@@ -105,10 +99,6 @@ void main() {
           workspace.selectApp(app);
           await tester.pumpAndSettle();
           expect(find.byKey(ValueKey('page-${app.name}')), findsOneWidget);
-          if (width <= 864) {
-            await tester.tap(find.byKey(const Key('toggle-sidebar')));
-            await tester.pumpAndSettle();
-          }
           expect(find.byKey(const Key('account-apps')), findsOneWidget);
           expect(find.byKey(const Key('platform-filter')), findsNothing);
           expect(
