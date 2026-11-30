@@ -37,6 +37,7 @@ class _ReadOnlyFieldSmokeState extends State<ReadOnlyFieldSmoke> {
     String value, {
     String? selection,
   }) async {
+    stdout.writeln('Checking ${widget.field} for $role with "$value"');
     Map<String, dynamic>? snapshot;
     for (var attempt = 0; attempt < 60; attempt++) {
       snapshot = await probe.invokeMapMethod<String, dynamic>(

@@ -13,6 +13,8 @@ from build_macos_release import build_lock
 from macos_flutter import BASE, SOURCE, digest, macos_flutter
 
 ROOT = Path(__file__).resolve().parents[1]
+# Allow for a cold AppKit launch and multiple asynchronous AX transitions on Intel runners.
+FIXTURE_TIMEOUT_SECONDS = 90
 
 
 def main():
@@ -106,7 +108,7 @@ def main():
                         '--dart-define=LEGACY_SELECTOR=' + str(args.legacy).lower()],
                        cwd=fixture, env=environment, check=True)
         executable = fixture / 'build/macos/Build/Products/Release/select_smoke.app/Contents/MacOS/select_smoke'
-        result = subprocess.run([str(executable)], capture_output=True, text=True, timeout=30)
+        result = subprocess.run([str(executable)], capture_output=True, text=True, timeout=FIXTURE_TIMEOUT_SECONDS)
         print(result.stdout, end='')
         assert 'Invalid engine handle' not in result.stderr, result.stderr
         if args.legacy:
@@ -120,8 +122,15 @@ def main():
             print('Native selectors, search field frames and accessibility roles passed')
         failures = []
         for field in ('calendar', 'selectable', 'readOnly', 'disabled', 'disabledSemantics'):
-            check = subprocess.run([str(executable)], capture_output=True, text=True, timeout=30,
-                                   env=dict(environment, LOONGPASS_TEST_FIELD=field))
+            print(f'Checking native {field}', flush=True)
+            try:
+                check = subprocess.run([str(executable)], capture_output=True, text=True,
+                                       timeout=FIXTURE_TIMEOUT_SECONDS,
+                                       env=dict(environment, LOONGPASS_TEST_FIELD=field))
+            except subprocess.TimeoutExpired as error:
+                output = (error.stdout or b'') + (error.stderr or b'')
+                failures.append(f'{field} timed out after {error.timeout}s:\n{output.decode(errors="replace")}')
+                continue
             if args.legacy:
                 passed = check.returncode != 0 and 'AXPlatformNodeCocoa startEditing' in check.stderr
             else:
