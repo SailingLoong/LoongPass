@@ -335,6 +335,7 @@ class PluginModelServicesPageState extends State<PluginModelServicesPage> {
               if (auto) const SizedBox(height: 12),
               LayoutBuilder(
                 builder: (context, box) => Wrap(
+                  alignment: WrapAlignment.spaceBetween,
                   spacing: 12,
                   runSpacing: 8,
                   crossAxisAlignment: WrapCrossAlignment.center,
@@ -346,7 +347,7 @@ class PluginModelServicesPageState extends State<PluginModelServicesPage> {
                                   MediaQuery.textScalerOf(context).scale(14) /
                                   14
                           ? box.maxWidth
-                          : 272,
+                          : 285,
                       child: OperationControl.modelSearch.mark(
                         FTextField(
                           key: const Key('model-search'),

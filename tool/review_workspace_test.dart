@@ -14,11 +14,13 @@ import '../lib/ui_preferences.dart';
 import '../test/desktop_test_app.dart';
 import '../lib/magpie_usage.dart';
 import '../lib/model_connection.dart';
+import '../lib/model_coverage_matrix.dart';
 import '../lib/plugin_accounts.dart';
 import '../lib/plugin_application.dart';
 import '../lib/plugin_model_service.dart';
 import '../lib/plugin_rewards.dart';
 import '../lib/reward_notice.dart';
+import '../lib/workspace_rows.dart';
 import '../test/model_workspace_fixture.dart';
 import '../test/memory_account_store.dart';
 
@@ -339,6 +341,17 @@ void main() {
         await tester.tap(nav);
         await frame();
         await capture(section.name);
+        if (section == WorkspaceSection.usage && size.width == 1080) {
+          final edge = tester.getRect(find.byType(WorkspaceFigures)).right;
+          final measure = find.byWidgetPredicate(
+            (w) => w is FSelect && w.hint == '分布指标',
+          );
+          expect(tester.getRect(measure).right, closeTo(edge, 1));
+          expect(
+            tester.getRect(find.text('本范围共 20 次请求')).right,
+            closeTo(edge, 1),
+          );
+        }
         for (final root in WorkspaceSection.values)
           expect(
             find.byKey(ValueKey('nav-${root.name}')).hitTestable(),
@@ -373,6 +386,15 @@ void main() {
       await click(nav('models'));
       await click(find.text('账号覆盖'));
       await capture('account-coverage');
+      if (size.width == 1080) {
+        final provider = find.byWidgetPredicate(
+          (w) => w is FSelect && w.hint == '应用与地区',
+        );
+        expect(
+          tester.getRect(provider).right,
+          closeTo(tester.getRect(find.byType(ModelCoverageMatrix)).right, 1),
+        );
+      }
       await click(nav('accounts'));
       await click(find.byKey(const ValueKey('app-zcode')));
       await click(find.text('应用设置'));

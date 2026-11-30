@@ -267,44 +267,51 @@ class WorkspaceDistributionState extends State<WorkspaceDistribution> {
               ),
             ]),
             const SizedBox(height: 20),
-            Row(
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 5,
               children: [
-                Expanded(
-                  child: Text(
-                    '调用分布',
-                    style: context.theme.typography.display.sm.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                Text(
+                  '调用分布',
+                  style: context.theme.typography.display.sm.copyWith(
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-                Flexible(
-                  child: select(
-                    '分布指标',
-                    metric,
-                    {for (final m in _Measure.values) m.label: m},
-                    (v) {
-                      metric = v;
-                      showAll = false;
-                    },
-                  ),
+                select(
+                  '分布指标',
+                  metric,
+                  {for (final m in _Measure.values) m.label: m},
+                  (v) {
+                    metric = v;
+                    showAll = false;
+                  },
                 ),
               ],
             ),
             const SizedBox(height: 8),
             Wrap(
+              alignment: WrapAlignment.spaceBetween,
               spacing: 8,
               runSpacing: 5,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                WorkspaceAction(
-                  '按实际模型',
-                  () => setState(() => byAccount = false),
-                  primary: !groupAccount,
-                ),
-                WorkspaceAction(
-                  '按承接账号',
-                  () => setState(() => byAccount = true),
-                  primary: groupAccount,
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 5,
+                  children: [
+                    WorkspaceAction(
+                      '按实际模型',
+                      () => setState(() => byAccount = false),
+                      primary: !groupAccount,
+                    ),
+                    WorkspaceAction(
+                      '按承接账号',
+                      () => setState(() => byAccount = true),
+                      primary: groupAccount,
+                    ),
+                  ],
                 ),
                 Text(
                   '本范围共 ${_count(denominator)} ${metric == _Measure.calls ? '次请求' : 'tokens'}',
