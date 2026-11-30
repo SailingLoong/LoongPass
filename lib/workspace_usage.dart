@@ -335,6 +335,7 @@ class _UsagePageState extends State<_UsagePage> {
               SizedBox(
                 width: 152,
                 child: FDateField.calendar(
+                  builder: selectFieldSemantics,
                   size: FTextFieldSizeVariant.sm,
                   clearable: false,
                   format: (_, value, _) =>

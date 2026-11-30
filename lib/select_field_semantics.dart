@@ -2,13 +2,12 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart' show TextField;
 
-/// Keep Forui's field, focus and popover behavior while exposing a selector.
-/// Flutter's macOS bridge can send `startEditing` to a read-only text node
-/// when its value changes. A non-editable select is an expandable button.
+/// A picker opens a popover. Expose its current choice as an actionable button
+/// while Forui owns the field, keyboard focus and expanded state.
 Widget selectFieldSemantics(
   BuildContext context,
-  FSelectStyle style,
-  Set<FTextFieldVariant> variants,
+  Object _,
+  Set<FTextFieldVariant> _,
   Widget child,
 ) {
   final field = child as TextField;

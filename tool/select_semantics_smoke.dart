@@ -7,6 +7,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../lib/select_field_semantics.dart';
+import 'read_only_field_smoke.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -18,7 +19,10 @@ void main() {
       supportedLocales: FLocalizations.supportedLocales,
       builder: (context, child) =>
           FTheme(data: FTheme.neutral.light.desktop, child: child!),
-      home: const _Smoke(),
+      home: switch (Platform.environment['LOONGPASS_TEST_FIELD']) {
+        final String field => ReadOnlyFieldSmoke(field),
+        null => const _Smoke(),
+      },
     ),
   );
 }

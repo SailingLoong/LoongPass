@@ -1,4 +1,4 @@
-"""Use the stable SDK with Flutter's two upstream semantics fixes on macOS."""
+"""Prepare the pinned Flutter framework with the macOS accessibility fixes."""
 import fcntl
 import hashlib
 import json
@@ -13,7 +13,7 @@ from urllib.parse import urljoin, urlparse, unquote
 PATCH = Path(__file__).with_name("flutter_macos_semantics.patch")
 SOURCE = Path("packages/flutter/lib/src/semantics/semantics.dart")
 BASE = "4a891b8710de0c69111347b82dbe1b5e77f072faa3e30436087e5eddc29d3a95"
-FIXED = "187c8ceebea7c66826db7f3e8ce4807113e54ba41e6a18e80bf15007a24eb887"
+FIXED = "fbe8f6ecec31ad161475f3f830b69bf120008839027b395baf3741d83071aeb8"
 
 
 def digest(path):
@@ -28,11 +28,12 @@ def macos_flutter():
     source_hash = digest(sdk / SOURCE)
     if source_hash == FIXED:
         return sdk / "bin/flutter"
-    if source_hash != BASE:
-        raise SystemExit("Unsupported Flutter semantics source. Review the macOS backports before changing SDKs.")
-
     revision = subprocess.check_output(["git", "-C", sdk, "rev-parse", "HEAD"], text=True).strip()
     cache = Path.home() / "Library/Caches/LoongPass/toolchains"
+    # Developers may already have an earlier LoongPass SDK first on PATH.
+    # Its Git HEAD is pristine and the cache name identifies the applied patch.
+    if source_hash != BASE and sdk != cache / f"flutter-{revision[:12]}-{source_hash[:12]}":
+        raise SystemExit("Unsupported Flutter semantics source. Review the macOS fixes before changing SDKs.")
     cache.mkdir(parents=True, exist_ok=True)
     target = cache / f"flutter-{revision[:12]}-{FIXED[:12]}"
     with (cache / "prepare-flutter.lock").open("a") as lock:
@@ -44,6 +45,8 @@ def macos_flutter():
                 subprocess.run(["git", "-C", clone, "checkout", "--quiet", "-B", "stable", revision], check=True)
                 subprocess.run(["git", "-C", clone, "remote", "set-url", "origin",
                                 "https://github.com/flutter/flutter.git"], check=True)
+                if digest(clone / SOURCE) != BASE:
+                    raise SystemExit("Unsupported Flutter revision for the pinned macOS fixes.")
                 subprocess.run(["git", "-C", clone, "apply", PATCH], check=True)
                 if digest(clone / SOURCE) != FIXED:
                     raise SystemExit("Flutter backport source verification failed.")
