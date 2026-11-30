@@ -116,18 +116,9 @@ List<String> _zcodeGiftGrants(PluginAccount account) {
   ];
 }
 
-Iterable<Map> _zcodeClaimGroups(Map reward) sync* {
-  if (reward['claims'] case final Map claims) yield claims;
-  if (reward['bindingHistory'] case final List history) {
-    for (final previous in history.reversed.whereType<Map>()) {
-      yield* _zcodeClaimGroups(previous);
-    }
-  }
-}
-
 List<DateTime> _zcodeUnconfirmedClaims(Map reward) {
   final pending = <(Object?, DateTime)>{}, settled = <(Object?, DateTime)>{};
-  for (final claims in _zcodeClaimGroups(reward)) {
+  for (final claims in zcodeClaimGroups(reward)) {
     for (final entry in claims.entries) {
       final claim = entry.value;
       if (claim is! Map) continue;
@@ -143,51 +134,4 @@ List<DateTime> _zcodeUnconfirmedClaims(Map reward) {
   }
   return pending.difference(settled).map((id) => id.$2).toList()
     ..sort((a, b) => b.compareTo(a));
-}
-
-List<ClaimReceipt> _zcodeReceipts(Map reward) {
-  final receipts = <ClaimReceipt>[];
-  final seen = <String>{};
-  for (final claims in _zcodeClaimGroups(reward)) {
-    for (final entry in claims.entries) {
-      if (entry.value is! Map) continue;
-      final latest = entry.value as Map;
-      for (final c in [
-        latest,
-        ...(latest['attempts'] as List? ?? const []).reversed,
-      ].whereType<Map>()) {
-        if (c['state'] != 'claimed') continue;
-        final instance = c['instance'];
-        if (instance is String && !seen.add(instance)) continue;
-        final p = instance is String
-            ? zcodePlans(reward)
-                  .where(
-                    (p) =>
-                        p['plan_id'] == entry.key &&
-                        p['user_plan_id'] == instance,
-                  )
-                  .singleOrNull
-            : null;
-        final grant = p == null ? null : zcodeReceiptAmount(p);
-        final confirmed =
-            c['serviceCode'] == 0 &&
-            c['httpStatus'] == 200 &&
-            c['errorCode'] == null &&
-            c['observedAt'] == null;
-        receipts.add(
-          ClaimReceipt(
-            amount: zcodeUnits(c['credit']) ?? grant?.amount,
-            unit: _text(c['unit']) ?? grant?.unit ?? '单位未知',
-            confirmedAt: confirmed ? _millis(c['answeredAt']) : null,
-            observedAt: _millis(c['observedAt']),
-            creditExpiresAt: zcodeTime(c['endsAt'] ?? p?['ends_at'])?.toLocal(),
-          ),
-        );
-      }
-    }
-  }
-  int timestamp(ClaimReceipt r) =>
-      (r.confirmedAt ?? r.observedAt)?.millisecondsSinceEpoch ?? 0;
-  receipts.sort((a, b) => timestamp(b).compareTo(timestamp(a)));
-  return receipts;
 }

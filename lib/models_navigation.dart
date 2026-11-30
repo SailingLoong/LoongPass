@@ -44,7 +44,6 @@ class ModelsNavigation extends StatelessWidget {
                   icon: const Icon(FLucideIcons.dot, size: 16),
                   compact: false,
                   nested: true,
-                  maxLines: 2,
                   selected: active && id == selectedModelId,
                   onPressed: () {
                     onSelectModel(id);
@@ -67,35 +66,12 @@ class ModelsNavigation extends StatelessWidget {
   Widget build(BuildContext context) {
     final navigation = SidebarNavigationButton(
       key: const Key('nav-models'),
-      label: '模型连接',
-      icon: const Icon(FLucideIcons.route, size: 18),
+      label: '模型',
+      icon: const Icon(FLucideIcons.layers, size: 22),
       compact: compact,
       selected: active,
       onPressed: onOpen,
     );
-    if (compact) {
-      return FPopover(
-        control: FPopoverControl.lifted(
-          shown: active && preferences.modelsExpanded,
-          onChange: preferences.setModelsExpanded,
-        ),
-        popoverAnchor: Alignment.topLeft,
-        childAnchor: Alignment.topRight,
-        popoverBuilder: (context, controller) => SizedBox(
-          width: 260,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * .6,
-            ),
-            child: _content(context, onSelected: controller.hide),
-          ),
-        ),
-        builder: (context, controller, _) => Semantics(
-          expanded: active && preferences.modelsExpanded,
-          child: navigation,
-        ),
-      );
-    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -104,13 +80,19 @@ class ModelsNavigation extends StatelessWidget {
           navigation: navigation,
           label: '模型',
           expanded: preferences.modelsExpanded,
-          showToggle: active,
+          showToggle: true,
           onToggle: () =>
               preferences.setModelsExpanded(!preferences.modelsExpanded),
         ),
-        if (active && preferences.modelsExpanded)
+        if (preferences.modelsExpanded)
           Flexible(
             child: Container(
+              constraints: BoxConstraints(
+                maxHeight: (MediaQuery.sizeOf(context).height * .32).clamp(
+                  0,
+                  206,
+                ),
+              ),
               margin: const EdgeInsets.only(left: 16, top: 4, bottom: 4),
               padding: const EdgeInsets.only(left: 8),
               decoration: BoxDecoration(

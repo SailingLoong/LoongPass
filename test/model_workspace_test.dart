@@ -40,18 +40,18 @@ void main() {
       }
 
       final catalog = find.byKey(const Key('nav-models'));
-      await open(catalog, '模型连接');
+      await open(catalog, '模型');
       await open(
         find.byKey(const Key('model-nav-deepseek-flash')),
         'deepseek-flash',
       );
       await open(find.byKey(const Key('model-nav-MiniMax-M3')), 'MiniMax-M3');
-      await open(catalog, '模型连接');
+      await open(catalog, '模型');
       await open(
         find.byKey(const Key('open-model-deepseek-flash')),
         'deepseek-flash',
       );
-      await open(find.text('全部模型'), '模型连接');
+      await open(find.byKey(const Key('workspace-back')), '模型');
       await open(find.byKey(const Key('model-nav-auto')), 'LoongPass Auto');
       await open(
         find.byKey(const Key('open-model-deepseek-flash')),
@@ -62,7 +62,7 @@ void main() {
       expectPage('LoongPass Auto');
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
-      expectPage('模型连接');
+      expectPage('模型');
     },
     variant: TargetPlatformVariant({
       TargetPlatform.macOS,
@@ -87,6 +87,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('nav-accounts')));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('全部账号').hitTestable());
+      await tester.pumpAndSettle();
       Finder warning(String key) => find.descendant(
         of: find.byKey(ValueKey('row-qoderCn/$key')),
         matching: find.text('模型尚未启用'),
@@ -101,6 +103,8 @@ void main() {
       expect(warning('saved-13'), findsOneWidget);
       await tester.tap(find.byKey(const Key('nav-models')));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('nav-connection')));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('连接设置'));
       await tester.pumpAndSettle();
       final grants = find.text('应用与套餐（1）');
@@ -112,24 +116,26 @@ void main() {
     },
   );
 
-  testDesktopWidgets('default sidebar contains Auto without concrete models', (
-    tester,
-  ) async {
-    final app = ModelWorkspaceFixture()..models.routingSettings = {};
-    final preferences = UiPreferences()..setModelsExpanded(true);
-    addTearDown(app.dispose);
-    addTearDown(preferences.dispose);
-    await tester.pumpWidget(
-      AccountToolApp(application: app, preferences: preferences),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-models')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('model-nav-auto')), findsOneWidget);
-    expect(find.text('暂无匹配模型'), findsNothing);
-    expect(find.byKey(const Key('model-nav-MiniMax-M3')), findsNothing);
-    expect(find.byKey(const Key('model-nav-deepseek-flash')), findsNothing);
-  });
+  testDesktopWidgets(
+    'model navigation exposes all known models and keeps publication separate',
+    (tester) async {
+      final app = ModelWorkspaceFixture()..models.routingSettings = {};
+      final preferences = UiPreferences()..setModelsExpanded(true);
+      addTearDown(app.dispose);
+      addTearDown(preferences.dispose);
+      await tester.pumpWidget(
+        AccountToolApp(application: app, preferences: preferences),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('nav-models')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('model-nav-auto')), findsOneWidget);
+      expect(find.text('暂无匹配模型'), findsNothing);
+      expect(find.byKey(const Key('model-nav-MiniMax-M3')), findsOneWidget);
+      expect(find.byKey(const Key('model-MiniMax-M3')), findsNothing);
+      expect(find.byKey(const Key('model-nav-deepseek-flash')), findsOneWidget);
+    },
+  );
   testDesktopWidgets(
     'only official model names appear in model navigation and details',
     (tester) async {
@@ -160,7 +166,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('nav-models')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('show-all-models')));
+      await tester.tap(find.text('全部模型'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('model-nav-native-only')), findsNothing);
       expect(find.byKey(const Key('model-native-only')), findsNothing);
@@ -170,11 +176,10 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('model-nav-deepseek-flash')));
       await tester.pumpAndSettle();
-      final plan = find.text('TRAE CN · 套餐待核实');
-      await tester.ensureVisible(plan);
-      await tester.tap(plan);
-      await tester.pumpAndSettle();
-      final details = find.text('来源与额度详情').last;
+      final details = find.descendant(
+        of: find.byKey(ValueKey(account.key)),
+        matching: find.text('来源详情'),
+      );
       await tester.ensureVisible(details);
       await tester.tap(details);
       await tester.pumpAndSettle();
@@ -202,14 +207,6 @@ void main() {
           AccountToolApp(application: app, preferences: preferences),
         );
         await tester.pumpAndSettle();
-        Future<void> openNarrowNavigation() async {
-          if (width == 480) {
-            await tester.tap(find.byKey(const Key('toggle-sidebar')));
-            await tester.pumpAndSettle();
-          }
-        }
-
-        await openNarrowNavigation();
         await tester.tap(find.byKey(const Key('nav-models')));
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('model-nav-search')), findsNothing);
@@ -228,7 +225,7 @@ void main() {
               .selectedModelId,
           'deepseek-flash',
         );
-        await tester.tap(find.text('全部模型').hitTestable());
+        await tester.tap(find.byKey(const Key('workspace-back')));
         await tester.pumpAndSettle();
         final searchField = find.descendant(
           of: find.byKey(const Key('model-search')),
@@ -238,7 +235,14 @@ void main() {
           tester.widget<EditableText>(searchField).controller.text,
           '1017',
         );
-        expect(result.hitTestable(), findsOneWidget);
+        await tester.ensureVisible(result);
+        await tester.pumpAndSettle();
+        expect(
+          find
+              .descendant(of: result, matching: find.text('deepseek-flash'))
+              .hitTestable(),
+          findsOneWidget,
+        );
         expect(find.byKey(const Key('model-MiniMax-M3')), findsNothing);
         await tester.tap(
           find.descendant(of: result, matching: find.text('deepseek-flash')),
@@ -254,7 +258,10 @@ void main() {
           'deepseek-flash',
         ]);
         await tester.pumpAndSettle();
-        expect(find.byKey(const Key('model-nav-deepseek-flash')), findsNothing);
+        expect(
+          find.byKey(const Key('model-nav-deepseek-flash')),
+          findsOneWidget,
+        );
         expect(
           tester
               .widget<AppWorkspace>(find.byType(AppWorkspace))
@@ -294,17 +301,12 @@ void main() {
             .selectedModelId,
         'deepseek-flash',
       );
-      expect(find.textContaining('60 积分'), findsOneWidget);
-      expect(find.textContaining('48 积分'), findsOneWidget);
-      expect(find.text('日常账号 14'), findsNothing);
+      expect(find.textContaining('60 credits'), findsWidgets);
+      expect(find.textContaining('48 credits'), findsWidgets);
       for (final (label, balance, region) in [
         ('日常账号 14', '60 credits', 'Qoder CN · cn'),
         ('海外账号', '48 credits', 'Qoder · global'),
       ]) {
-        final plan = find.text('${region.split(' · ').first} · 套餐待核实');
-        await tester.ensureVisible(plan);
-        await tester.tap(plan);
-        await tester.pumpAndSettle();
         await tester.ensureVisible(find.text(label));
         await tester.tap(find.text(label).hitTestable());
         await tester.pumpAndSettle();
@@ -330,13 +332,7 @@ void main() {
         await tester.tap(back);
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('account-detail-page')), findsNothing);
-        await tester.ensureVisible(find.text('返回模型'));
-        await tester.tap(find.text('返回模型'));
-        await tester.pumpAndSettle();
-        expect(
-          find.byKey(const Key('model-published-deepseek-flash')),
-          findsOneWidget,
-        );
+        expect(find.text('调整发布范围'), findsOneWidget);
         expect(app.accounts.refreshes, 0);
       }
 

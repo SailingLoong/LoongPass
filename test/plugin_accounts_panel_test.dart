@@ -498,7 +498,7 @@ void main() {
       );
       expect(entry('loomy-pending').resolution, isNull);
       expect(rewards.refreshes, 0);
-      await tester.tap(find.textContaining(RegExp(r'^待处理 [1-9]\d*$')));
+      await tester.tap(find.text('本次可处理'));
       await tester.pumpAndSettle();
       expect(find.text('observation'), findsOneWidget);
       expect(find.text('discovery'), findsOneWidget);
@@ -512,7 +512,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.textContaining('同一活动不会重复提交'), findsOneWidget);
         expect(find.text('核验领取结果'), findsNothing, reason: label);
-        expect(find.text('核对并领取'), findsNothing, reason: label);
+        expect(find.text('辅助签到'), findsNothing, reason: label);
         final more = find.text('更多操作');
         await tester.ensureVisible(more);
         await tester.pumpAndSettle();
@@ -882,7 +882,7 @@ void main() {
       expect(find.text('1,424 credits'), findsOneWidget);
       expect(find.text('+400 credits'), findsOneWidget);
       expect(find.textContaining('8.75'), findsNothing);
-      expect(find.text('核对并领取'), findsNothing);
+      expect(find.text('辅助签到'), findsOneWidget);
       final refresh = tester.widget<FButton>(
         find.ancestor(of: find.text('刷新额度'), matching: find.byType(FButton)),
       );
@@ -900,7 +900,7 @@ void main() {
       expect(rewards.refreshes, 0);
       await tester.tap(find.text('更多操作'));
       await tester.pumpAndSettle();
-      expect(find.text('核对并领取'), findsOneWidget);
+      expect(find.text('辅助签到'), findsOneWidget);
       expect(rewards.claims, 0);
     },
   );
@@ -1454,8 +1454,8 @@ void main() {
       expect(find.text('已收到活动'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('account-zcode#one')));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('核对并领取活动'));
-      await tester.tap(find.text('核对并领取活动'));
+      await tester.ensureVisible(find.text('辅助签到'));
+      await tester.tap(find.text('辅助签到'));
       await tester.pumpAndSettle();
       expect(rewards.claims, 1);
       expect(rewards.refreshes, 0);

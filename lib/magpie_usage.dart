@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import 'magpie_connection.dart';
+import 'model_names.dart';
 
 DateTime usageDate(DateTime value) {
   final local = value.toLocal();
@@ -43,18 +44,121 @@ typedef RecentCall = ({
   num? credits,
 });
 
+class LedgerCall {
+  const LedgerCall(
+    this.at,
+    this.model,
+    this.account,
+    this.requested,
+    this.input,
+    this.output,
+    this.finalAttempt,
+    this.status,
+    this.credits,
+    this.client,
+  );
+  final DateTime at;
+  final String model, account, requested, status, client;
+  final int input, output;
+  final bool finalAttempt;
+  final num? credits;
+
+  static String _decodeAccount(String text) {
+    try {
+      return Uri.decodeComponent(text);
+    } on FormatException {
+      return '';
+    } on ArgumentError {
+      return '';
+    }
+  }
+
+  static LedgerCall? parse(Map row, DateTime day) {
+    if (row['provider'] != 'loongpass' ||
+        row['rejected'] == true ||
+        row['source'] == 'log' ||
+        row['source'] == 'reported')
+      return null;
+    final at = DateTime.tryParse(row['t']?.toString() ?? '')?.toLocal();
+    if (at == null || usageDate(at) != day) return null;
+    final raw = row['model'] as String? ?? '';
+    final served = row['served'] as String? ?? '';
+    final nativePath = RegExp(
+      r'^(?:loongpass/)?accounts/([^/]+)/([^/]+)/(.+)$',
+    );
+    final requestPath = nativePath.firstMatch(raw);
+    final servedPath = nativePath.firstMatch(served);
+    final native = servedPath ?? requestPath;
+    bool routeAlias(String id) =>
+        id == 'auto' ||
+        id.startsWith('auto/') ||
+        id.startsWith('group/') ||
+        id.startsWith('loongpass/');
+    final actual = servedPath?.group(3) ?? served;
+    String model = '';
+    if (actual.isNotEmpty && !routeAlias(actual)) {
+      model = officialModelId(native?.group(2) ?? '', {'id': actual}) ?? actual;
+    } else if (requestPath != null && served.isEmpty) {
+      model =
+          officialModelId(requestPath.group(2)!, {
+            'id': requestPath.group(3)!,
+          }) ??
+          '';
+    } else if (served.isEmpty && !routeAlias(raw)) {
+      model = officialModelId('', {'id': raw}) ?? '';
+    }
+    final host = row['host'] as String? ?? '';
+    final split = host.lastIndexOf(' as ');
+    final recorded = row['providerAccount'] as String? ?? '';
+    final account = recorded.isNotEmpty
+        ? recorded
+        : split >= 0
+        ? host.substring(split + 4)
+        : native == null
+        ? ''
+        : _decodeAccount(native.group(1)!);
+    final credit = row['credits'];
+    int tokens(String key) =>
+        row[key] is int && row[key] >= 0 ? row[key] as int : 0;
+    final status = row['canceled'] == true
+        ? '已取消'
+        : row['handed_on'] == true
+        ? '已转交'
+        : ((row['status'] is int && row['status'] >= 400) ||
+              (row['err'] is String && row['err'] != ''))
+        ? '最终失败'
+        : '已完成';
+    return LedgerCall(
+      at,
+      model,
+      account,
+      row['req'] as String? ?? raw,
+      tokens('in'),
+      tokens('out'),
+      row['handed_on'] != true,
+      status,
+      credit is num && credit.isFinite && credit >= 0 ? credit : null,
+      row['agent'] as String? ?? '',
+    );
+  }
+}
+
 class UsageDay {
   const UsageDay(
     this.date,
     this.checkedAt,
     this.totals,
     this.hours,
-    this.recent,
-  );
+    this.recent, {
+    this.calls = const [],
+    this.detailsComplete = false,
+  });
   final DateTime date, checkedAt;
   final CallTotals totals;
   final List<UsageHour> hours;
   final List<RecentCall> recent;
+  final List<LedgerCall> calls;
+  final bool detailsComplete;
 
   factory UsageDay.fromLedger(DateTime date, DateTime checkedAt, Map ledger) {
     final day = _isoDay(date);
@@ -80,12 +184,21 @@ class UsageDay {
     if (hours.isEmpty ||
         hours.first.at != date ||
         hours.length != (nextDay.difference(date).inMinutes / 60).ceil() ||
-        hours.fold(0, (n, h) => n + h.totals.calls) != totals.calls) {
+        hours.fold(0, (n, h) => n + h.totals.calls) != totals.calls ||
+        hours.fold(0, (n, h) => n + h.totals.input) != totals.input ||
+        hours.fold(0, (n, h) => n + h.totals.output) != totals.output ||
+        hours.fold(0, (n, h) => n + h.totals.failed) != totals.failed) {
       throw const FormatException('Incomplete usage timeline');
     }
+    final calls = <LedgerCall>[];
     final recent = <RecentCall>[];
     for (final row in ledger['rows']) {
-      if (row is! Map ||
+      if (row is Map) {
+        final call = LedgerCall.parse(row, date);
+        if (call != null) calls.add(call);
+      }
+      if (recent.length >= 6 ||
+          row is! Map ||
           row['provider'] != 'loongpass' ||
           row['handed_on'] == true ||
           row['rejected'] == true ||
@@ -120,6 +233,10 @@ class UsageDay {
       totals,
       List.unmodifiable(hours),
       List.unmodifiable(recent),
+      calls: List.unmodifiable(calls),
+      detailsComplete:
+          ledger['total'] is int &&
+          ledger['total'] == (ledger['rows'] as List).length,
     );
   }
 }
@@ -141,6 +258,39 @@ class MagpieUsage extends ChangeNotifier {
   DateTime get today => usageDate(_clock());
   DateTime get now => _clock();
   UsageDay? day(DateTime date) => _days[date];
+  LedgerCall? get lastClaudeSuccess {
+    LedgerCall? latest;
+    for (final date in dates) {
+      for (final c in day(date)?.calls ?? const <LedgerCall>[]) {
+        final client = c.client.toLowerCase().replaceAll(RegExp(r'[ _-]'), '');
+        if ((client == 'claude' || client == 'claudecode') &&
+            c.status == '已完成' &&
+            c.model.isNotEmpty &&
+            (latest == null || c.at.isAfter(latest.at)))
+          latest = c;
+      }
+    }
+    return latest;
+  }
+
+  String modelCallCountLabel(String model) {
+    final values = dates.map(day).whereType<UsageDay>().toList();
+    final count = values
+        .expand((d) => d.calls)
+        .where((c) => c.finalAttempt && c.model == model)
+        .length;
+    if (values.isEmpty) return '账本未读取';
+    final full =
+        values.length == dates.length &&
+        !dates.any(unavailable) &&
+        values.every(
+          (d) =>
+              d.detailsComplete &&
+              d.calls.where((c) => c.finalAttempt).length == d.totals.calls,
+        );
+    return full ? '$count 次' : '已读 $count 次 · 数据不完整';
+  }
+
   bool unavailable(DateTime date) => _failed.contains(date);
   List<DateTime> get dates {
     final d = today;
@@ -184,10 +334,10 @@ class MagpieUsage extends ChangeNotifier {
               'provider': 'loongpass',
               'via': 'through',
               'computer': 'this',
-              'limit': '6',
+              'limit': '200',
             },
           );
-          final ledger = await _read(uri).timeout(const Duration(seconds: 12));
+          final ledger = await _ledger(uri);
           _days[d] = UsageDay.fromLedger(d, _clock(), ledger);
           _failed.remove(d);
         } catch (_) {
@@ -199,6 +349,38 @@ class MagpieUsage extends ChangeNotifier {
       _failed.addAll(window);
       if (!_closed) notifyListeners();
     }
+  }
+
+  Future<Map> _ledger(Uri uri) async {
+    Future<Map> page(int offset) => _read(
+      uri.replace(
+        queryParameters: {...uri.queryParameters, 'offset': '$offset'},
+      ),
+    ).timeout(const Duration(seconds: 12));
+    final first = await page(0);
+    final rows = first['rows'];
+    final total = first['total'];
+    if (rows is! List || total is! int || total <= rows.length) return first;
+    final initialHead = jsonEncode(rows.firstOrNull);
+    final combined = [...rows];
+    while (combined.length < total && !_closed) {
+      final part = await page(combined.length);
+      final more = part['rows'];
+      if (part['total'] != total ||
+          part['offset'] != combined.length ||
+          more is! List ||
+          more.isEmpty ||
+          more.length + combined.length > total)
+        throw const FormatException('Ledger changed during pagination');
+      combined.addAll(more);
+    }
+    final check = await page(0);
+    if (check['total'] != total ||
+        check['rows'] is! List ||
+        jsonEncode((check['rows'] as List).firstOrNull) != initialHead ||
+        ['calls', 'input', 'output', 'errors'].any((k) => first[k] != check[k]))
+      throw const FormatException('Ledger snapshot changed');
+    return {...first, 'rows': combined};
   }
 
   Future<Map> _read(Uri uri) async {

@@ -24,17 +24,26 @@ class WorkspacePage extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final horizontal = math.max(
-        context.desktopGutter,
-        (box.maxWidth - 1220) / 2,
+        box.maxWidth <= 650
+            ? 15.0
+            : MediaQuery.sizeOf(context).width <= 880
+            ? 18.0
+            : (MediaQuery.sizeOf(context).width * .032).clamp(20.0, 50.0),
+        (box.maxWidth - 1190) / 2,
       );
       return DefaultTextStyle(
         style: context.theme.typography.body.sm,
         child: ListView(
           controller: controller,
-          padding: EdgeInsets.fromLTRB(horizontal, 26, horizontal, 40),
+          padding: EdgeInsets.fromLTRB(
+            horizontal,
+            box.maxWidth <= 650 ? 20 : 30,
+            horizontal + (box.maxWidth > 650 ? 15 : 0),
+            46,
+          ),
           children: [
             WorkspaceHeading(title: title, subtitle: subtitle, action: action),
-            const SizedBox(height: 26),
+            const SizedBox(height: 22),
             ...children,
           ],
         ),
@@ -89,10 +98,10 @@ class WorkspaceHeading extends StatelessWidget {
         }
         return Row(
           children: [
-            Expanded(flex: 3, child: identity),
+            Expanded(child: identity),
             const SizedBox(width: 12),
             Flexible(
-              flex: 2,
+              flex: 1,
               child: Align(alignment: Alignment.centerRight, child: control),
             ),
           ],

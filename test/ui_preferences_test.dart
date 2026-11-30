@@ -107,7 +107,7 @@ void main() {
       expect(preferences.pageSize('qoder'), 10);
       expect(preferences.themeMode, ThemeMode.system);
       expect(ManagedApp.values.every(preferences.isAppVisible), isTrue);
-      expect(preferences.appsExpanded, isTrue);
+      expect(preferences.appsExpanded, isFalse);
       String? rewritten;
       final legacy = UiPreferences(
         read: () async => jsonEncode({'collapsed': true}),

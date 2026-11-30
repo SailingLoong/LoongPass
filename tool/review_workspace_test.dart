@@ -1,0 +1,415 @@
+// Render normal Flutter routes with isolated accounts. No supplier request is sent.
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../lib/app_sidebar.dart';
+import '../lib/main.dart';
+import '../lib/ui_preferences.dart';
+import '../test/desktop_test_app.dart';
+import '../lib/magpie_usage.dart';
+import '../lib/model_connection.dart';
+import '../lib/plugin_accounts.dart';
+import '../lib/plugin_application.dart';
+import '../lib/plugin_model_service.dart';
+import '../lib/plugin_rewards.dart';
+import '../lib/reward_notice.dart';
+import '../test/model_workspace_fixture.dart';
+import '../test/memory_account_store.dart';
+
+class _Accounts extends WorkspaceFixtureAccounts {
+  @override
+  Set<String> get enabledProviders => providers.keys.toSet();
+  @override
+  String? get localZcodeDevice => null;
+  @override
+  Future<void> setZcodeGiftOnly(PluginAccount account, bool value) async {
+    account.facts['zcodeGiftOnly'] = value;
+    notifyListeners();
+  }
+}
+
+class _Ledger extends MagpieUsage {
+  _Ledger() {
+    final entries = [
+      for (var i = 0; i < 20; i++)
+        LedgerCall(
+          dates[(6 - i % 7)].add(Duration(hours: 9, minutes: i)),
+          i < 12
+              ? 'deepseek-flash'
+              : i < 18
+              ? 'MiniMax-M3'
+              : '',
+          i < 9
+              ? '工作主号'
+              : i < 11
+              ? '项目用号'
+              : i == 11
+              ? ''
+              : i < 18
+              ? '个人创作'
+              : '旧项目号',
+          'loongpass/auto',
+          195,
+          59,
+          true,
+          i == 19 ? '最终失败' : '已完成',
+          null,
+          'claude-code',
+        ),
+    ];
+    for (final date in dates) {
+      final rows = entries.where((c) => usageDate(c.at) == date).toList();
+      snapshots[date] = UsageDay(
+        date,
+        DateTime.now(),
+        CallTotals(
+          rows.length,
+          rows.where((r) => r.status == '最终失败').length,
+          rows.fold(0, (n, r) => n + r.input),
+          rows.fold(0, (n, r) => n + r.output),
+        ),
+        [
+          for (var h = 0; h < 24; h++)
+            (
+              at: date.add(Duration(hours: h)),
+              totals: CallTotals(
+                h == 9 ? rows.length : 0,
+                h == 9 ? rows.where((r) => r.status == '最终失败').length : 0,
+                h == 9 ? rows.length * 195 : 0,
+                h == 9 ? rows.length * 59 : 0,
+              ),
+            ),
+        ],
+        [],
+        calls: rows,
+        detailsComplete: true,
+      );
+    }
+  }
+  final snapshots = <DateTime, UsageDay>{};
+  @override
+  UsageDay? day(DateTime date) => snapshots[date];
+}
+
+class _ReviewApplication implements PluginApplication {
+  @override
+  final accounts = _Accounts();
+  @override
+  late final models = PluginModelService(
+    accounts: accounts,
+    store: MemoryAccountStore('workspace-review'),
+    port: 0,
+  );
+  @override
+  late final rewards = PluginRewards(accounts, timers: false);
+  @override
+  late final connection = ModelConnection(models, '/synthetic/bridge');
+  @override
+  final usage = _Ledger();
+  @override
+  Future<String> activateWorkBuddy(String key) async => 'fixture';
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+  Future<void> prepare() async {
+    final now = DateTime.now();
+    accounts.accounts.clear();
+    void add(
+      String p,
+      String id,
+      String label,
+      List<String> ids,
+      int balance, {
+      String state = 'inactive',
+      bool active = true,
+      bool gift = false,
+      int? expires,
+      num? next,
+    }) {
+      accounts.providers[p] = {
+        'checkin': true,
+        if (p == 'monkeycode') 'checkinInteractive': true,
+      };
+      accounts.accounts.add(
+        PluginAccount(
+          key: id,
+          active: active,
+          facts: {
+            'provider': p,
+            'uid': 'sample-$id',
+            'realm': 'cn',
+            'registrationId': 'registration-$id',
+            'label': label,
+            'zcodeGiftOnly': gift,
+            'reward': {
+              'status': state,
+              if (state == 'done') ...{
+                'credit': 30,
+                'unit': '积分',
+                'until': now.add(const Duration(days: 1)).toIso8601String(),
+              },
+            },
+          },
+          models: [
+            for (final m in ids) {'id': m, 'apiId': m},
+          ],
+          usage: {
+            'plan': p == 'zcode' ? 'Start Plan · 个人 Plan' : '日常套餐',
+            'windows': [
+              {
+                'name': '可用余额',
+                'balance': balance,
+                'unit': '积分',
+                if (expires != null) ...{
+                  'runsOut': next,
+                  'runsOutAt': now
+                      .add(Duration(days: expires))
+                      .toIso8601String(),
+                },
+              },
+            ],
+          },
+          queriedAt: now,
+        ),
+      );
+    }
+
+    add(
+      'workbuddy',
+      'work-a',
+      '工作主号',
+      ['deepseek-flash'],
+      480,
+      state: 'claimable',
+      expires: 1,
+      next: 120,
+    );
+    add('workbuddy', 'work-b', '工作备用', ['deepseek-flash'], 360, state: 'done');
+    add(
+      'qoder-cn',
+      'qoder-a',
+      '项目用号',
+      ['deepseek-flash'],
+      180,
+      state: 'pending',
+    );
+    add(
+      'qoder-cn',
+      'qoder-b',
+      '旧项目号',
+      ['deepseek-flash'],
+      90,
+      active: false,
+      state: 'authorization_required',
+    );
+    add(
+      'minimax-code',
+      'mini-a',
+      '个人创作',
+      ['MiniMax-M3'],
+      240,
+      state: 'claimable',
+      expires: 3,
+      next: 60,
+    );
+    add(
+      'monkeycode',
+      'monkey-a',
+      '体验号',
+      [],
+      100,
+      state: 'verificationRequired',
+    );
+    for (final (id, name) in [('z-main', '智谱主号'), ('z-backup', '智谱备用')])
+      add(
+        'zcode',
+        id,
+        name,
+        ['glm-5.3-flash-Trial', 'glm-5.3-flash', 'glm-5.3'],
+        150,
+        gift: id == 'z-backup',
+      );
+    add('qiniu', 'qiniu-a', '实验用号', ['qiniu/conatus-free'], 120);
+    await models.start();
+    for (final a in accounts.accounts.where(
+      (a) => a.active && a.key != 'work-b' && a.models.isNotEmpty,
+    ))
+      await models.enable(a.key, true);
+    for (final m in models.catalog.where((m) => m.official))
+      await models.setModelPublished(m.id, true);
+    await models.setAppGiftOnly(true);
+  }
+
+  @override
+  Future<void> close() async {
+    connection.dispose();
+    await rewards.close();
+    await models.close();
+    usage.dispose();
+    accounts.dispose();
+  }
+}
+
+void main() {
+  setUpAll(() async {
+    for (final f in {
+      FTypeface.defaultFontFamily:
+          'packages/forui/assets/fonts/inter/Inter.ttf',
+      'SourceHanSansSC': 'assets/fonts/SourceHanSansSC-VF.ttf',
+      'packages/forui_lucide/ForuiLucideIcons':
+          'packages/forui_lucide/assets/lucide.ttf',
+    }.entries) {
+      await (FontLoader(f.key)..addFont(rootBundle.load(f.value))).load();
+    }
+  });
+  for (final (view, size) in [
+    ('desktop', const Size(1080, 748)),
+    ('narrow', const Size(706, 600)),
+    ('small', const Size(480, 520)),
+    ('narrow-dark', const Size(390, 790)),
+    ('dark', const Size(1080, 748)),
+  ]) {
+    testDesktopWidgets('review approved workspace $view', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final application = _ReviewApplication();
+      await application.prepare();
+      final prefs = UiPreferences()..rememberItem(account: 'workbuddy/work-a');
+      if (view.endsWith('dark')) prefs.setTheme(ThemeMode.dark);
+      final boundary = GlobalKey();
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: boundary,
+          child: AccountToolApp(
+            application: application,
+            preferences: prefs,
+            invitations: {},
+          ),
+        ),
+      );
+      Future<void> frame() async {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pump();
+      }
+
+      await frame();
+      await tester.runAsync(() async {
+        final ctx = tester.element(find.byType(AccountToolApp));
+        await Future.wait([
+          precacheImage(const AssetImage('assets/branding/loongpass.png'), ctx),
+          for (final app in ManagedApp.values)
+            precacheImage(AssetImage(app.iconAsset), ctx),
+        ]);
+      });
+      await frame();
+      Future<void> capture(String name) async {
+        expect(tester.takeException(), isNull);
+        final path = Platform.environment['LOONGPASS_PREVIEW_DIR'];
+        if (path == null) return;
+        await tester.runAsync(() async {
+          final dir = Directory(path);
+          await dir.create(recursive: true);
+          final image =
+              await (boundary.currentContext!.findRenderObject()
+                      as RenderRepaintBoundary)
+                  .toImage();
+          try {
+            final bytes = await image.toByteData(
+              format: ui.ImageByteFormat.png,
+            );
+            await File('${dir.path}/$view-$name.png')
+                .writeAsBytes(bytes!.buffer.asUint8List());
+          } finally {
+            image.dispose();
+          }
+        });
+      }
+
+      for (final section in WorkspaceSection.values) {
+        final nav = find.byKey(ValueKey('nav-${section.name}'));
+        expect(nav.hitTestable(), findsOneWidget);
+        await tester.tap(nav);
+        await frame();
+        await capture(section.name);
+        for (final root in WorkspaceSection.values)
+          expect(
+            find.byKey(ValueKey('nav-${root.name}')).hitTestable(),
+            findsOneWidget,
+          );
+      }
+      Future<void> click(Finder target) async {
+        await tester.ensureVisible(target);
+        await frame();
+        expect(target.hitTestable(), findsOneWidget);
+        await tester.tap(target);
+        await frame();
+      }
+
+      Finder nav(String key) => find.byKey(ValueKey('nav-$key'));
+      await click(nav('models'));
+      await click(find.byKey(const Key('model-nav-deepseek-flash')));
+      final account = find.byKey(const ValueKey('work-b'));
+      int supply() => application.models.catalog
+          .singleWhere((m) => m.id == 'deepseek-flash')
+          .availableAccounts;
+      expect(supply(), 2);
+      await capture('model-source');
+      Finder action(String label) =>
+          find.descendant(of: account, matching: find.text(label));
+      await click(action('开通此模型'));
+      expect(supply(), 3);
+      expect(application.usage.modelCallCountLabel('deepseek-flash'), '12 次');
+      await capture('model-source-enabled');
+      await click(action('撤销'));
+      expect(supply(), 2);
+      await click(nav('models'));
+      await click(find.text('账号覆盖'));
+      await capture('account-coverage');
+      await click(nav('accounts'));
+      await click(find.byKey(const ValueKey('app-zcode')));
+      await click(find.text('应用设置'));
+      await capture('zcode-settings');
+      await click(find.text('采用此范围'));
+      expect(find.textContaining('智谱备用'), findsWidgets);
+      await capture('zcode-impact');
+      await click(find.text('保存额度范围'));
+      expect(application.models.giftOnlyForApp('zcode'), isFalse);
+      expect(
+        application.models.catalog
+            .singleWhere((m) => m.id == 'glm-5.3')
+            .availableAccounts,
+        1,
+      );
+      await click(find.textContaining('账号（').first);
+      await capture('zcode-accounts');
+      final saved = find.byKey(const ValueKey('account-z-backup'));
+      await click(find.descendant(of: saved, matching: find.text('智谱备用')));
+      await click(find.text('模型权限').first);
+      await capture('account-models');
+      await click(nav('activity'));
+      final tip = find.byType(RewardNotice).hitTestable().first;
+      await click(tip);
+      await tester.pump(const Duration(milliseconds: 210));
+      expect(find.text(RewardNotice.message), findsWidgets);
+      await capture('reward-notice');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await frame();
+      await click(nav('usage'));
+      await click(find.bySemanticsLabel('deepseek-flash 用量分布'));
+      expect(find.text('本范围共 12 次请求'), findsOneWidget);
+      await capture('model-usage');
+      await tester.pumpWidget(const SizedBox.shrink());
+      await frame();
+      await application.close();
+      prefs.dispose();
+    });
+  }
+}

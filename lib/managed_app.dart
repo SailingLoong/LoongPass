@@ -24,6 +24,7 @@ class ManagedApp {
     '国内版',
     'CN',
     iconName: 'qoder',
+    navigationLabel: 'Qoder',
     nativeProviders: {'qoder-cn'},
   );
   static const qoder = ManagedApp._(
@@ -39,6 +40,7 @@ class ManagedApp {
     '国内版',
     'CN',
     iconName: 'minimax',
+    navigationLabel: 'MiniMax',
     nativeProviders: {'minimax-code'},
   );
   static const minimax = ManagedApp._(
@@ -61,6 +63,7 @@ class ManagedApp {
     '国内版',
     'CN',
     iconName: 'trae',
+    navigationLabel: 'TRAE',
     nativeProviders: {'trae-cn'},
   );
   static const loomy = ManagedApp._(

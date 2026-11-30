@@ -9,7 +9,12 @@ import 'managed_app.dart';
 import 'magpie_usage.dart';
 import 'workspace_usage.dart';
 import 'plugin_rewards.dart';
-import 'reward_batch_action.dart';
+import 'claim_receipt.dart';
+import 'reward_notice.dart';
+import 'reward_banner.dart';
+import 'plugin_accounts.dart';
+import 'workspace_controls.dart';
+import 'workspace_rows.dart';
 import 'ui_preferences.dart';
 import 'workspace_expiry_week.dart';
 import 'workspace_page.dart';
@@ -46,7 +51,7 @@ class WorkspaceAccountsPageState extends State<WorkspaceAccountsPage> {
     builder: (context, _) {
       final entries = widget.registry.entries;
       return WorkspacePage(
-        title: '账号与积分',
+        title: '全部账号',
         action: widget.onOpenApp == null
             ? null
             : _AddAccount(onSelected: widget.onOpenApp!),
@@ -133,184 +138,61 @@ Future<ManagedApp?> chooseAccountApp(BuildContext context) {
   );
 }
 
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.title, this.count, {this.actionable = false});
-  final String title;
-  final int count;
-  final bool actionable;
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.theme.colors;
-    final palette = context.desktopPalette;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Wrap(
-        spacing: 8,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Text(
-            title,
-            style: context.theme.typography.display.lg.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-            decoration: BoxDecoration(
-              color: actionable && count > 0
-                  ? palette.warningSurface
-                  : colors.muted,
-              borderRadius: BorderRadius.circular(5),
-            ),
-            child: Text(
-              '$count',
-              style: context.theme.typography.body.xs.copyWith(
-                color: actionable && count > 0
-                    ? palette.warning
-                    : colors.mutedForeground,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _AccountLine extends StatelessWidget {
   const _AccountLine(
     this.account,
     this.registry, {
     this.status,
-    this.amount,
-    this.batchAt,
     this.receipt = false,
     this.showResolution = false,
+    this.primaryReward = false,
   });
   final WorkspaceAccount account;
   final AccountWorkspaceRegistry registry;
-  final String? status, amount;
-  final DateTime? batchAt;
-  final bool receipt, showResolution;
+  final String? status;
+  final bool receipt, showResolution, primaryReward;
 
   @override
   Widget build(BuildContext context) {
     final entry = account.entry;
-    final displayAmount = amount ?? (batchAt == null ? null : '额度未知');
     final resolution = showResolution ? entry.resolution : null;
-    final action = resolution == null
+    final reward = primaryReward ? entry.rewardAction : null;
+    final action = resolution != null
+        ? RewardControl(
+            showNotice: resolution.label == entry.rewardAction?.label,
+            child: WorkspaceAction(resolution.label, resolution.run),
+          )
+        : reward == null
         ? null
-        : FButton(
-            variant: FButtonVariant.outline,
-            size: FButtonSizeVariant.sm,
-            mainAxisSize: MainAxisSize.min,
-            onPress: resolution.run,
-            child: Text(resolution.label),
-          );
-    final stateText = status ?? entry.statusLabel ?? entry.status;
-    final muted = context.theme.typography.body.xs.copyWith(
-      color: context.theme.colors.mutedForeground,
+        : RewardControl(child: WorkspaceAction(reward.label, reward.run));
+    void open() => showAccountDetails(
+      context,
+      listenable: registry,
+      app: account.app,
+      read: () => registry.entries.where((e) => e.id == entry.id).firstOrNull,
+      section: receipt
+          ? AccountDetailSection.receipt
+          : AccountDetailSection.summary,
     );
-    return Container(
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: context.theme.colors.border)),
-      ),
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final wide =
-              box.maxWidth >=
-              380 * MediaQuery.textScalerOf(context).scale(14) / 14;
-          final facts = Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: wide
-                ? CrossAxisAlignment.end
-                : CrossAxisAlignment.start,
-            children: [
-              if (displayAmount != null)
-                Text(
-                  displayAmount,
-                  style: context.theme.typography.body.sm.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              Text(
-                stateText,
-                style: muted,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-              ),
-              if (batchAt != null &&
-                  entry
-                          .expiryModels[(at: batchAt!, amount: amount)]
-                          ?.isNotEmpty ==
-                      true)
-                Text(
-                  '查看可用模型',
-                  style: muted.copyWith(color: context.desktopPalette.brand),
-                ),
-            ],
-          );
-          final item = FItem(
-            prefix: Image.asset(account.app.iconAsset, width: 26, height: 26),
-            title: Text(
-              entry.label,
-              style: context.theme.typography.body.sm.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+    return WorkspaceRow(
+      entry.label,
+      open: open,
+      marker: Image.asset(account.app.iconAsset, width: 27, height: 27),
+      subtitle: '${account.app.navigationLabel} · ${account.app.region}',
+      end: Wrap(
+        spacing: 6,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          if (receipt)
+            Text(status ?? entry.latestClaim)
+          else
+            WorkspacePill(
+              status ?? entry.statusLabel ?? entry.status,
+              good: reward != null && !entry.needsAttention,
             ),
-            subtitle: wide
-                ? Text(account.app.label)
-                : displayAmount == null
-                ? Text(
-                    '${account.app.label} · $stateText',
-                    style: muted,
-                    maxLines: 3,
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [Text(account.app.label), facts],
-                  ),
-            details: wide
-                ? ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: box.maxWidth * .38),
-                    child: facts,
-                  )
-                : null,
-            onPress: () => showAccountDetails(
-              context,
-              listenable: registry,
-              app: account.app,
-              read: () =>
-                  registry.entries.where((e) => e.id == entry.id).firstOrNull,
-              batch: batchAt == null ? null : (at: batchAt!, amount: amount),
-              section: receipt
-                  ? AccountDetailSection.receipt
-                  : AccountDetailSection.summary,
-            ),
-            suffix: action == null
-                ? const Icon(FLucideIcons.chevronRight, size: 15)
-                : null,
-          );
-          if (action == null) return item;
-          if (wide)
-            return Row(
-              children: [
-                Expanded(child: item),
-                action,
-              ],
-            );
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              item,
-              Align(alignment: Alignment.centerRight, child: action),
-            ],
-          );
-        },
+          if (action != null) action,
+        ],
       ),
     );
   }

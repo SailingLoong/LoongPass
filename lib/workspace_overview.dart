@@ -8,6 +8,10 @@ class WorkspaceOverviewPage extends StatefulWidget {
     this.rewards,
     this.onOpenRewards,
     this.onManageApp,
+    this.openAccounts,
+    this.openCredits,
+    this.openUsage,
+    this.openModel,
     this.serviceStatus,
     this.usage,
   });
@@ -16,7 +20,8 @@ class WorkspaceOverviewPage extends StatefulWidget {
   /// Starts the chosen platform's add-account flow from the first-run prompt.
   final ValueChanged<ManagedApp> onOpenApp;
   final ValueChanged<ManagedApp>? onManageApp;
-  final VoidCallback? onOpenRewards;
+  final VoidCallback? onOpenRewards, openAccounts, openCredits, openUsage;
+  final ValueChanged<String>? openModel;
   final PluginRewards? rewards;
   final Widget? serviceStatus;
   final MagpieUsage? usage;
@@ -25,6 +30,7 @@ class WorkspaceOverviewPage extends StatefulWidget {
 }
 
 class _WorkspaceOverviewPageState extends State<WorkspaceOverviewPage> {
+  bool allTasks = false;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.registry,
@@ -32,134 +38,278 @@ class _WorkspaceOverviewPageState extends State<WorkspaceOverviewPage> {
       final registry = widget.registry;
       final accounts = registry.accounts;
       final usage = widget.usage;
-      final owner = widget.rewards?.accounts;
-      final summary = usage == null || owner == null
-          ? null
-          : WorkspaceUsageSummary(
-              usage: usage,
-              accounts: owner,
-              registry: registry,
-            );
-      if (accounts.isEmpty) {
-        return WorkspacePage(
-          title: '我的应用',
-          children: [
-            if (widget.serviceStatus != null) widget.serviceStatus!,
-            _ApplicationTiles(
-              registry: registry,
-              onLogin: widget.onOpenApp,
-              onManage: widget.onManageApp,
-            ),
-            if (summary != null) summary,
-          ],
-        );
-      }
-      Widget attention(AccountAttention kind) => _AttentionList(
-        key: ValueKey(kind),
-        registry: registry,
-        kind: kind,
-        records: accounts.where((a) => a.entry.attention == kind).toList(),
-      );
+      final prefs = UiPreferencesScope.maybeOf(context);
+      final lastAccount = accounts
+          .where((a) => a.entry.id == prefs?.recentAccount)
+          .firstOrNull;
+      final lastModel = prefs?.recentModel;
+      final week = WorkspaceExpiryWeek(accounts, DateTime.now());
+      final expiry = week.days.expand(week.on).take(3);
+      final rewards = widget.rewards;
+      final now = DateTime.now();
+      void details(WorkspaceAccount item, {AccountExpiryBatch? batch}) =>
+          showAccountDetails(
+            context,
+            listenable: registry,
+            read: () => registry.entries
+                .where((e) => e.id == item.entry.id)
+                .firstOrNull,
+            app: item.app,
+            batch: batch,
+          );
+      final resume = lastAccount;
+      final tasks = accounts.where((a) => a.entry.needsAttention).toList();
       return WorkspacePage(
-        title: '我的应用',
+        title: '首页',
+        subtitle:
+            '${now.month} 月 ${now.day} 日 · 星期${'一二三四五六日'[now.weekday - 1]}',
         action: _AddAccount(onSelected: widget.onOpenApp),
         children: [
           if (widget.serviceStatus != null) widget.serviceStatus!,
-          _ApplicationTiles(
-            registry: registry,
-            onLogin: widget.onOpenApp,
-            onManage: widget.onManageApp,
-          ),
-          if (widget.rewards != null)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: RewardBatchAction(
-                rewards: widget.rewards!,
-                onStarted: widget.onOpenRewards,
-              ),
-            ),
-          if (widget.rewards != null)
-            RewardBatchStatus(rewards: widget.rewards!),
-          attention(AccountAttention.actionRequired),
-          if (summary != null) summary,
-          const SizedBox(height: 26),
-          _ExpiryCalendar(
-            accounts: accounts,
-            registry: registry,
-            onTimeline: usage == null || owner == null
-                ? null
-                : (day) => openCreditTimeline(
-                    context,
-                    usage,
-                    owner,
-                    day: day,
-                    hourly: true,
-                    registry: registry,
+          if (rewards != null)
+            RewardBanner(rewards: rewards)
+          else
+            const WorkspaceGroup(
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: RewardControl(
+                    child: WorkspaceAction('一键辅助签到（0）', null, primary: true),
                   ),
+                ),
+              ],
+            ),
+          WorkspaceSplit(
+            WorkspaceGroup(
+              highlight: true,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      FLucideIcons.history,
+                      size: 15,
+                      color: context.desktopPalette.brand,
+                    ),
+                    const SizedBox(width: 7),
+                    Text(
+                      accounts.isEmpty ? '首次使用' : '继续使用',
+                      style: context.theme.typography.body.xs.copyWith(
+                        color: context.desktopPalette.brand,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: resume == null
+                      ? WorkspaceMarker(
+                          lastModel == null
+                              ? FLucideIcons.folderOpen
+                              : FLucideIcons.layers,
+                        )
+                      : Image.asset(
+                          resume.app.iconAsset,
+                          width: 40,
+                          height: 40,
+                        ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  lastModel ??
+                      resume?.app.label ??
+                      (accounts.isEmpty ? '添加第一个账号' : '我的账号'),
+                  style: context.theme.typography.display.lg.copyWith(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (resume != null)
+                  Text('${resume.entry.label} · ${resume.app.region}')
+                else if (accounts.isEmpty)
+                  const Text('选择你正在使用的应用，在官方页面完成登录。'),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    if (lastModel != null)
+                      WorkspaceAction(
+                        '使用这个模型',
+                        () => widget.openModel?.call(lastModel),
+                        primary: true,
+                      )
+                    else if (resume != null) ...[
+                      if (resume.entry.onActivate != null)
+                        WorkspaceAction(
+                          '打开 ${resume.app.label}',
+                          resume.entry.activationEnabled
+                              ? resume.entry.onActivate
+                              : null,
+                          primary: true,
+                        ),
+                      WorkspaceAction(
+                        '账号详情',
+                        () => details(resume),
+                        primary: resume.entry.onActivate == null,
+                        link: resume.entry.onActivate != null,
+                      ),
+                    ] else if (accounts.isEmpty)
+                      WorkspaceAction('选择应用', () async {
+                        final app = await chooseAccountApp(context);
+                        if (app != null && mounted) widget.onOpenApp(app);
+                      }, primary: true)
+                    else
+                      WorkspaceAction(
+                        '查看已保存账号',
+                        widget.openAccounts,
+                        primary: true,
+                      ),
+                  ],
+                ),
+              ],
+            ),
+            WorkspaceList(title: '今天可处理', [
+              if (tasks.isEmpty) const WorkspaceRow('今天没有待处理事项。'),
+              for (final a in allTasks ? tasks : tasks.take(3))
+                WorkspaceRow(
+                  a.entry.statusLabel ?? a.entry.status,
+                  key: ValueKey('home-task-${a.entry.id}'),
+                  subtitle: '${a.entry.label} · ${a.app.navigationLabel}',
+                  open: () => details(a),
+                  marker: const WorkspaceMarker(FLucideIcons.userRound),
+                  end: a.entry.resolution != null
+                      ? RewardControl(
+                          showNotice:
+                              a.entry.rewardAction?.label ==
+                              a.entry.resolution!.label,
+                          child: WorkspaceAction(
+                            a.entry.resolution!.label,
+                            a.entry.resolution!.run,
+                          ),
+                        )
+                      : a.entry.rewardAction != null
+                      ? RewardControl(
+                          child: WorkspaceAction(
+                            a.entry.rewardAction!.label,
+                            a.entry.rewardAction!.run,
+                          ),
+                        )
+                      : WorkspaceAction('查看账号', () => details(a)),
+                ),
+              if (tasks.length > 3)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: WorkspaceAction(
+                    allTasks ? '收起' : '查看全部 ${tasks.length} 个账号',
+                    () => setState(() => allTasks = !allTasks),
+                    key: const Key('overview-all-attention'),
+                    link: true,
+                  ),
+                ),
+            ]),
           ),
-          if (accounts.any(
-            (a) => a.entry.attention == AccountAttention.awaitingVerification,
-          )) ...[
-            const SizedBox(height: 22),
-            attention(AccountAttention.awaitingVerification),
-          ],
+          WorkspaceSplit(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                WorkspaceSectionTitle(
+                  '即将到期',
+                  action: '额度与到期',
+                  onAction: widget.openCredits,
+                ),
+                WorkspaceList([
+                  if (expiry.isEmpty) const WorkspaceRow('没有已知的到期批次。'),
+                  for (final batch in expiry)
+                    WorkspaceRow(
+                      '${accountDate(batch.at).substring(5)} 到期 · ${batch.amount ?? '余量未知'}',
+                      subtitle: batch.account.entry.label,
+                      marker: const WorkspaceMarker(FLucideIcons.calendarDays),
+                      end: WorkspaceAction(
+                        '查看批次',
+                        () => details(
+                          batch.account,
+                          batch: (at: batch.at, amount: batch.amount),
+                        ),
+                        link: true,
+                      ),
+                    ),
+                ]),
+              ],
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                WorkspaceSectionTitle(
+                  '今日调用',
+                  action: '查看用量',
+                  onAction: widget.openUsage,
+                ),
+                if (usage != null)
+                  ListenableBuilder(
+                    listenable: usage,
+                    builder: (ctx, _) {
+                      final today = usage.day(usage.today);
+                      return WorkspaceList([
+                        WorkspaceRow(
+                          today == null
+                              ? (usage.unavailable(usage.today)
+                                    ? '账本暂不可用'
+                                    : '正在读取账本…')
+                              : '${today.totals.calls} 次请求',
+                          subtitle: '本机经 Magpie · 已记录的调用',
+                          open: widget.openUsage,
+                          marker: const WorkspaceMarker(FLucideIcons.activity),
+                        ),
+                      ]);
+                    },
+                  )
+                else
+                  const WorkspaceList([WorkspaceRow('账本暂不可用')]),
+              ],
+            ),
+          ),
         ],
       );
     },
   );
 }
 
-class _AttentionList extends StatefulWidget {
-  const _AttentionList({
+class WorkspaceCreditsPage extends StatelessWidget {
+  const WorkspaceCreditsPage({
     super.key,
-    required this.records,
     required this.registry,
-    required this.kind,
+    this.usage,
+    this.onAllAccounts,
+    this.accounts,
   });
-  final List<WorkspaceAccount> records;
   final AccountWorkspaceRegistry registry;
-  final AccountAttention kind;
+  final MagpieUsage? usage;
+  final PluginAccounts? accounts;
+  final VoidCallback? onAllAccounts;
   @override
-  State<_AttentionList> createState() => _AttentionListState();
-}
-
-class _AttentionListState extends State<_AttentionList> {
-  bool expanded = false;
-  @override
-  Widget build(BuildContext context) {
-    final actionable = widget.kind == AccountAttention.actionRequired;
-    final records = widget.records;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: registry,
+    builder: (context, _) => WorkspacePage(
+      title: '额度与到期',
+      action: onAllAccounts == null
+          ? null
+          : WorkspaceAction('所有账号', onAllAccounts),
       children: [
-        _SectionTitle(
-          actionable ? '需要你处理' : '待核验',
-          records.length,
-          actionable: actionable,
+        _ExpiryCalendar(
+          accounts: registry.accounts,
+          registry: registry,
+          onTimeline: usage == null || accounts == null
+              ? null
+              : (day) => openCreditTimeline(
+                  context,
+                  usage!,
+                  accounts!,
+                  day: day,
+                  registry: registry,
+                ),
         ),
-        if (actionable && records.isNotEmpty)
-          Container(height: 1, color: context.theme.colors.border),
-        if (records.isEmpty)
-          Text(
-            actionable ? '没有需要你操作的账号。' : '暂无待核验项目。',
-            style: context.theme.typography.body.sm.copyWith(
-              color: context.theme.colors.mutedForeground,
-            ),
-          ),
-        for (final a in expanded ? records : records.take(3))
-          _AccountLine(a, widget.registry, showResolution: true),
-        if (records.length > 3)
-          FButton(
-            key: Key(
-              actionable ? 'overview-all-attention' : 'overview-all-pending',
-            ),
-            variant: FButtonVariant.ghost,
-            size: FButtonSizeVariant.sm,
-            mainAxisSize: MainAxisSize.min,
-            onPress: () => setState(() => expanded = !expanded),
-            child: Text(expanded ? '收起' : '查看全部 ${records.length} 个账号'),
-          ),
       ],
-    );
-  }
+    ),
+  );
 }

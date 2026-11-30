@@ -34,6 +34,8 @@ class AccountTableEntry {
     this.authorizationLabel,
     this.attention = AccountAttention.none,
     this.resolution,
+    this.rewardAction,
+    this.modelAccess,
     List<AccountExpiryBatch>? expiryBatches,
     this.appId,
     this.onActivate,
@@ -45,6 +47,7 @@ class AccountTableEntry {
     this.accountSummary,
     this.expiryDetails,
     this.expiryModels = const {},
+    this.expiryModelActions = const {},
     this.dateOnlyExpiries = const {},
     this.actions,
     this.statusLabel,
@@ -59,6 +62,8 @@ class AccountTableEntry {
   final DateTime? expiryAt;
   final AccountAttention attention;
   final ({String label, VoidCallback run})? resolution;
+  final ({String label, VoidCallback? run})? rewardAction;
+  final Widget? modelAccess;
   final String? appId;
   final List<AccountExpiryBatch>? _expiryBatches;
   List<AccountExpiryBatch> get expiryBatches {
@@ -80,6 +85,7 @@ class AccountTableEntry {
       needsAttention || highlightStatus ? statusLabel ?? status : null;
   final Widget? expiryDetails, actions;
   final Map<AccountExpiryBatch, List<String>> expiryModels;
+  final Map<AccountExpiryBatch, Widget> expiryModelActions;
   final Set<AccountExpiryBatch> dateOnlyExpiries;
   final VoidCallback? onActivate, onOpenDetails;
   final String? notice;
@@ -119,6 +125,8 @@ class AccountTableEntry {
     observedAt: observedAt,
     attention: attention,
     resolution: resolution,
+    rewardAction: rewardAction,
+    modelAccess: modelAccess,
     expiryBatches: _expiryBatches,
     appId: appId,
     onActivate: onActivate,
@@ -130,6 +138,7 @@ class AccountTableEntry {
     accountSummary: accountSummary,
     expiryDetails: expiryDetails,
     expiryModels: expiryModels,
+    expiryModelActions: expiryModelActions,
     dateOnlyExpiries: dateOnlyExpiries,
     actions: actions,
     statusLabel: statusLabel,

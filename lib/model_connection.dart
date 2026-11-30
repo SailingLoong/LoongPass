@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import 'magpie_connection.dart';
+import 'plugin_accounts.dart' show AccountRegistration;
 import 'magpie_model_routing.dart';
 import 'plugin_model_catalog.dart';
 import 'plugin_model_service.dart';
@@ -234,6 +235,48 @@ class ModelConnection extends ChangeNotifier {
         _run(save: true, inspect: false, restore: !models.routingConnected),
       ),
     );
+  }
+
+  bool testing = false;
+  String? testResult;
+  bool get synced =>
+      models.running &&
+      models.routingConnected &&
+      !busy &&
+      _appliedRouting == _routingState(_routingFor(models.catalog)) &&
+      inspection?.gatewayReady == true;
+
+  Future<void> testClaude(String id, AccountRegistration registration) async {
+    if (_closed || testing || busy) return;
+    final source = models.catalog
+        .where((m) => m.id == id && m.published)
+        .expand((m) => m.bindings)
+        .where(
+          (b) =>
+              b.account.registration == registration &&
+              b.available &&
+              !b.imageOnly,
+        )
+        .firstOrNull;
+    if (source == null || !synced) {
+      testResult = '账号或连接已变化，请重新选择来源。';
+      notifyListeners();
+      return;
+    }
+    testing = true;
+    testResult = null;
+    notifyListeners();
+    try {
+      final replied = await _client.testClaudeSource(source);
+      testResult = replied
+          ? 'Claude Code 已返回测试回复 · $id · ${source.account.label}'
+          : '未收到预期回复，可在调用用量中核对本次结果。';
+    } catch (_) {
+      testResult = '测试未能确认，请检查 Claude Code 安装、连接及本次用量。';
+    } finally {
+      testing = false;
+      if (!_closed) notifyListeners();
+    }
   }
 
   Future<void> check() => _run(save: false, inspect: true);

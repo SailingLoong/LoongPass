@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 
 import 'account_registration.dart';
 import 'plugin_accounts.dart';
+import 'claim_receipt.dart';
+import 'plugin_claim_receipts.dart';
 import 'plugin_zcode_rewards.dart';
 import 'zcode_api.dart';
 
@@ -33,6 +35,19 @@ class PluginRewards {
   final bool timers;
   final batch = ValueNotifier<RewardBatch?>(null);
   Future<void>? _batchOperation;
+  final _results =
+      <
+        AccountRegistration,
+        ({String label, String status, ClaimReceipt? receipt})
+      >{};
+
+  List<({String label, String status, ClaimReceipt? receipt})> resultsFor(
+    Set<AccountRegistration>? scope,
+  ) => [
+    for (final e in _results.entries)
+      if (scope == null || scope.contains(e.key)) e.value,
+  ];
+
   static final _queues = <String, Future<void>>{};
   final _operations = <Future<void>>{};
   Timer? _periodic, _changedTimer;
@@ -119,6 +134,13 @@ class PluginRewards {
     return until != null && !now().isBefore(until);
   }
 
+  bool needsOfficialVerification(PluginAccount a) =>
+      accounts.providers[a.provider]?['checkinInteractive'] == true ||
+      {
+        'captcha',
+        'verificationRequired',
+      }.contains(a.facts['reward']?['status']);
+
   bool _eligible(PluginAccount a) =>
       a.active &&
       a.uid.trim().isNotEmpty &&
@@ -147,8 +169,8 @@ class PluginRewards {
       for (final account in accounts.accounts)
         if ((selection == null || selection.contains(account.registration)) &&
             _eligible(account) &&
-            accounts.providers[account.provider]?['checkinInteractive'] !=
-                true &&
+            !needsOfficialVerification(account) &&
+            _batchStatusAllows(account) &&
             (account.provider == 'zcode' ||
                 !_waitingForWindow(
                   account.facts['reward'] as Map? ?? const {},
@@ -174,6 +196,45 @@ class PluginRewards {
     return batch.value;
   }
 
+  bool _batchStatusAllows(PluginAccount a) {
+    final r = a.facts['reward'] as Map? ?? const {};
+    final status = r['status'];
+    if (status == 'pending' ||
+        status == 'unknown' ||
+        status == 'authorization_required' ||
+        status == 'captcha' ||
+        status == 'verificationRequired')
+      return false;
+    if (a.provider == 'zcode' && status != null && status != 'claimable')
+      return false;
+    if (!hasOpenOffer(a)) return false;
+    return true;
+  }
+
+  String participationReason(
+    PluginAccount a,
+    Set<AccountRegistration> selected,
+  ) {
+    if (!supports(a)) return '此应用未提供辅助签到';
+    if (!a.active ||
+        a.error == 'authorization_required' ||
+        a.usage?['signIn'] == 'expired')
+      return '登录已失效，需重新授权';
+    if (a.uid.trim().isEmpty || a.registrationId.isEmpty) return '官方身份待核实';
+    if (!accounts.enabledProviders.contains(a.provider)) return '应用渠道未启用';
+    final reward = a.facts['reward'] as Map? ?? const {};
+    if (reward['status'] == 'pending' || reward['status'] == 'unknown')
+      return '已有事务待核验';
+    if (needsOfficialVerification(a)) return '需要本人完成官方验证';
+    if (!_batchStatusAllows(a))
+      return '${reward['status'] == 'captcha' || reward['status'] == 'verificationRequired' ? '需要本人完成官方验证' : '当前没有已核实的开放资格'}';
+    if (_waitingForWindow(reward)) return '本期已处理或未到开放时间';
+    if (selected.contains(a.registration)) return '本次可处理';
+    return '同一官方身份已计入本次范围';
+  }
+
+  bool get batchInProgress => _batchOperation != null;
+
   Future<void> claimAll() => _startBatch(candidates);
 
   Future<void> _startBatch(List<PluginAccount> targets) {
@@ -185,6 +246,7 @@ class PluginRewards {
           _batchOperation = null;
         });
     _batchOperation = operation;
+    _results.clear();
     batch.value = (
       total: targets.length,
       checked: 0,
@@ -199,10 +261,45 @@ class PluginRewards {
     var checked = 0;
     Future<void> checkAccount(PluginAccount account) async {
       if (_closed) return;
+      final before = pluginClaimReceipts(account)
+          .map((r) => r.confirmedAt)
+          .whereType<DateTime>()
+          .toSet();
       try {
         await _claim(account, refreshUsage: false);
+        final fresh = accounts.accounts
+            .where((a) => a.registration == account.registration)
+            .firstOrNull;
+        final receipt = fresh == null
+            ? null
+            : pluginClaimReceipts(fresh)
+                  .where(
+                    (r) =>
+                        r.confirmedAt != null &&
+                        !before.contains(r.confirmedAt),
+                  )
+                  .firstOrNull;
+        final state = fresh?.facts['reward']?['status'];
+        _results[account.registration] = (
+          label: account.label,
+          status: receipt != null
+              ? '已确认领取'
+              : state == 'pending' || state == 'unknown'
+              ? '回执待核验'
+              : state == 'done' ||
+                    state == 'observedClaimed' ||
+                    state == 'claimed'
+              ? '本期已领取'
+              : '已核对',
+          receipt: receipt,
+        );
       } catch (_) {
         failures.add('${account.label}（${account.provider}）');
+        _results[account.registration] = (
+          label: account.label,
+          status: '核对未完成',
+          receipt: null,
+        );
       }
       checked++;
       if (checked < targets.length) {

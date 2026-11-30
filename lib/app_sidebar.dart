@@ -1,12 +1,12 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter/services.dart';
 
 import 'operation_binding.dart';
 import 'operation_log.dart';
 
 import 'package:forui/forui.dart';
 
-import 'package:material_ui/material_ui.dart'
-    show Drawer, MaterialPage, Scaffold, ScaffoldState;
+import 'package:material_ui/material_ui.dart' show MaterialPage, Scaffold;
 
 import 'desktop_theme.dart';
 import 'workspace_toolbar.dart';
@@ -19,10 +19,13 @@ import 'workspace_tools.dart';
 export 'managed_app.dart';
 
 enum WorkspaceSection {
-  overview('我的应用', FLucideIcons.layoutGrid),
-  accounts('账号与积分', FLucideIcons.wallet),
-  models('模型连接', FLucideIcons.route),
+  overview('首页', FLucideIcons.panelsTopLeft),
+  accounts('应用', FLucideIcons.folderOpen),
+  models('模型', FLucideIcons.layers),
   activity('辅助签到', FLucideIcons.calendarCheck),
+  credits('额度与到期', FLucideIcons.wallet),
+  usage('调用用量', FLucideIcons.activity),
+  connection('客户端连接', FLucideIcons.plug),
   settings('设置', FLucideIcons.slidersHorizontal);
 
   const WorkspaceSection(this.label, this.icon);
@@ -44,7 +47,15 @@ class AppWorkspace extends StatefulWidget {
     this.modelIds = const [],
     this.selectedModelId,
     this.onSelectModel,
+    this.onSearch,
+    this.onModelBack,
+    this.accountChanges,
+    this.sidebarApps,
   });
+  final VoidCallback? onSearch;
+  final bool Function()? onModelBack;
+  final Listenable? accountChanges;
+  final Set<ManagedApp>? Function()? sidebarApps;
   final Map<ManagedApp, Widget> pages;
   final ManagedApp initialApp;
   final Set<ManagedApp>? enabledApps;
@@ -83,17 +94,56 @@ class AppWorkspaceState extends State<AppWorkspace> {
     log.record('navigation.page', target: log.page);
   }
 
-  final _shell = GlobalKey<ScaffoldState>();
+  final _history =
+      <({WorkspaceSection section, ManagedApp? app, String? model})>[];
+  void _remember() {
+    final here = (
+      section: _section,
+      app: _all ? null : _selected,
+      model: widget.selectedModelId,
+    );
+    if (_history.lastOrNull != here) _history.add(here);
+  }
+
+  void _back() {
+    final nav = _contentNavigator.currentState;
+    if (nav != null && nav.canPop()) {
+      nav.pop();
+      return;
+    }
+    if (_section == WorkspaceSection.models &&
+        widget.selectedModelId != null &&
+        widget.onModelBack?.call() == true)
+      return;
+    if (_history.isEmpty) return;
+    final last = _history.removeLast();
+    if (last.section == WorkspaceSection.models)
+      widget.onSelectModel?.call(last.model);
+    if (last.section == WorkspaceSection.accounts)
+      _preferences.setAppsExpanded(true);
+    if (last.section == WorkspaceSection.models)
+      _preferences.setModelsExpanded(true);
+    setState(() {
+      _section = last.section;
+      _all = last.app == null;
+      if (last.app != null) _selected = last.app!;
+    });
+    _recordPage();
+  }
+
   final _contentNavigator = GlobalKey<NavigatorState>();
-  bool? _compactOverride;
+  NavigatorState? get detailNavigator => _contentNavigator.currentState;
+  BuildContext? get detailContext =>
+      _contentNavigator.currentState?.overlay?.context;
   void _returnToSection() =>
       _contentNavigator.currentState?.popUntil((route) => route.isFirst);
 
   void selectApp(ManagedApp app) {
     if (widget.enabledApps != null && !widget.enabledApps!.contains(app))
       return;
+    if (_section != WorkspaceSection.accounts || _all || _selected != app)
+      _remember();
     _returnToSection();
-    _shell.currentState?.closeDrawer();
     _preferences.setAppVisible(app, true);
     _preferences.setAppsExpanded(true);
     setState(() {
@@ -105,12 +155,18 @@ class AppWorkspaceState extends State<AppWorkspace> {
   }
 
   void selectSection(WorkspaceSection section) {
+    if (section != WorkspaceSection.accounts &&
+        section != WorkspaceSection.models) {
+      _preferences.setAppsExpanded(false);
+      _preferences.setModelsExpanded(false);
+    }
+    if (_section != section || section == WorkspaceSection.accounts && !_all)
+      _remember();
     if (section == WorkspaceSection.accounts)
       _preferences.setAppsExpanded(true);
     if (section == WorkspaceSection.models)
       _preferences.setModelsExpanded(true);
     _returnToSection();
-    _shell.currentState?.closeDrawer();
     setState(() {
       if (section == WorkspaceSection.accounts) _all = true;
       _section = section;
@@ -123,6 +179,8 @@ class AppWorkspaceState extends State<AppWorkspace> {
       'navigation.model',
       target: id == null ? 'catalog' : 'detail',
     );
+    if (_section == WorkspaceSection.models && widget.selectedModelId != id)
+      _remember();
     widget.onSelectModel?.call(id);
     selectSection(WorkspaceSection.models);
   }
@@ -137,30 +195,42 @@ class AppWorkspaceState extends State<AppWorkspace> {
     onSelectModel: selectModel,
   );
 
+  Widget _accountNavigation(bool compact) => AccountsNavigation(
+    preferences: _preferences,
+    compact: compact,
+    active: _section == WorkspaceSection.accounts,
+    selectedApp: _all ? null : _selected,
+    enabledApps: widget.enabledApps ?? widget.sidebarApps?.call(),
+    onOpen: () => selectSection(WorkspaceSection.accounts),
+    onSelectApp: selectApp,
+    onHideApp: _hideApp,
+  );
   Widget _navigation(WorkspaceSection section, bool compact) {
     final child = switch (section) {
-      WorkspaceSection.accounts => AccountsNavigation(
-        preferences: _preferences,
-        compact: compact,
-        active: _section == section,
-        selectedApp: _all ? null : _selected,
-        enabledApps: widget.enabledApps,
-        onOpen: () => selectSection(section),
-        onSelectApp: selectApp,
-        onHideApp: _hideApp,
-      ),
+      WorkspaceSection.accounts =>
+        widget.accountChanges == null
+            ? _accountNavigation(compact)
+            : ListenableBuilder(
+                listenable: widget.accountChanges!,
+                builder: (context, _) => _accountNavigation(compact),
+              ),
       WorkspaceSection.models => _modelsNavigation(compact),
       _ => SidebarNavigationButton(
         key: ValueKey('nav-${section.name}'),
         label: section.label,
-        icon: Icon(section.icon, size: 18),
+        icon: Icon(section.icon, size: 22),
         compact: compact,
         selected: _section == section,
         onPressed: () => selectSection(section),
       ),
     };
     final entry = Padding(
-      padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+      padding: EdgeInsets.fromLTRB(
+        MediaQuery.sizeOf(context).width <= 520 ? 4 : 8,
+        0,
+        MediaQuery.sizeOf(context).width <= 520 ? 4 : 8,
+        MediaQuery.sizeOf(context).height < 520 ? 1 : 3,
+      ),
       child: child,
     );
     final expanded = switch (section) {
@@ -170,7 +240,7 @@ class AppWorkspaceState extends State<AppWorkspace> {
     };
     // Primary entries keep their height. Only the open child list can scroll
     // within the space left over, and short lists keep their natural height.
-    return expanded && section == _section ? Flexible(child: entry) : entry;
+    return expanded ? Flexible(child: entry) : entry;
   }
 
   void _hideApp(ManagedApp app) {
@@ -193,10 +263,9 @@ class AppWorkspaceState extends State<AppWorkspace> {
         builder: (context, constraints) {
           final textScale = (MediaQuery.textScalerOf(context).scale(14) / 14)
               .clamp(1.0, double.infinity);
-          final narrow = constraints.maxWidth < 620;
-          final compact =
-              !narrow &&
-              (_compactOverride ?? (constraints.maxWidth < 620 * textScale));
+          final narrow = constraints.maxWidth <= 520;
+          const compact = false;
+          final short = constraints.maxHeight <= 520;
           final colors = context.theme.colors;
           final sections = {
             WorkspaceSection.accounts: const Center(child: Text('选择平台以管理账号。')),
@@ -217,13 +286,11 @@ class AppWorkspaceState extends State<AppWorkspace> {
             excludeFromSemantics: true,
             filterQuality: FilterQuality.high,
           );
-          final sidebarWidth = narrow
-              ? (264 * textScale)
-                    .clamp(0, constraints.maxWidth * .86)
-                    .toDouble()
-              : compact
-              ? 56.0
-              : (constraints.maxWidth <= 1088 ? 196 : 201.6) * textScale;
+          final sidebarWidth =
+              (narrow
+                  ? 124.0
+                  : (constraints.maxWidth * .25).clamp(168.0, 198.0)) *
+              textScale.clamp(1, 1.3);
           final sidebar = DecoratedBox(
             decoration: BoxDecoration(
               color: context.desktopPalette.sidebar,
@@ -234,38 +301,37 @@ class AppWorkspaceState extends State<AppWorkspace> {
               width: sidebarWidth,
               child: Column(
                 children: [
-                  Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: compact ? 8 : 18,
-                      vertical: constraints.maxHeight < 500 ? 8 : 30,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: compact
-                          ? MainAxisAlignment.center
-                          : MainAxisAlignment.start,
-                      children: [
-                        brand,
-                        if (!compact) ...[
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'LoongPass',
-                              style: context.theme.typography.body.sm.copyWith(
-                                fontSize: 21,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -1,
+                  SizedBox(
+                    height: short
+                        ? 32
+                        : (narrow || constraints.maxHeight < 670 ? 46 : 62),
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: narrow ? 8 : 13,
+                      ),
+                      child: Row(
+                        children: [
+                          SizedBox.square(
+                            dimension: narrow || short ? 22 : 27,
+                            child: brand,
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                'LoongPass',
+                                style: context.theme.typography.body.sm
+                                    .copyWith(
+                                      fontSize: narrow ? 16 : 22,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: -1.3,
+                                    ),
                               ),
                             ),
                           ),
                         ],
-                        if (narrow)
-                          FButton.icon(
-                            variant: FButtonVariant.ghost,
-                            semanticsLabel: '收起主导航',
-                            onPress: () => _shell.currentState?.closeDrawer(),
-                            child: const Icon(FLucideIcons.x, size: 16),
-                          ),
-                      ],
+                      ),
                     ),
                   ),
                   Expanded(
@@ -274,23 +340,31 @@ class AppWorkspaceState extends State<AppWorkspace> {
                       children: [
                         for (final section in order.where(
                           (s) => s != WorkspaceSection.settings,
-                        ))
+                        )) ...[
+                          if (section == WorkspaceSection.activity ||
+                              section == WorkspaceSection.connection)
+                            Container(
+                              margin: EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: short ? 2 : 8,
+                              ),
+                              height: 1,
+                              color: colors.border,
+                            ),
                           _navigation(section, compact),
+                        ],
                       ],
                     ),
                   ),
                   _navigation(WorkspaceSection.settings, compact),
-                  if (widget.footerBuilder != null)
-                    widget.footerBuilder!(context, compact),
+
                   if (_preferences.error != null)
                     FButton(
                       variant: FButtonVariant.ghost,
                       size: FButtonSizeVariant.sm,
                       mainAxisSize: MainAxisSize.min,
                       onPress: () => selectSection(WorkspaceSection.settings),
-                      child: compact
-                          ? const Icon(FLucideIcons.triangleAlert, size: 16)
-                          : const Text('布局尚未保存'),
+                      child: const Text('布局尚未保存'),
                     ),
                   const SizedBox(height: 6),
                 ],
@@ -318,56 +392,65 @@ class AppWorkspaceState extends State<AppWorkspace> {
                 ),
             ],
           );
-          return Scaffold(
-            key: _shell,
-            backgroundColor: colors.background,
-            drawer: narrow ? Drawer(width: sidebarWidth, child: sidebar) : null,
-            body: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (!narrow) sidebar,
-                Expanded(
-                  key: const ValueKey('workspace-body'),
-                  child: Column(
-                    children: [
-                      WorkspaceToolbar(
-                        narrow: narrow,
-                        action: narrow
-                            ? widget.footerBuilder?.call(context, true)
-                            : null,
-                        onToggle: () {
-                          if (narrow) {
-                            _shell.currentState?.openDrawer();
-                          } else {
-                            setState(() => _compactOverride = !compact);
-                          }
-                        },
-                      ),
-                      Expanded(
-                        child: NavigatorPopHandler<void>(
-                          onPopWithResult: (_) =>
-                              _contentNavigator.currentState?.maybePop(),
-                          child: Semantics(
-                            container: true,
-                            explicitChildNodes: true,
-                            child: Navigator(
-                              key: _contentNavigator,
-                              observers: [_routes],
-                              pages: [
-                                MaterialPage<void>(
-                                  key: const ValueKey('workspace-root'),
-                                  child: pages,
+          return CallbackShortcuts(
+            bindings: {
+              if (widget.onSearch != null) ...{
+                const SingleActivator(LogicalKeyboardKey.keyK, meta: true):
+                    widget.onSearch!,
+                const SingleActivator(LogicalKeyboardKey.keyK, control: true):
+                    widget.onSearch!,
+              },
+            },
+            child: Focus(
+              autofocus: true,
+              child: Scaffold(
+                backgroundColor: colors.background,
+                body: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    sidebar,
+                    Expanded(
+                      key: const ValueKey('workspace-body'),
+                      child: Column(
+                        children: [
+                          WorkspaceToolbar(
+                            title: platformPage
+                                ? '应用 / ${_selected.label}'
+                                : (_section == WorkspaceSection.models &&
+                                          widget.selectedModelId != null
+                                      ? '模型 / ${widget.selectedModelId == 'auto' ? 'LoongPass Auto' : widget.selectedModelId}'
+                                      : _section.label),
+                            onBack: _back,
+                            onSearch: widget.onSearch,
+                            action: widget.footerBuilder?.call(context, true),
+                          ),
+                          Expanded(
+                            child: NavigatorPopHandler<void>(
+                              onPopWithResult: (_) =>
+                                  _contentNavigator.currentState?.maybePop(),
+                              child: Semantics(
+                                container: true,
+                                explicitChildNodes: true,
+                                child: Navigator(
+                                  key: _contentNavigator,
+                                  observers: [_routes],
+                                  pages: [
+                                    MaterialPage<void>(
+                                      key: const ValueKey('workspace-root'),
+                                      child: pages,
+                                    ),
+                                  ],
+                                  onDidRemovePage: (_) {},
                                 ),
-                              ],
-                              onDidRemovePage: (_) {},
+                              ),
                             ),
                           ),
-                        ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           );
         },

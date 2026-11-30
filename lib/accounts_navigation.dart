@@ -34,8 +34,8 @@ class AccountsNavigation extends StatelessWidget {
     final hidden = apps.where((app) => !preferences.isAppVisible(app)).toList();
     final navigation = SidebarNavigationButton(
       key: const Key('nav-accounts'),
-      label: '账号与积分',
-      icon: const Icon(FLucideIcons.wallet, size: 18),
+      label: '应用',
+      icon: const Icon(FLucideIcons.folderOpen, size: 22),
       compact: compact,
       selected: active,
       onPressed: onOpen,
@@ -46,15 +46,21 @@ class AccountsNavigation extends StatelessWidget {
       children: [
         SidebarDisclosure(
           navigation: navigation,
-          label: '平台',
+          label: '应用',
           expanded: preferences.appsExpanded,
-          showToggle: active && !compact,
+          showToggle: true,
           onToggle: () =>
               preferences.setAppsExpanded(!preferences.appsExpanded),
         ),
-        if (active && preferences.appsExpanded)
+        if (preferences.appsExpanded)
           Flexible(
             child: Container(
+              constraints: BoxConstraints(
+                maxHeight: (MediaQuery.sizeOf(context).height * .32).clamp(
+                  0,
+                  206,
+                ),
+              ),
               margin: EdgeInsets.only(
                 left: compact ? 4 : 16,
                 top: 4,

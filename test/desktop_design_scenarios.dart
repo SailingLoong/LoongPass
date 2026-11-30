@@ -1,3 +1,5 @@
+import '../lib/workspace_controls.dart';
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -34,12 +36,9 @@ Future<void> inspectCalendarReturn(
   await tester.ensureVisible(day);
   await tester.tap(day);
   await frame();
-  final entry = find.widgetWithText(FItem, account);
+  final entry = find.textContaining(account);
   await tester.ensureVisible(entry);
-  expect(
-    find.descendant(of: entry, matching: find.text('100 credits')),
-    findsOneWidget,
-  );
+  expect(find.textContaining('100 credits'), findsOneWidget);
   await tester.tap(entry);
   await frame();
   final detail = find.byKey(const Key('account-detail-page'));
@@ -64,11 +63,8 @@ Future<void> inspectCalendarReturn(
   await capture('calendar-batch');
   await tester.tap(find.byKey(const Key('account-back')));
   await frame();
-  expect(tester.widget<FTappable>(day).selected, isTrue);
-  expect(
-    find.descendant(of: entry, matching: find.text('100 credits')),
-    findsOneWidget,
-  );
+  expect(tester.widget<WorkspaceAction>(day).primary, isTrue);
+  expect(find.textContaining('100 credits'), findsOneWidget);
   await capture('calendar-return');
 }
 

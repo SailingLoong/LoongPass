@@ -333,13 +333,13 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('nav-activity')));
       await tester.pumpAndSettle();
-      expect(find.text('签到账号 2'), findsOneWidget);
+      expect(find.text('一键辅助签到（2）'), findsOneWidget);
       expect(find.text('Demo Qoder CN'), findsOneWidget);
       expect(find.text('Demo Qoder'), findsOneWidget);
       await tester.tap(find.byKey(const Key('nav-overview')));
       await tester.pumpAndSettle();
       expect(harness.hooks, isEmpty);
-      expect(find.text('辅助签到（2）'), findsOneWidget);
+      expect(find.text('一键辅助签到（2）'), findsOneWidget);
       await tester.runAsync(() async {
         final completed = Completer<void>();
         final batch = harness.rewards.batch;
@@ -366,8 +366,8 @@ void main() {
       }
       expect(harness.rewards.candidates, isEmpty);
       await tester.pumpAndSettle();
-      expect(find.text('已检查 2 个账号'), findsOneWidget);
-      expect(find.text('辅助签到（0）'), findsOneWidget);
+      expect(find.text('本次已核对 2 个账号'), findsOneWidget);
+      expect(find.text('一键辅助签到（0）'), findsOneWidget);
       expect(harness.hooks, hasLength(2));
     },
   );
@@ -443,14 +443,20 @@ void main() {
   test('Qoder reconciles a lost POST as held without recording the offer as a grant', () async {
     final h = await open(provider: 'qoder-cn', nativeQoder: true);
     final campaign = qoderCampaign('campaign-a');
-    await h.control({'campaigns': [campaign]});
+    await h.control({
+      'campaigns': [campaign],
+    });
     await h.rewards.claim(h.key);
     expect(h.reward['status'], 'pending');
     final intent = h.reward['attemptId'];
     final scope = h.reward['scope'];
     expect(scope, isNotNull);
 
-    await h.control({'campaigns': [{...campaign, 'claimStatus': 'CLAIMED'}]});
+    await h.control({
+      'campaigns': [
+        {...campaign, 'claimStatus': 'CLAIMED'},
+      ],
+    });
     await h.rewards.refresh(h.key);
     expect(h.hooks, hasLength(1));
     expect(h.reward['status'], 'done');
@@ -464,12 +470,19 @@ void main() {
   test('Qoder keeps a prior POST amount and expiry when observing the same held campaign', () async {
     final h = await open(provider: 'qoder-cn', nativeQoder: true);
     final campaign = qoderCampaign('campaign-a');
-    await h.control({'campaigns': [campaign], 'receipt': qoderGrant});
+    await h.control({
+      'campaigns': [campaign],
+      'receipt': qoderGrant,
+    });
     await h.rewards.claim(h.key);
     final intent = h.reward['attemptId'];
     h.now = DateTime.parse(h.reward['until']).add(const Duration(seconds: 1));
 
-    await h.control({'campaigns': [{...campaign, 'claimStatus': 'CLAIMED'}]});
+    await h.control({
+      'campaigns': [
+        {...campaign, 'claimStatus': 'CLAIMED'},
+      ],
+    });
     await h.rewards.refresh(h.key);
     expect(h.hooks, hasLength(1));
     expect(h.reward['attemptId'], intent);
@@ -480,134 +493,186 @@ void main() {
   });
 
   for (final issued in [true, false]) {
-    test('Qoder ignores a stale offer after a confirmed ${issued ? 'issue' : 'hold'} and admits a distinct campaign', () async {
-      final h = await open(provider: 'qoder-cn', nativeQoder: true);
-      final a = qoderCampaign('campaign-a');
-      final b = {...a, 'campaignId': 'campaign-b'};
-      await h.control({
-        'campaigns': [{...a, 'claimStatus': issued ? 'CLAIMABLE' : 'CLAIMED'}],
-        'receipt': qoderGrant,
-      });
-      if (issued) {
+    test(
+      'Qoder ignores a stale offer after a confirmed ${issued ? 'issue' : 'hold'} and admits a distinct campaign',
+      () async {
+        final h = await open(provider: 'qoder-cn', nativeQoder: true);
+        final a = qoderCampaign('campaign-a');
+        final b = {...a, 'campaignId': 'campaign-b'};
+        await h.control({
+          'campaigns': [
+            {...a, 'claimStatus': issued ? 'CLAIMABLE' : 'CLAIMED'},
+          ],
+          'receipt': qoderGrant,
+        });
+        if (issued) {
+          await h.rewards.claim(h.key);
+        } else {
+          await h.rewards.refresh(h.key);
+        }
+        final confirmed = Map.of(h.reward);
+        h.now = DateTime.parse(h.reward['until'])
+            .add(const Duration(seconds: 1));
+        await h.control({
+          'campaigns': [a],
+          'receipt': qoderGrant,
+        });
         await h.rewards.claim(h.key);
-      } else {
-        await h.rewards.refresh(h.key);
-      }
-      final confirmed = Map.of(h.reward);
-      h.now = DateTime.parse(h.reward['until']).add(const Duration(seconds: 1));
-      await h.control({'campaigns': [a], 'receipt': qoderGrant});
-      await h.rewards.claim(h.key);
-      expect(h.hooks, hasLength(issued ? 1 : 0));
-      expect(h.reward, confirmed);
+        expect(h.hooks, hasLength(issued ? 1 : 0));
+        expect(h.reward, confirmed);
 
-      await h.control({'campaigns': [b], 'receipt': qoderGrant});
-      await h.rewards.claim(h.key);
-      expect(h.hooks, hasLength(issued ? 2 : 1));
-      expect(h.hooks.last['path'], endsWith('/campaign-b/claim'));
-      expect(h.reward['credit'], 3.125);
-      expect((h.reward['history'] as List).single['scope'], confirmed['scope']);
-      h.now = DateTime.parse(h.reward['until']).add(const Duration(seconds: 1));
-      await h.control({'campaigns': [a], 'receipt': qoderGrant});
-      await h.rewards.claim(h.key);
-      expect(h.hooks, hasLength(issued ? 2 : 1));
-      expect(h.reward['scope'], confirmed['scope']);
-      expect(h.reward['credit'], issued ? 3.125 : null);
-    });
+        await h.control({
+          'campaigns': [b],
+          'receipt': qoderGrant,
+        });
+        await h.rewards.claim(h.key);
+        expect(h.hooks, hasLength(issued ? 2 : 1));
+        expect(h.hooks.last['path'], endsWith('/campaign-b/claim'));
+        expect(h.reward['credit'], 3.125);
+        expect(
+          (h.reward['history'] as List).single['scope'],
+          confirmed['scope'],
+        );
+        h.now = DateTime.parse(h.reward['until'])
+            .add(const Duration(seconds: 1));
+        await h.control({
+          'campaigns': [a],
+          'receipt': qoderGrant,
+        });
+        await h.rewards.claim(h.key);
+        expect(h.hooks, hasLength(issued ? 2 : 1));
+        expect(h.reward['scope'], confirmed['scope']);
+        expect(h.reward['credit'], issued ? 3.125 : null);
+      },
+    );
   }
 
-  test('an unverified Qoder POST cannot authorize a replacement campaign', () async {
-    for (final receipt in [
-      {'status': 'BLOCKED', 'failureCode': 'UNKNOWN'},
-      {...qoderGrant, 'campaignId': 'other'},
-    ]) {
-      final h = await open(provider: 'qoder-cn', nativeQoder: true);
-      final a = qoderCampaign('campaign-a');
-      await h.control({'campaigns': [a], 'receipt': receipt});
-      await h.rewards.claim(h.key);
-      expect(h.reward['status'], 'pending');
-      expect(h.reward.containsKey('credit'), false);
-      await h.control({
-        'campaigns': [{...a, 'campaignId': 'campaign-b'}],
-        'receipt': qoderGrant,
-      });
-      await h.rewards.claim(h.key);
-      expect(h.hooks, hasLength(1));
-      expect(h.reward['status'], 'pending');
-      expect(h.reward['scope'], contains('campaign-a'));
-    }
-  });
+  test(
+    'an unverified Qoder POST cannot authorize a replacement campaign',
+    () async {
+      for (final receipt in [
+        {'status': 'BLOCKED', 'failureCode': 'UNKNOWN'},
+        {...qoderGrant, 'campaignId': 'other'},
+      ]) {
+        final h = await open(provider: 'qoder-cn', nativeQoder: true);
+        final a = qoderCampaign('campaign-a');
+        await h.control({
+          'campaigns': [a],
+          'receipt': receipt,
+        });
+        await h.rewards.claim(h.key);
+        expect(h.reward['status'], 'pending');
+        expect(h.reward.containsKey('credit'), false);
+        await h.control({
+          'campaigns': [
+            {...a, 'campaignId': 'campaign-b'},
+          ],
+          'receipt': qoderGrant,
+        });
+        await h.rewards.claim(h.key);
+        expect(h.hooks, hasLength(1));
+        expect(h.reward['status'], 'pending');
+        expect(h.reward['scope'], contains('campaign-a'));
+      }
+    },
+  );
 
   test('a read-only inactive observation can become claimable within the same scope', () async {
     final h = await open();
-    await h.control({'status': {'outcome': 'inactive', 'scope': 'cycle-a'}});
+    await h.control({
+      'status': {'outcome': 'inactive', 'scope': 'cycle-a'},
+    });
     await h.rewards.refresh(h.key);
     expect(h.reward.containsKey('attemptId'), false);
     expect(h.rewards.hasOpenOffer(h.accounts.accounts.single), isFalse);
     h.now = DateTime.parse(h.reward['until']).add(const Duration(seconds: 1));
     expect(h.rewards.hasOpenOffer(h.accounts.accounts.single), isTrue);
     h.now = DateTime.parse(h.reward['until']).add(const Duration(seconds: 1));
-    await h.control({'status': {'outcome': 'claimable', 'scope': 'cycle-a'}});
+    await h.control({
+      'status': {'outcome': 'claimable', 'scope': 'cycle-a'},
+    });
     await h.rewards.claim(h.key);
     expect(h.reward['status'], 'claimed');
     expect(h.hooks, hasLength(1));
   });
 
   for (final changedBeforePost in [false, true]) {
-    test('Qoder settles ${changedBeforePost ? 'a campaign change before POST' : 'an explicitly inactive campaign'} and permits the next campaign', () async {
-      final h = await open(provider: 'qoder-cn', nativeQoder: true);
-      final a = qoderCampaign('campaign-a');
-      final b = {...a, 'campaignId': 'campaign-b'};
-      final postCount = changedBeforePost ? 0 : 1;
-      await h.control({
-        'campaigns': [a],
-        if (changedBeforePost) 'dispatchCampaigns': [b],
-        'receipt': {
-          ...qoderGrant,
-          'status': 'BLOCKED',
-          'failureCode': 'CAMPAIGN_NOT_ACTIVE',
-          'campaignId': 'campaign-a',
-        },
-      });
-      await h.rewards.claim(h.key);
-      expect(h.hooks, hasLength(postCount));
-      expect(h.reward['status'], 'inactive');
-      final closedScope = h.reward['scope'];
-      expect(closedScope, contains('campaign-a'));
-      expect(h.reward['dispatched'], changedBeforePost ? false : null);
-      expect(h.reward.containsKey('credit'), false);
-      expect(h.reward.containsKey('creditExpiresAt'), false);
+    test(
+      'Qoder settles ${changedBeforePost ? 'a campaign change before POST' : 'an explicitly inactive campaign'} and permits the next campaign',
+      () async {
+        final h = await open(provider: 'qoder-cn', nativeQoder: true);
+        final a = qoderCampaign('campaign-a');
+        final b = {...a, 'campaignId': 'campaign-b'};
+        final postCount = changedBeforePost ? 0 : 1;
+        await h.control({
+          'campaigns': [a],
+          if (changedBeforePost) 'dispatchCampaigns': [b],
+          'receipt': {
+            ...qoderGrant,
+            'status': 'BLOCKED',
+            'failureCode': 'CAMPAIGN_NOT_ACTIVE',
+            'campaignId': 'campaign-a',
+          },
+        });
+        await h.rewards.claim(h.key);
+        expect(h.hooks, hasLength(postCount));
+        expect(h.reward['status'], 'inactive');
+        final closedScope = h.reward['scope'];
+        expect(closedScope, contains('campaign-a'));
+        expect(h.reward['dispatched'], changedBeforePost ? false : null);
+        expect(h.reward.containsKey('credit'), false);
+        expect(h.reward.containsKey('creditExpiresAt'), false);
 
-      h.now = DateTime.now().toUtc().add(const Duration(seconds: 1));
-      await h.control({'campaigns': [a], 'receipt': qoderGrant});
-      await h.rewards.claim(h.key);
-      expect(h.hooks, hasLength(1));
-      expect(h.reward['status'], changedBeforePost ? 'claimed' : 'inactive');
-      if (changedBeforePost) {
-        expect((h.reward['history'] as List).single['dispatched'], false);
-        h.now = DateTime.parse(h.reward['until']).add(const Duration(seconds: 1));
-      }
+        h.now = DateTime.now().toUtc().add(const Duration(seconds: 1));
+        await h.control({
+          'campaigns': [a],
+          'receipt': qoderGrant,
+        });
+        await h.rewards.claim(h.key);
+        expect(h.hooks, hasLength(1));
+        expect(h.reward['status'], changedBeforePost ? 'claimed' : 'inactive');
+        if (changedBeforePost) {
+          expect((h.reward['history'] as List).single['dispatched'], false);
+          h.now = DateTime.parse(h.reward['until'])
+              .add(const Duration(seconds: 1));
+        }
 
-      await h.control({'campaigns': [b], 'receipt': qoderGrant});
-      await h.rewards.claim(h.key);
-      expect(h.hooks, hasLength(2));
-      expect(h.hooks.last['path'], endsWith('/campaign-b/claim'));
-      expect(h.reward['scope'], contains('campaign-b'));
-      expect(h.reward['status'], 'claimed');
-      expect(h.reward['credit'], 3.125);
-      expect((h.reward['history'] as List).every((r) => r['scope'] == closedScope), true);
+        await h.control({
+          'campaigns': [b],
+          'receipt': qoderGrant,
+        });
+        await h.rewards.claim(h.key);
+        expect(h.hooks, hasLength(2));
+        expect(h.hooks.last['path'], endsWith('/campaign-b/claim'));
+        expect(h.reward['scope'], contains('campaign-b'));
+        expect(h.reward['status'], 'claimed');
+        expect(h.reward['credit'], 3.125);
+        expect(
+          (h.reward['history'] as List).every((r) => r['scope'] == closedScope),
+          true,
+        );
 
-      h.now = DateTime.parse(h.reward['until']).add(const Duration(seconds: 1));
-      await h.control({'campaigns': [a], 'receipt': qoderGrant});
-      await h.rewards.claim(h.key);
-      expect(h.hooks, hasLength(2));
-      expect(h.reward['scope'], closedScope);
-      expect(h.reward['status'], changedBeforePost ? 'claimed' : 'inactive');
-      await h.control({'campaigns': [{...b, 'claimStatus': 'CLAIMED'}]});
-      await h.rewards.refresh(h.key);
-      expect(h.reward['status'], 'claimed');
-      expect(h.reward['credit'], 3.125);
-      expect(h.reward['creditExpiresAt'], qoderGrant['expiresAt']);
-    });
+        h.now = DateTime.parse(h.reward['until'])
+            .add(const Duration(seconds: 1));
+        await h.control({
+          'campaigns': [a],
+          'receipt': qoderGrant,
+        });
+        await h.rewards.claim(h.key);
+        expect(h.hooks, hasLength(2));
+        expect(h.reward['scope'], closedScope);
+        expect(h.reward['status'], changedBeforePost ? 'claimed' : 'inactive');
+        await h.control({
+          'campaigns': [
+            {...b, 'claimStatus': 'CLAIMED'},
+          ],
+        });
+        await h.rewards.refresh(h.key);
+        expect(h.reward['status'], 'claimed');
+        expect(h.reward['credit'], 3.125);
+        expect(h.reward['creditExpiresAt'], qoderGrant['expiresAt']);
+      },
+    );
   }
 
   for (final amount in [null, 0, 12.5]) {
@@ -709,7 +774,9 @@ void main() {
     expect(h.rewards.candidates, isEmpty);
     await h.rewards.claim(h.key);
     expect(h.reward['status'], 'pending');
-    await h.control({'status': {'outcome': 'unknown'}});
+    await h.control({
+      'status': {'outcome': 'unknown'},
+    });
     await h.rewards.claim(h.key);
     expect(h.hooks, hasLength(1));
     await h.control({
@@ -913,16 +980,20 @@ void main() {
     final mirror = await h.addSlot('mirror');
     final other = await h.addSlot('other', uid: 'other');
     final outside = await h.addSlot('outside', uid: 'outside');
-    final refs = {for (final a in h.accounts.accounts) a.key:a.registration};
+    final refs = {for (final a in h.accounts.accounts) a.key: a.registration};
     expect(h.rewards.candidatesFor({refs[mirror]!}).single.key, mirror);
-    final result = await h.rewards.claimSelection({refs[first]!,refs[mirror]!,refs[other]!,
-      (key:outside,id:'previous-registration')});
+    final result = await h.rewards.claimSelection({
+      refs[first]!,
+      refs[mirror]!,
+      refs[other]!,
+      (key: outside, id: 'previous-registration'),
+    });
     expect(result!.checked, 2);
     expect(result.failures, isEmpty);
     expect(h.hooks, hasLength(2));
     final receipts = h.store.data['rewards'] as Map;
     expect(receipts.containsKey(h.identity(outside)), isFalse);
-    for (final key in [first,other]) {
+    for (final key in [first, other]) {
       expect(receipts[h.identity(key)]['credit'], 12.5);
       expect(receipts[h.identity(key)]['unit'], 'credits');
     }
@@ -953,35 +1024,39 @@ void main() {
     expect(h.hooks, hasLength(2));
   });
 
-  test('independent assisted check-ins overlap within the account limit', () async {
-    final h = await open(additionalProviders: ['second']);
-    await h.addSlot('b', uid: 'B');
-    await h.addSlot('c', uid: 'C');
-    await h.addSlot('d', uid: 'D', providerId: 'second');
-    await h.control({'hold': true});
-    final batch = h.rewards.claimAll();
-    try {
-      final deadline = Stopwatch()..start();
-      while (h.hooks.length < 3 && deadline.elapsed < const Duration(seconds: 3)) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
+  test(
+    'independent assisted check-ins overlap within the account limit',
+    () async {
+      final h = await open(additionalProviders: ['second']);
+      await h.addSlot('b', uid: 'B');
+      await h.addSlot('c', uid: 'C');
+      await h.addSlot('d', uid: 'D', providerId: 'second');
+      await h.control({'hold': true});
+      final batch = h.rewards.claimAll();
+      try {
+        final deadline = Stopwatch()..start();
+        while (h.hooks.length < 3 &&
+            deadline.elapsed < const Duration(seconds: 3)) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        expect(h.hooks, hasLength(3));
+        var extraReadStarted = false;
+        final extraRead = h.accounts.runAccountTask('extra#read', () async {
+          extraReadStarted = true;
+        });
+        await pumpEventQueue();
+        expect(extraReadStarted, isFalse);
+        await File('${h.directory.path}/release').create();
+        await extraRead;
+      } finally {
+        await File('${h.directory.path}/release').create();
+        await batch;
       }
-      expect(h.hooks, hasLength(3));
-      var extraReadStarted = false;
-      final extraRead = h.accounts.runAccountTask('extra#read', () async {
-        extraReadStarted = true;
-      });
-      await pumpEventQueue();
-      expect(extraReadStarted, isFalse);
-      await File('${h.directory.path}/release').create();
-      await extraRead;
-    } finally {
-      await File('${h.directory.path}/release').create();
-      await batch;
-    }
-    expect(h.hooks, hasLength(4));
-    expect(h.rewards.batch.value!.checked, 4);
-    expect(h.rewards.batch.value!.failures, isEmpty);
-  });
+      expect(h.hooks, hasLength(4));
+      expect(h.rewards.batch.value!.checked, 4);
+      expect(h.rewards.batch.value!.failures, isEmpty);
+    },
+  );
 
   test('new accounts and a new reward window wait for another click', () async {
     final h = await open();

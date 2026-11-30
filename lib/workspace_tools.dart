@@ -4,17 +4,16 @@ import 'package:forui/forui.dart';
 import 'app_updates.dart';
 import 'operation_log.dart';
 import 'desktop_theme.dart';
-import 'invitation_settings.dart';
-import 'managed_app.dart';
 import 'settings_preferences.dart';
 import 'ui_preferences.dart';
 import 'workspace_page.dart';
+import 'workspace_controls.dart';
 
 export 'workspace_page.dart';
 
 enum SettingsSection {
-  appearance('外观与列表'),
-  platforms('平台与邀请'),
+  appearance('外观与侧栏'),
+  platforms('应用排序'),
   updates('应用更新'),
   data('运行与数据');
 
@@ -27,14 +26,12 @@ class WorkspaceSettingsPage extends StatefulWidget {
     super.key,
     required this.preferences,
     this.updates,
-    this.invitations = const {},
     this.section,
     this.onOpenAccounts,
     this.onOpenRewards,
   });
   final UiPreferences preferences;
   final AppUpdates? updates;
-  final Map<ManagedApp, InvitationSettings> invitations;
   final ValueNotifier<SettingsSection>? section;
   final VoidCallback? onOpenAccounts, onOpenRewards;
   @override
@@ -42,17 +39,18 @@ class WorkspaceSettingsPage extends StatefulWidget {
 }
 
 class _WorkspaceSettingsPageState extends State<WorkspaceSettingsPage> {
+  static const _topics = [
+    SettingsSection.appearance,
+    SettingsSection.updates,
+    SettingsSection.data,
+  ];
   String? _logError;
   final _localSection = ValueNotifier(SettingsSection.appearance);
-  final _drafts = <ManagedApp, TextEditingController>{};
   ValueNotifier<SettingsSection> get section => widget.section ?? _localSection;
 
   @override
   void dispose() {
     _localSection.dispose();
-    for (final draft in _drafts.values) {
-      draft.dispose();
-    }
     super.dispose();
   }
 
@@ -64,14 +62,11 @@ class _WorkspaceSettingsPageState extends State<WorkspaceSettingsPage> {
   Widget _content(SettingsSection topic) => switch (topic) {
     SettingsSection.appearance => SettingsAppearance(
       preferences: widget.preferences,
+      openOrder: () => _selectTopic(SettingsSection.platforms),
+      orderKey: const ValueKey(SettingsSection.platforms),
     ),
     SettingsSection.platforms => SettingsPlatforms(
       preferences: widget.preferences,
-      invitations: widget.invitations,
-      draftFor: (settings) => _drafts.putIfAbsent(
-        settings.app,
-        () => TextEditingController(text: settings.overrideCode),
-      ),
     ),
     SettingsSection.updates =>
       widget.updates == null
@@ -136,69 +131,17 @@ class _WorkspaceSettingsPageState extends State<WorkspaceSettingsPage> {
             child: _link('重新保存界面偏好', widget.preferences.retrySave),
           ),
         ],
-        LayoutBuilder(
-          builder: (context, box) {
-            final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-            if (box.maxWidth < 350 * scale) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      for (final topic in SettingsSection.values)
-                        Semantics(
-                          selected: topic == section.value,
-                          inMutuallyExclusiveGroup: true,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              border: Border(
-                                bottom: BorderSide(
-                                  width: 2,
-                                  color: topic == section.value
-                                      ? context.desktopPalette.brand
-                                      : const Color(0x00000000),
-                                ),
-                              ),
-                            ),
-                            child: FButton(
-                              variant: FButtonVariant.ghost,
-                              size: FButtonSizeVariant.sm,
-                              mainAxisSize: MainAxisSize.min,
-                              onPress: () => _selectTopic(topic),
-                              child: Text(topic.label, key: ValueKey(topic)),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  _content(section.value),
-                ],
-              );
-            }
-            return FTabs(
-              scrollable: true,
-              style: context.desktopTabStyle,
-              control: FTabControl.lifted(
-                index: section.value.index,
-                onChange: (index) =>
-                    _selectTopic(SettingsSection.values[index]),
-              ),
-              children: [
-                for (final topic in SettingsSection.values)
-                  FTabEntry(
-                    label: Text(topic.label, key: ValueKey(topic)),
-                    child: DefaultTextStyle(
-                      style: context.theme.typography.body.sm,
-                      child: _content(topic),
-                    ),
-                  ),
-              ],
-            );
-          },
+        WorkspaceTabs(
+          [for (final topic in _topics) topic.label],
+          _topics.indexOf(
+            section.value == SettingsSection.platforms
+                ? SettingsSection.appearance
+                : section.value,
+          ),
+          (i) => _selectTopic(_topics[i]),
+          itemKeys: [for (final topic in _topics) ValueKey(topic)],
         ),
+        _content(section.value),
       ],
     ),
   );

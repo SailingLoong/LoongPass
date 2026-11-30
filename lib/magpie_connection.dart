@@ -39,6 +39,41 @@ class MagpieConnection {
   final Future<List<Map<String, dynamic>>> Function()? _readProviders;
   final Future<String> Function()? _locateExecutable;
 
+  /// Explicit diagnostic using the official client and one selected native source.
+  Future<bool> testClaudeSource(PluginModelBinding source) async {
+    await localGateway();
+    final args = [
+      'claude',
+      'run',
+      '--bare',
+      '--no-session-persistence',
+      '--tools',
+      '',
+      '--strict-mcp-config',
+      '--max-turns',
+      '1',
+      '--model',
+      'loongpass/${source.exportedId}',
+      '--output-format',
+      'text',
+      '-p',
+      'Reply with only LOONGPASS_OK.',
+    ];
+    final command = _command;
+    if (command != null) return (await command(args)).trim() == 'LOONGPASS_OK';
+    final dir = await Directory.systemTemp.createTemp('loongpass-client-');
+    try {
+      final output = await _run(
+        await _executable(),
+        args,
+        workingDirectory: dir.path,
+      );
+      return output.trim() == 'LOONGPASS_OK';
+    } finally {
+      await dir.delete(recursive: true);
+    }
+  }
+
   /// Discover the serving gateway, including a custom port or portable install.
   Future<Uri> localGateway() async {
     const args = ['status', '--json'];
@@ -492,12 +527,14 @@ class MagpieConnection {
     String executable,
     List<String> arguments, {
     String? input,
+    String? workingDirectory,
     Duration timeout = const Duration(minutes: 2),
   }) async {
     final child = await Process.start(
       executable,
       arguments,
       environment: {'NO_COLOR': '1'},
+      workingDirectory: workingDirectory,
     );
     final output = child.stdout
             .fold<List<int>>(<int>[], (bytes, chunk) {

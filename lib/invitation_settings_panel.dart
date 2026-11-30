@@ -7,10 +7,10 @@ class InvitationSettingsPanel extends StatefulWidget {
   const InvitationSettingsPanel({
     super.key,
     required this.settings,
-    required this.controller,
+    this.controller,
   });
   final InvitationSettings settings;
-  final TextEditingController controller;
+  final TextEditingController? controller;
 
   @override
   State<InvitationSettingsPanel> createState() =>
@@ -18,7 +18,16 @@ class InvitationSettingsPanel extends StatefulWidget {
 }
 
 class _InvitationSettingsPanelState extends State<InvitationSettingsPanel> {
-  TextEditingController get _input => widget.controller;
+  late final _ownInput = TextEditingController(
+    text: widget.settings.overrideCode,
+  );
+  TextEditingController get _input => widget.controller ?? _ownInput;
+  @override
+  void dispose() {
+    _ownInput.dispose();
+    super.dispose();
+  }
+
   bool _saving = false;
   String? _message, _error;
 

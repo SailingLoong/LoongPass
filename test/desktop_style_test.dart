@@ -150,7 +150,7 @@ void main() {
       );
       expect(
         tester.getTopLeft(find.text('账号行距')).dy,
-        greaterThan(tester.getBottomLeft(find.text('主题')).dy),
+        greaterThan(tester.getBottomLeft(find.text('外观')).dy),
       );
       await tester.tap(find.text('紧凑'));
       await tester.pumpAndSettle();
