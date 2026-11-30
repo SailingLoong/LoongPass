@@ -46,6 +46,7 @@ class PluginAccountsPanel extends StatefulWidget {
     this.onSelectModel,
     this.onUseModel,
     this.onAppModels,
+    this.onAccountUsage,
   });
   final PluginAccounts accounts;
   final PluginRewards rewards;
@@ -56,6 +57,7 @@ class PluginAccountsPanel extends StatefulWidget {
   final bool workspaceHeader;
   final ValueChanged<String>? onSelectModel, onUseModel;
   final VoidCallback? onAppModels;
+  final ValueChanged<String>? onAccountUsage;
   final LoginBatch? loginBatch;
   final PluginModelService? models;
   final VoidCallback? onConnection, onModels, onOtherApp;
@@ -934,6 +936,9 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
               ],
             ),
       },
+      onOpenUsage: widget.onAccountUsage == null
+          ? null
+          : () => widget.onAccountUsage!(a.key),
       onActivate: _canActivate(a) ? () => _activate(a) : null,
       activationEnabled: !_busy && a.active,
     );

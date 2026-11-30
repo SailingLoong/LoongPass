@@ -331,6 +331,12 @@ class _AccountPageState extends State<_AccountPage> {
                       modelCatalog: catalog,
                       onUseModel: _useModel,
                       onAppModels: () => _appDetail(app, ApplicationTab.models),
+                      onAccountUsage: (id) {
+                        _workspace.currentState?.selectSection(
+                          WorkspaceSection.usage,
+                        );
+                        _distribution.currentState?.focusAccount(id);
+                      },
                       rewards: _application!.rewards,
                       providerIds: providersForApp(app),
                       title: app.label,
@@ -434,7 +440,10 @@ class _AccountPageState extends State<_AccountPage> {
     if (nav == null) return;
     nav.push<void>(
       PageRouteBuilder(
-        settings: const RouteSettings(name: '/accounts'),
+        settings: const RouteSettings(
+          name: '/accounts',
+          arguments: '应用 / 全部账号',
+        ),
         transitionDuration: Duration.zero,
         reverseTransitionDuration: Duration.zero,
         pageBuilder: (ctx, _, _) => ColoredBox(
@@ -600,6 +609,7 @@ class _AccountPageState extends State<_AccountPage> {
                 _distribution.currentState?.focusToday();
               },
               openModel: (id) => _workspace.currentState?.selectModel(id),
+              useModel: _useModel,
               serviceStatus: _accountStatus,
             ),
             WorkspaceSection.accounts: WorkspaceApplications(
@@ -618,6 +628,15 @@ class _AccountPageState extends State<_AccountPage> {
             ),
             WorkspaceSection.usage: WorkspaceDistribution(
               key: _distribution,
+              accountName: (id) {
+                final accounts =
+                    _application?.accounts.accounts ?? const <PluginAccount>[];
+                final current = accounts.where((a) => a.key == id).firstOrNull;
+                if (current == null) return id;
+                if (accounts.where((a) => a.label == current.label).length > 1)
+                  return '${current.label} · $id';
+                return current.label;
+              },
               canUseModel: (id) => catalog.any(
                 (m) => m.id == id && m.published && m.availableAccounts > 0,
               ),

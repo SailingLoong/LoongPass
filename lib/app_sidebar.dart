@@ -78,7 +78,10 @@ class AppWorkspaceState extends State<AppWorkspace> {
       : WorkspaceSection.accounts;
   late final UiPreferences _preferences = widget.preferences ?? UiPreferences();
 
-  final _routes = OperationNavigation();
+  String? _detailTitle;
+  late final _routes = _WorkspaceNavigation((title) {
+    if (mounted && _detailTitle != title) setState(() => _detailTitle = title);
+  });
   @override
   void initState() {
     super.initState();
@@ -414,12 +417,14 @@ class AppWorkspaceState extends State<AppWorkspace> {
                       child: Column(
                         children: [
                           WorkspaceToolbar(
-                            title: platformPage
-                                ? '应用 / ${_selected.label}'
-                                : (_section == WorkspaceSection.models &&
-                                          widget.selectedModelId != null
-                                      ? '模型 / ${widget.selectedModelId == 'auto' ? 'LoongPass Auto' : widget.selectedModelId}'
-                                      : _section.label),
+                            title:
+                                _detailTitle ??
+                                (platformPage
+                                    ? '应用 / ${_selected.label}'
+                                    : (_section == WorkspaceSection.models &&
+                                              widget.selectedModelId != null
+                                          ? '模型 / ${widget.selectedModelId == 'auto' ? 'LoongPass Auto' : widget.selectedModelId}'
+                                          : _section.label)),
                             onBack: _back,
                             onSearch: widget.onSearch,
                             action: widget.footerBuilder?.call(context, true),
@@ -457,4 +462,18 @@ class AppWorkspaceState extends State<AppWorkspace> {
       ),
     ),
   );
+}
+
+class _WorkspaceNavigation extends OperationNavigation {
+  _WorkspaceNavigation(this.onPage);
+  final ValueChanged<String?> onPage;
+  @override
+  void didChangeTop(Route<dynamic> topRoute, Route<dynamic>? previousTopRoute) {
+    super.didChangeTop(topRoute, previousTopRoute);
+    if (topRoute is! PageRoute) return;
+    final label = topRoute.settings.arguments;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (topRoute.isCurrent) onPage(label is String ? label : null);
+    });
+  }
 }

@@ -32,10 +32,12 @@ class WorkspaceDistribution extends StatefulWidget {
     this.usage,
     this.useModel,
     this.canUseModel,
+    this.accountName,
     required this.openModel,
   });
   final MagpieUsage? usage;
   final ValueChanged<String> openModel;
+  final String Function(String)? accountName;
   final ValueChanged<String>? useModel;
   final bool Function(String)? canUseModel;
   @override
@@ -58,6 +60,16 @@ class WorkspaceDistributionState extends State<WorkspaceDistribution> {
     byAccount = true;
   });
 
+  void focusAccount(String id) => setState(() {
+    account = id;
+    model = null;
+    date = null;
+    hour = null;
+    byAccount = false;
+    showAll = false;
+  });
+  String nameOf(String id) =>
+      id.isEmpty ? '账号未归因' : widget.accountName?.call(id) ?? id;
   void focusToday() => setState(() {
     period = 1;
     model = null;
@@ -176,10 +188,7 @@ class WorkspaceDistributionState extends State<WorkspaceDistribution> {
                     '实际模型',
                     subtitle: c.model.isEmpty ? '模型未归因' : c.model,
                   ),
-                  WorkspaceRow(
-                    '承接账号',
-                    subtitle: c.account.isEmpty ? '账号未归因' : c.account,
-                  ),
+                  WorkspaceRow('承接账号', subtitle: nameOf(c.account)),
                   WorkspaceRow(
                     c.status,
                     subtitle: '输入 ${c.input} · 输出 ${c.output} tokens',
@@ -219,7 +228,7 @@ class WorkspaceDistributionState extends State<WorkspaceDistribution> {
                     ),
                   if (account != null)
                     WorkspaceAction(
-                      '${account!.isEmpty ? '账号未归因' : account} ×',
+                      '${nameOf(account!)} ×',
                       () => setState(() {
                         account = null;
                         byAccount = model != null;
@@ -310,7 +319,7 @@ class WorkspaceDistributionState extends State<WorkspaceDistribution> {
               for (final e in ranked)
                 _DistributionRow(
                   groupAccount
-                      ? (e.key.isEmpty ? '账号未归因' : e.key)
+                      ? nameOf(e.key)
                       : (e.key.isEmpty ? '模型未归因' : e.key),
                   e.value,
                   metric.unit,
@@ -368,7 +377,7 @@ class WorkspaceDistributionState extends State<WorkspaceDistribution> {
                   c.model.isEmpty ? '模型未归因' : c.model,
                   marker: const WorkspaceMarker(FLucideIcons.history),
                   subtitle:
-                      '${c.at.toLocal().toString().substring(5, 16)} · ${c.account.isEmpty ? '账号未归因' : c.account}',
+                      '${c.at.toLocal().toString().substring(5, 16)} · ${nameOf(c.account)}',
                   open: () => detail(c),
                   end: Wrap(
                     spacing: 6,

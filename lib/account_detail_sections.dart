@@ -144,6 +144,11 @@ class _AccountSummary extends StatelessWidget {
           row.details,
           const SizedBox(height: 24),
         ],
+        if (row.onOpenUsage != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: WorkspaceAction('此账号的调用用量', row.onOpenUsage, link: true),
+          ),
         _DetailLink(
           section: AccountDetailSection.profile,
           label: '账号资料',

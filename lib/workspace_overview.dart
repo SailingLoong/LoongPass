@@ -12,6 +12,7 @@ class WorkspaceOverviewPage extends StatefulWidget {
     this.openCredits,
     this.openUsage,
     this.openModel,
+    this.useModel,
     this.serviceStatus,
     this.usage,
   });
@@ -21,7 +22,7 @@ class WorkspaceOverviewPage extends StatefulWidget {
   final ValueChanged<ManagedApp> onOpenApp;
   final ValueChanged<ManagedApp>? onManageApp;
   final VoidCallback? onOpenRewards, openAccounts, openCredits, openUsage;
-  final ValueChanged<String>? openModel;
+  final ValueChanged<String>? openModel, useModel;
   final PluginRewards? rewards;
   final Widget? serviceStatus;
   final MagpieUsage? usage;
@@ -133,13 +134,20 @@ class _WorkspaceOverviewPageState extends State<WorkspaceOverviewPage> {
                 Wrap(
                   spacing: 6,
                   children: [
-                    if (lastModel != null)
+                    if (lastModel != null) ...[
                       WorkspaceAction(
                         '使用这个模型',
-                        () => widget.openModel?.call(lastModel),
+                        () => (widget.useModel ?? widget.openModel)?.call(
+                          lastModel,
+                        ),
                         primary: true,
-                      )
-                    else if (resume != null) ...[
+                      ),
+                      WorkspaceAction(
+                        '查看来源账号',
+                        () => widget.openModel?.call(lastModel),
+                        link: true,
+                      ),
+                    ] else if (resume != null) ...[
                       if (resume.entry.onActivate != null)
                         WorkspaceAction(
                           '打开 ${resume.app.label}',

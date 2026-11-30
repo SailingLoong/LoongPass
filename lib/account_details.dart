@@ -42,7 +42,14 @@ Future<void> showAccountDetails(
     PageRouteBuilder<void>(
       transitionDuration: Duration.zero,
       reverseTransitionDuration: Duration.zero,
-      settings: RouteSettings(name: '/accounts/${row?.id}'),
+      settings: RouteSettings(
+        name: '/accounts/${row?.id}',
+        arguments: [
+          '应用',
+          if (app != null) app.navigationLabel,
+          row?.label ?? '账号详情',
+        ].join(' / '),
+      ),
       pageBuilder: (_, animation, secondaryAnimation) => _AccountDetailPage(
         listenable: listenable,
         read: read,

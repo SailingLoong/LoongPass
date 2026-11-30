@@ -46,14 +46,14 @@ class _Ledger extends MagpieUsage {
               ? 'MiniMax-M3'
               : '',
           i < 9
-              ? '工作主号'
+              ? 'work-a'
               : i < 11
-              ? '项目用号'
+              ? 'qoder-a'
               : i == 11
               ? ''
               : i < 18
-              ? '个人创作'
-              : '旧项目号',
+              ? 'mini-a'
+              : 'qoder-b',
           'loongpass/auto',
           195,
           59,
@@ -393,7 +393,12 @@ void main() {
       final saved = find.byKey(const ValueKey('account-z-backup'));
       await click(find.descendant(of: saved, matching: find.text('智谱备用')));
       await click(find.text('模型权限').first);
+      expect(find.text('应用 / ZCode / 智谱备用'), findsOneWidget);
       await capture('account-models');
+      await click(find.text('账号详情').first);
+      await click(find.text('此账号的调用用量'));
+      expect(find.text('本范围共 0 次请求'), findsOneWidget);
+      await click(find.text('智谱备用 ×'));
       await click(nav('activity'));
       final tip = find.byType(RewardNotice).hitTestable().first;
       await click(tip);

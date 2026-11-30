@@ -40,6 +40,7 @@ class AccountTableEntry {
     this.appId,
     this.onActivate,
     this.onOpenDetails,
+    this.onOpenUsage,
     this.notice,
     this.activationEnabled = true,
     this.hasCredits = true,
@@ -87,7 +88,7 @@ class AccountTableEntry {
   final Map<AccountExpiryBatch, List<String>> expiryModels;
   final Map<AccountExpiryBatch, Widget> expiryModelActions;
   final Set<AccountExpiryBatch> dateOnlyExpiries;
-  final VoidCallback? onActivate, onOpenDetails;
+  final VoidCallback? onActivate, onOpenDetails, onOpenUsage;
   final String? notice;
   final ClaimReceipt? receipt;
   final List<ClaimReceipt> previousReceipts;
@@ -131,6 +132,7 @@ class AccountTableEntry {
     appId: appId,
     onActivate: onActivate,
     onOpenDetails: onOpenDetails,
+    onOpenUsage: onOpenUsage,
     notice: notice,
     activationEnabled: activationEnabled,
     hasCredits: hasCredits,
