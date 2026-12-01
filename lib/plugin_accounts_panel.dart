@@ -8,7 +8,6 @@ import 'login_batch.dart';
 import 'login_batch_bar.dart';
 import 'plugin_model_service.dart';
 import 'plugin_claim_receipts.dart';
-import 'reward_notice.dart';
 import 'workspace_controls.dart';
 import 'model_access_controls.dart';
 import 'compact_accounts_table.dart';
@@ -527,17 +526,11 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
         for (final action in actions.where(
           (v) => v.id == primary || v.id == 'refresh' || v.id == 'claim',
         ))
-          RewardControl(
-            showNotice: action.id == 'claim',
-            child: FButton(
-              variant: action.id == primary
-                  ? FButtonVariant.primary
-                  : FButtonVariant.outline,
-              size: FButtonSizeVariant.sm,
-              mainAxisSize: MainAxisSize.min,
-              onPress: action.enabled ? action.run : null,
-              child: Text(action.label),
-            ),
+          WorkspaceAction(
+            action.label,
+            action.enabled ? action.run : null,
+            primary: action.id == primary,
+            showRewardNotice: action.id == 'claim',
           ),
         FPopoverMenu(
           menuAnchor: Alignment.topRight,

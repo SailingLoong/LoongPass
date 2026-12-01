@@ -10,7 +10,6 @@ import 'magpie_usage.dart';
 import 'workspace_usage.dart';
 import 'plugin_rewards.dart';
 import 'claim_receipt.dart';
-import 'reward_notice.dart';
 import 'reward_banner.dart';
 import 'plugin_accounts.dart';
 import 'workspace_controls.dart';
@@ -158,13 +157,14 @@ class _AccountLine extends StatelessWidget {
     final resolution = showResolution ? entry.resolution : null;
     final reward = primaryReward ? entry.rewardAction : null;
     final action = resolution != null
-        ? RewardControl(
-            showNotice: resolution.label == entry.rewardAction?.label,
-            child: WorkspaceAction(resolution.label, resolution.run),
+        ? WorkspaceAction(
+            resolution.label,
+            resolution.run,
+            showRewardNotice: resolution.label == entry.rewardAction?.label,
           )
         : reward == null
         ? null
-        : RewardControl(child: WorkspaceAction(reward.label, reward.run));
+        : WorkspaceAction(reward.label, reward.run, showRewardNotice: true);
     void open() => showAccountDetails(
       context,
       listenable: registry,

@@ -9,6 +9,7 @@ import 'managed_app.dart';
 import 'plugin_model_service.dart';
 import 'plugin_rewards.dart';
 import 'workspace_page.dart';
+import 'workspace_controls.dart';
 
 class LoginBatchBar extends StatelessWidget {
   const LoginBatchBar({
@@ -143,12 +144,19 @@ class LoginBatchBar extends StatelessWidget {
                         label: Text('用于模型（${grants.length}）'),
                       ),
                     if (claims.isNotEmpty)
-                      RewardControl(
-                        child: FCheckbox(
+                      RewardNotice(
+                        builder: (notice) => FCheckbox(
                           value: batch.includeRewards,
                           enabled: !batch.busy && !rewardsBusy,
                           onChange: (v) => batch.choose(rewards: v),
-                          label: Text('辅助签到（${claims.length}）'),
+                          label: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            spacing: 6,
+                            children: [
+                              Flexible(child: Text('辅助签到（${claims.length}）')),
+                              notice,
+                            ],
+                          ),
                         ),
                       ),
                   ],
@@ -183,29 +191,24 @@ class LoginBatchBar extends StatelessWidget {
                       child: const Text('换个应用登录'),
                     ),
                   if (useModels || useRewards)
-                    RewardControl(
-                      showNotice: useRewards,
-                      child: FButton(
-                        size: FButtonSizeVariant.sm,
-                        mainAxisSize: MainAxisSize.min,
-                        onPress: batch.busy || useRewards && rewardsBusy
-                            ? null
-                            : () => batch.apply(
-                                models,
-                                rewards,
-                                grants: useModels ? grants : {},
-                                claims: useRewards ? claims : {},
-                              ),
-                        child: Text(
-                          batch.busy
-                              ? '处理中…'
-                              : useModels && useRewards
-                              ? '开放模型并辅助签到'
-                              : useModels
-                              ? '开放模型权限'
-                              : '开始辅助签到',
-                        ),
-                      ),
+                    WorkspaceAction(
+                      batch.busy
+                          ? '处理中…'
+                          : useModels && useRewards
+                          ? '开放模型并辅助签到'
+                          : useModels
+                          ? '开放模型权限'
+                          : '开始辅助签到',
+                      batch.busy || useRewards && rewardsBusy
+                          ? null
+                          : () => batch.apply(
+                              models,
+                              rewards,
+                              grants: useModels ? grants : {},
+                              claims: useRewards ? claims : {},
+                            ),
+                      primary: true,
+                      showRewardNotice: useRewards,
                     ),
                   if (grants.isEmpty && (selectModels || onConnection != null))
                     FButton(

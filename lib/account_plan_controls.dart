@@ -1,12 +1,11 @@
 import 'package:flutter/widgets.dart';
 
-import 'reward_notice.dart';
-
 import 'package:forui/forui.dart';
 
 import 'plugin_accounts.dart';
 import 'plugin_model_service.dart';
 import 'plugin_rewards.dart';
+import 'workspace_controls.dart';
 
 class AccountPlanControls extends StatefulWidget {
   const AccountPlanControls({
@@ -129,19 +128,15 @@ class _AccountPlanControlsState extends State<AccountPlanControls> {
                       child: Text('用于模型（${grants.length}）'),
                     ),
                   if (claims.isNotEmpty)
-                    RewardControl(
-                      child: FButton(
-                        variant: FButtonVariant.outline,
-                        size: FButtonSizeVariant.sm,
-                        mainAxisSize: MainAxisSize.min,
-                        onPress: busy || !canClaim
-                            ? null
-                            : () => _apply(
-                                () => widget.rewards.claimSelection(selection),
-                                '辅助签到已结束，可在「辅助签到」查看各账号结果。',
-                              ),
-                        child: Text('辅助签到（${claims.length}）'),
-                      ),
+                    WorkspaceAction(
+                      '辅助签到（${claims.length}）',
+                      busy || !canClaim
+                          ? null
+                          : () => _apply(
+                              () => widget.rewards.claimSelection(selection),
+                              '辅助签到已结束，可在「辅助签到」查看各账号结果。',
+                            ),
+                      showRewardNotice: true,
                     ),
                 ],
               ),

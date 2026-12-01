@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show PointerDeviceKind;
 
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/widgets.dart';
+import 'package:forui/forui.dart' show FButton, FLucideIcons;
 
 import '../lib/account_workspace_registry.dart';
 import '../lib/app_sidebar.dart';
@@ -346,7 +349,38 @@ void main() {
       await tester.tap(find.byKey(const Key('nav-overview')));
       await tester.pumpAndSettle();
       expect(harness.hooks, isEmpty);
-      expect(find.text('一键辅助签到（2）'), findsOneWidget);
+      final button = find.descendant(
+        of: find.byKey(const ValueKey('reward-batch-action')),
+        matching: find.byType(FButton),
+      );
+      final label = find.text('一键辅助签到（2）');
+      final icon = find.descendant(
+        of: button,
+        matching: find.byIcon(FLucideIcons.triangleAlert),
+      );
+      final warning = find.text('有概率被封号或限制使用，使用者自行承担责任。');
+      expect(icon, findsOneWidget);
+      expect(
+        tester.getRect(icon).left,
+        greaterThan(tester.getRect(label).right),
+      );
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(label));
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pumpAndSettle();
+      expect(warning, findsOneWidget);
+      await mouse.removePointer();
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pumpAndSettle();
+      expect(warning, findsNothing);
+      await tester.tap(icon);
+      await tester.pumpAndSettle();
+      expect(warning, findsOneWidget);
+      expect(harness.rewards.batch.value, isNull);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(warning, findsNothing);
       await tester.runAsync(() async {
         final completed = Completer<void>();
         final batch = harness.rewards.batch;
@@ -359,7 +393,7 @@ void main() {
 
         batch.addListener(whenComplete);
         try {
-          await tester.tap(find.byKey(const ValueKey('reward-batch-action')));
+          await tester.tap(label);
           await completed.future.timeout(const Duration(seconds: 30));
         } finally {
           batch.removeListener(whenComplete);
@@ -375,6 +409,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('本次已核对 2 个账号'), findsOneWidget);
       expect(find.text('一键辅助签到（0）'), findsOneWidget);
+      await tester.tap(icon);
+      await tester.pumpAndSettle();
+      expect(warning, findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      Focus.of(tester.element(icon)).requestFocus();
+      await tester.pumpAndSettle();
+      expect(warning, findsOneWidget);
       expect(harness.hooks, hasLength(2));
     },
   );
