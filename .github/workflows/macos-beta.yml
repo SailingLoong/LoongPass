@@ -148,6 +148,31 @@ jobs:
           $bun = (dart tool/prepare_bun.dart $runtimeCache | Select-Object -Last 1).Trim()
           if ($LASTEXITCODE -ne 0 -or !(Test-Path $bun)) { throw 'Verified Bun is unavailable' }
           "LOONGPASS_BUN=$bun" >> $env:GITHUB_ENV
+      - name: Trace the isolated Windows Qoder fixture
+        shell: bash
+        run: |
+          python - <<'TRACE'
+          from pathlib import Path
+          p = Path('lib/plugin_rewards.dart')
+          s = "import 'dart:io' show FileSystemException;\n" + p.read_text(encoding='utf-8')
+          match = '      } catch (_) {\n        failures.add('
+          trace = '''      } catch (error, stack) {
+                  if (accounts.store.identity.contains('loongpass-rewards-')) {
+                    final code = error is FileSystemException ? error.osError?.errorCode : null;
+                    final state = error is StateError ? error.message : '';
+                    print('FIXTURE_BATCH_FAILURE provider=${account.provider} type=${error.runtimeType} os=$code state=$state');
+                    print(stack.toString().split('\\n').take(14).join('\\n'));
+                  }
+                  failures.add('''
+          assert s.count(match) == 1
+          p.write_text(s.replace(match, trace), encoding='utf-8')
+          p = Path('test/plugin_rewards_test.dart')
+          s = p.read_text(encoding='utf-8')
+          label = 'overview and sidebar share an explicitly started Qoder batch'
+          match = "  testDesktopWidgets(\n    '" + label + "',"
+          assert s.count(match) == 1
+          p.write_text(s.replace(match, "  for (var n = 0; n < 32; n++) testDesktopWidgets(\n    '" + label + " $n',"), encoding='utf-8')
+          TRACE
       - name: Check shared Dart behavior
         run: |
           dart analyze lib test
