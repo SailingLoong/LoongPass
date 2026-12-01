@@ -5,18 +5,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>LoongPass</title>
         <item>
             <title>1.0.3</title>
-            <pubDate>Mon, 30 Nov 2026 21:59:37 +0000</pubDate>
-            <link>https://github.com/SailingLoong/LoongPass/releases/tag/v1.0.3-beta.69</link>
-            <sparkle:version>69</sparkle:version>
-            <sparkle:shortVersionString>1.0.3-beta.69</sparkle:shortVersionString>
+            <pubDate>Tue, 01 Dec 2026 08:51:04 +0000</pubDate>
+            <link>https://github.com/SailingLoong/LoongPass/releases/tag/v1.0.3-beta.70</link>
+            <sparkle:version>70</sparkle:version>
+            <sparkle:shortVersionString>1.0.3-beta.70</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>12.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown">LoongPass 1.0.3-beta.69
+            <description sparkle:format="markdown">LoongPass 1.0.3-beta.70
 
-- 默认进入独立首页。可一键辅助签到、选择本次账号、核对本次回执，并继续使用最近的账号或模型。所有辅助签到动作旁的三角提示均可悬停、聚焦或轻点。
-- 应用和模型的子列表在各自标题下展开。切换目录时自动收起上一个，长列表可独立滚动。小窗口也可同时操作侧栏和右侧页面。
-- 应用按地区管理开放模型和设置。ZCode 可选择仅使用赠送额度（含 Start Plan），或赠送优先、允许动用已有个人 Plan。账号可单独限用赠送额度。
-- 模型来源行、账号详情和账号覆盖表均可直接开通、暂停和恢复单个账号的单个模型。首次开通只授权这一个模型，可以就地撤销。调用用量支持按实际模型和承接账号下钻。
-- 辅助签到页可添加账号，在「全部账号及原因」处理待验证或无法批量处理的账号。额度批次、客户端连接与模型页提供针对当前对象的操作。
+- 切换首页、应用和模型页时直接显示本地模型目录。账号授权、模型设置或额度有效期发生变化时更新目录。
+- 展开侧栏和选择模型时减少界面重建。后台轮询发现 Codex 账号状态变化时再更新界面。
+- macOS 在后台读写账号记录，保存期间窗口可以继续响应操作。单个账号的状态核验只在本机传递该账号的记录。
 
 安装与升级
 
@@ -24,10 +22,10 @@ macOS 使用 LoongPass-macOS-universal.zip。Windows 提供安装版和便携 ZI
 
 macOS 使用本地签名，Windows 更新器通过 Ed25519 验证安装包。安装包 SHA-256 和构建对应的源码提交见本页的 SHA256SUMS 与 SOURCE_COMMIT。
 </description>
-            <enclosure url="https://loongpass.com/api/download/v1.0.3-beta.69/LoongPass-macOS-universal.zip" length="50132133" type="application/octet-stream" sparkle:edSignature="M11spLjoS10g3gi43ho8Ai6eLxEUmAA2BCTJHkwHbWpU7F+RVyc0b9SG9u3XodJGU4gYgkC7rLwx5zktq1rcAg=="></enclosure>
+            <enclosure url="https://loongpass.com/api/download/v1.0.3-beta.70/LoongPass-macOS-universal.zip" length="50133528" type="application/octet-stream" sparkle:edSignature="mYeTUjyXRnQiLFZCcq867fkhhZSY3qqgRnBE3i46OGqGZRcXgJGNYcrUE56/AHmwzxjTSKJWUQ+VD7G0IUf/AQ=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: iEiJSLLA+pnyaZ1htf/ibYKXVhY1eLsIaaBR0kBX9h44CtCNbCmC+ziowwVZM7aCupyq9iJzfIm8K+EX0WkSBQ==
-length: 2633
+edSignature: HyHoLnIkI6ori2jjE/ryMw49x5SuFWuPnPuD3yf+quLqqOJDV/h9uyj8CywnjDLGd53K5HRm6bLWrohRDpsbDQ==
+length: 2042
 -->

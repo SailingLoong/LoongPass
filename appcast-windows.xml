@@ -1,19 +1,17 @@
 <?xml version="1.0" encoding="utf-8" standalone="yes"?><!-- sparkle-sign-warning:
 IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
---><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0"><channel><title>LoongPass Windows</title><link>https://loongpass.com</link><description>Signed Windows x64 updates</description><item><title>LoongPass 1.0.3-beta.69</title><sparkle:version>69</sparkle:version><sparkle:shortVersionString>1.0.3-beta.69</sparkle:shortVersionString><description>LoongPass 1.0.3-beta.69
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0"><channel><title>LoongPass Windows</title><link>https://loongpass.com</link><description>Signed Windows x64 updates</description><item><title>LoongPass 1.0.3-beta.70</title><sparkle:version>70</sparkle:version><sparkle:shortVersionString>1.0.3-beta.70</sparkle:shortVersionString><description>LoongPass 1.0.3-beta.70
 
-- 默认进入独立首页。可一键辅助签到、选择本次账号、核对本次回执，并继续使用最近的账号或模型。所有辅助签到动作旁的三角提示均可悬停、聚焦或轻点。
-- 应用和模型的子列表在各自标题下展开。切换目录时自动收起上一个，长列表可独立滚动。小窗口也可同时操作侧栏和右侧页面。
-- 应用按地区管理开放模型和设置。ZCode 可选择仅使用赠送额度（含 Start Plan），或赠送优先、允许动用已有个人 Plan。账号可单独限用赠送额度。
-- 模型来源行、账号详情和账号覆盖表均可直接开通、暂停和恢复单个账号的单个模型。首次开通只授权这一个模型，可以就地撤销。调用用量支持按实际模型和承接账号下钻。
-- 辅助签到页可添加账号，在「全部账号及原因」处理待验证或无法批量处理的账号。额度批次、客户端连接与模型页提供针对当前对象的操作。
+- 切换首页、应用和模型页时直接显示本地模型目录。账号授权、模型设置或额度有效期发生变化时更新目录。
+- 展开侧栏和选择模型时减少界面重建。后台轮询发现 Codex 账号状态变化时再更新界面。
+- macOS 在后台读写账号记录，保存期间窗口可以继续响应操作。单个账号的状态核验只在本机传递该账号的记录。
 
 安装与升级
 
 macOS 使用 LoongPass-macOS-universal.zip。Windows 提供安装版和便携 ZIP。已安装用户可在设置中开启「接收 Beta 版更新」，然后选择「检查更新」。
 
 macOS 使用本地签名，Windows 更新器通过 Ed25519 验证安装包。安装包 SHA-256 和构建对应的源码提交见本页的 SHA256SUMS 与 SOURCE_COMMIT。
-</description><enclosure url="https://loongpass.com/api/download/v1.0.3-beta.69/LoongPass-Windows-x64-Setup.exe" length="29720233" type="application/octet-stream" sparkle:os="windows-x64" sparkle:edSignature="FMk4n3Uhehg8KJdyRoxxjzkJ/C2sDwu7+TgylBx9PVWLQzY9fvV/1+GagpgKkjpSWmubsFb7M2NrE3bOMg8yCg==" sparkle:installerArguments="/SILENT /CLOSEAPPLICATIONS /RELAUNCH=1"></enclosure></item></channel></rss><!-- sparkle-signatures:
-edSignature: VZ+vqCEI7lXKfnMoOyoqC6MWlglFA4VnAOVSyLrWFYqV3HFoaeuHguzuV7h04cfqbS1/b2HMCXxQ3HnEk01XCg==
-length: 2476
+</description><enclosure url="https://loongpass.com/api/download/v1.0.3-beta.70/LoongPass-Windows-x64-Setup.exe" length="29719041" type="application/octet-stream" sparkle:os="windows-x64" sparkle:edSignature="ZU+e94EjmJZPaVasuahEMUqA7VOd91BbXcPy6O5Uti2kFdHnAXwTn7Ps5N/OJs9UqCBRRQD/dvgFsdZf+b+6Cg==" sparkle:installerArguments="/SILENT /CLOSEAPPLICATIONS /RELAUNCH=1"></enclosure></item></channel></rss><!-- sparkle-signatures:
+edSignature: M+26tJfwumv8qASbNTQjZJRjWE6zNbeAiM9WJ9LiHjWTAAXOEL7rHprb3yAonhxnRvWkzMdEZbZmDvWQWu3RBg==
+length: 1885
 -->
