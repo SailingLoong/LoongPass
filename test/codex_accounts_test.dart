@@ -98,6 +98,35 @@ void main() {
     expect(calls.every((c) => c.arguments == null), isTrue);
   });
 
+  testWidgets('unchanged background polls leave account views idle', (
+    tester,
+  ) async {
+    var state = snapshot();
+    var polls = 0;
+    messenger.setMockMethodCallHandler(_channel, (_) async {
+      polls++;
+      return state;
+    });
+    final accounts = CodexAccounts(
+      channel: _channel,
+      platform: TargetPlatform.macOS,
+    );
+    try {
+      await accounts.start();
+      var updates = 0;
+      accounts.addListener(() => updates++);
+      await tester.pump(const Duration(seconds: 2));
+      expect(polls, 2);
+      expect(updates, 0);
+      state = snapshot(currentId: 'official-b');
+      await tester.pump(const Duration(seconds: 2));
+      expect(accounts.snapshot.currentId, 'official-b');
+      expect(updates, 1);
+    } finally {
+      accounts.dispose();
+    }
+  });
+
   test('explicit actions send only opaque ids and show distinct activation outcomes', () async {
     final calls = <MethodCall>[];
     messenger.setMockMethodCallHandler(_channel, (call) async {

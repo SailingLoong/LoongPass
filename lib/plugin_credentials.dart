@@ -5,8 +5,12 @@ import 'plugin_runtime.dart';
 class PluginCredentials {
   PluginCredentials(this.runtime);
   final PluginRuntime runtime;
-  Future<Map<String, Map<String, dynamic>>> all() async {
-    final value = await runtime.call('authSnapshot', {});
+  Future<Map<String, Map<String, dynamic>>> all() => _read();
+
+  Future<Map<String, Map<String, dynamic>>> _read([String? key]) async {
+    final value = await runtime.call('authSnapshot', {
+      if (key != null) 'account': key,
+    });
     if (value is! Map<String, dynamic>)
       throw const FormatException('Invalid credential store');
     return {
@@ -16,7 +20,7 @@ class PluginCredentials {
   }
 
   Future<Map<String, dynamic>> account(String key) async {
-    final account = (await all())[key];
+    final account = (await _read(key))[key];
     if (account == null) throw const FormatException('Account is signed out');
     return account;
   }

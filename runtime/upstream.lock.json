@@ -115,7 +115,7 @@
       "source": "magpie",
       "path": "internal/plugin/host.js",
       "target": "vendor/magpie/host.js",
-      "sha256": "ce5419948cb4da5395c9cd4b8a08962bee522765facea5151f6e0db876cc3ca0",
+      "sha256": "8a0dbb26cf054fde7b7fc12b09847b12db156193098b9ce9c62cb4d4a9d52964",
       "upstreamSha256": "223444becd7e9ceb44e8dd617aed9d7bbd0f56e6fda5a2fa89e5978e97955a29"
     },
     {

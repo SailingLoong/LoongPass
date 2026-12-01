@@ -3926,9 +3926,14 @@ const handlers = {
     return { plugins: loaded.map(withProviders) }
   },
   // Read the native owner's storage decision without renewing any account.
-  authSnapshot() {
+  authSnapshot(p) {
     const state = readAuthState()
     if (!state.known) throw new Error("native auth storage is unknown")
+    if (p && Object.hasOwn(p, "account")) {
+      const key = p.account
+      if (typeof key !== "string" || !key) throw new Error("invalid account")
+      return Object.hasOwn(state.all, key) ? { [key]: structuredClone(state.all[key]) } : {}
+    }
     return structuredClone(state.all)
   },
   providers: (p, signal) => providers(p ?? {}, signal),

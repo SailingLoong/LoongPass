@@ -10,6 +10,8 @@ import '../lib/plugin_accounts.dart';
 import '../lib/plugin_model_service.dart';
 import '../lib/plugin_model_catalog.dart';
 import 'magpie_fixture.dart';
+import 'memory_account_store.dart';
+import 'model_workspace_fixture.dart';
 
 class _Models extends ChangeNotifier implements PluginModelService {
   @override
@@ -36,8 +38,7 @@ class _Models extends ChangeNotifier implements PluginModelService {
     'version': 4,
     'published': {'deepseek-flash': true, 'deepseek-v4-pro': true},
   };
-  String nativeListing() =>
-      catalog.where((m) => m.published).map((m) => m.publicId).join('\n');
+  String nativeListing() => _modelListing(this);
   @override
   Future<void> rememberPublishedOrder(List<String> ids) async {}
   @override
@@ -75,6 +76,46 @@ PluginModelGrant _grant(
   token,
   true,
 );
+
+String _modelListing(PluginModelService models) =>
+    models.catalog.where((m) => m.published).map((m) => m.publicId).join('\n');
+
+Future<PluginModelService> _expiringModels(
+  List<PluginAccount> sources, {
+  required bool connected,
+  String priority = 'modelOrder',
+}) async {
+  final accounts = WorkspaceFixtureAccounts();
+  accounts.accounts
+    ..clear()
+    ..addAll(sources);
+  final store = MemoryAccountStore('expiry')
+    ..data = {
+      'version': 4,
+      'enabled': true,
+      'routingConnected': connected,
+      'grants': {
+        for (final a in sources)
+          a.key: {
+            'registrationId': a.registrationId,
+            'token': 'fixture-${a.key}',
+            'enabled': true,
+          },
+      },
+      'routing': {
+        'version': 4,
+        'autoPriority': priority,
+        'published': {'deepseek-flash': true, 'deepseek-v4-pro': true},
+      },
+    };
+  final models = PluginModelService(accounts: accounts, store: store, port: 0);
+  await models.start();
+  addTearDown(() async {
+    await models.close();
+    accounts.dispose();
+  });
+  return models;
+}
 
 String _listing(List<String> ids) {
   final value = magpiePluginList(ids, spec: '/bridge');
@@ -273,43 +314,40 @@ void main() {
   ])
     test('$priority advances at a partial expiry without new snapshots', () async {
       final now = DateTime.now();
-      final models = _Models()
-        ..routingConnected = true
-        ..routingSettings['autoPriority'] = priority
-        ..grants = [
+      final models = await _expiringModels(
+        [
           for (final (key, seconds) in [('one', 1), ('two', 30)])
-            PluginModelGrant(
-              PluginAccount(
-                key: key,
-                active: true,
-                facts: {'provider': 'qoder', 'registrationId': key},
-                models: [
-                  {'id': key == 'one' ? 'dfmodel' : secondModel},
+            PluginAccount(
+              key: key,
+              active: true,
+              facts: {'provider': 'qoder', 'registrationId': key},
+              models: [
+                {'id': key == 'one' ? 'dfmodel' : secondModel},
+              ],
+              usage: {
+                'windows': [
+                  {
+                    'balance': 10,
+                    'runsOut': 5,
+                    'unit': 'credits',
+                    'runsOutAt': now
+                        .add(Duration(seconds: seconds))
+                        .toIso8601String(),
+                  },
                 ],
-                usage: {
-                  'windows': [
-                    {
-                      'balance': 10,
-                      'runsOut': 5,
-                      'unit': 'credits',
-                      'runsOutAt': now
-                          .add(Duration(seconds: seconds))
-                          .toIso8601String(),
-                    },
-                  ],
-                },
-              ),
-              'synthetic',
-              true,
+              },
             ),
-        ];
+        ],
+        connected: true,
+        priority: priority,
+      );
       final order = <String>[];
       final connection = ModelConnection(
         models,
         '/bridge',
         client: MagpieConnection(
           run: (args, {input}) async {
-            if (args.first == 'models') return models.nativeListing();
+            if (args.first == 'models') return _modelListing(models);
             if (args.join(' ') == 'plugin list --json')
               return _listing(['one', 'two']);
             final target = priority == 'modelOrder'
@@ -323,7 +361,6 @@ void main() {
         ),
       );
       addTearDown(connection.dispose);
-      addTearDown(models.dispose);
       connection.start();
       await Future<void>.delayed(const Duration(milliseconds: 350));
       expect(
@@ -343,39 +380,33 @@ void main() {
       'a single expiring candidate notifies an open preview (connected=$connected)',
       () async {
         final expires = DateTime.now().add(const Duration(seconds: 1));
-        final models = _Models()
-          ..routingConnected = connected
-          ..grants = [
-            PluginModelGrant(
-              PluginAccount(
-                key: 'only',
-                active: true,
-                facts: {'provider': 'qoder', 'registrationId': 'only'},
-                models: [
-                  {'id': 'dfmodel'},
-                ],
-                usage: {
-                  'windows': [
-                    {
-                      'balance': 100,
-                      'runsOut': 100,
-                      'unit': 'credits',
-                      'runsOutAt': expires.toIso8601String(),
-                    },
-                  ],
+        final models = await _expiringModels([
+          PluginAccount(
+            key: 'only',
+            active: true,
+            facts: {'provider': 'qoder', 'registrationId': 'only'},
+            models: [
+              {'id': 'dfmodel'},
+            ],
+            usage: {
+              'windows': [
+                {
+                  'balance': 100,
+                  'runsOut': 100,
+                  'unit': 'credits',
+                  'runsOutAt': expires.toIso8601String(),
                 },
-              ),
-              'fixture',
-              true,
-            ),
-          ];
+              ],
+            },
+          ),
+        ], connected: connected);
         var groupWrites = 0;
         final connection = ModelConnection(
           models,
           '/bridge',
           client: MagpieConnection(
             run: (args, {input}) async {
-              if (args.first == 'models') return models.nativeListing();
+              if (args.first == 'models') return _modelListing(models);
               if (args.join(' ') == 'plugin list --json') {
                 return connected ? _listing(['only']) : '{}';
               }
@@ -386,7 +417,6 @@ void main() {
           ),
         );
         addTearDown(connection.dispose);
-        addTearDown(models.dispose);
         final expired = Completer<void>();
         connection.addListener(() {
           if (!expired.isCompleted && connection.routing.preferred == null)

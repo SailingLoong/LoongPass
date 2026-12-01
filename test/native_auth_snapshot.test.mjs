@@ -38,15 +38,20 @@ test('native auth snapshot uses the native known/backup boundary without hooks',
     await rpc('init', { authPath, directory, plugins: [{ spec:'snapshot-fixture', target:fixture }] });
     expect(await rpc('authSnapshot')).toEqual({}); // Missing primary is native known-empty.
     const saved = { 'fixture#a': { type:'oauth', uid:'official', accountId:'official', access:'synthetic', refresh:'synthetic-refresh', expires:1, metadata:{nested:'original'} } };
+    saved['fixture#b'] = { type:'api', key:'other-synthetic-key' };
     await writeFile(authPath, '{truncated');
     await writeFile(authPath + '.bak', JSON.stringify(saved));
     const snapshot = await rpc('authSnapshot');
     expect(snapshot).toEqual(saved);
+    expect(await rpc('authSnapshot', {account:'fixture#a'})).toEqual({'fixture#a': saved['fixture#a']});
+    expect(await rpc('authSnapshot', {account:'fixture#absent'})).toEqual({});
+    await expect(rpc('authSnapshot', {account:null})).rejects.toThrow();
     snapshot['fixture#a'].metadata.nested = 'changed';
     expect(await rpc('authSnapshot')).toEqual(saved);
     expect(await readFile(authPath, 'utf8')).toBe('{truncated');
     await writeFile(authPath + '.bak', '{also-truncated');
     await expect(rpc('authSnapshot')).rejects.toThrow();
+    await expect(rpc('authSnapshot', {account:'fixture#a'})).rejects.toThrow();
     expect(existsSync(join(directory, 'hooks-called'))).toBe(false);
   } finally {
     child.stdin.end();

@@ -17,8 +17,17 @@ class _Accounts extends PluginAccounts {
     required super.store,
     required super.enabledProviders,
   });
-  String? authorizationError;
-  Map<String, dynamic>? usageOverride;
+  String? _authorizationError;
+  set authorizationError(String? value) {
+    _authorizationError = value;
+    notifyListeners();
+  }
+  Map<String, dynamic>? _usageOverride;
+  Map<String, dynamic>? get usageOverride => _usageOverride;
+  set usageOverride(Map<String, dynamic>? value) {
+    _usageOverride = value;
+    notifyListeners();
+  }
   @override
   List<PluginAccount> get accounts => [
     for (final account in super.accounts)
@@ -45,7 +54,7 @@ class _Accounts extends PluginAccounts {
         ],
         usage: usageOverride ?? account.usage,
         queriedAt: account.queriedAt,
-        error: authorizationError ?? account.error,
+        error: _authorizationError ?? account.error,
       ),
   ];
 }

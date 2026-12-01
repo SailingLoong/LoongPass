@@ -93,15 +93,15 @@ class _AccountToolAppState extends State<AccountToolApp> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _preferences,
-    builder: (context, _) => MaterialApp(
+  Widget build(BuildContext context) => ValueListenableBuilder<ThemeMode>(
+    valueListenable: _preferences.themeChanges,
+    builder: (context, mode, _) => MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'LoongPass',
       navigatorObservers: [_routes],
       theme: loongPassTheme(Brightness.light),
       darkTheme: loongPassTheme(Brightness.dark),
-      themeMode: _preferences.themeMode,
+      themeMode: mode,
       locale: _appLocale,
       localizationsDelegates: FLocalizations.localizationsDelegates,
       supportedLocales: FLocalizations.supportedLocales,
@@ -152,7 +152,6 @@ class _AccountPageState extends State<_AccountPage> {
     unawaited(_updates.load());
     unawaited(_codex.start());
     _application = widget.application;
-    _application?.models.addListener(_modelsChanged);
     _application?.connection.addListener(_modelsChanged);
     if (_application == null && nativeAccountsSupported) unawaited(_start());
   }
@@ -171,7 +170,6 @@ class _AccountPageState extends State<_AccountPage> {
         await application.close();
         return;
       }
-      application.models.addListener(_modelsChanged);
       application.connection.addListener(_modelsChanged);
       setState(() => _application = application);
     } catch (_) {
@@ -487,7 +485,7 @@ class _AccountPageState extends State<_AccountPage> {
 
   void _selectModel(String? id) {
     if (id != null) widget.preferences.rememberItem(model: id);
-    setState(() => _selectedModelId = id);
+    if (_selectedModelId != id) setState(() => _selectedModelId = id);
   }
 
   void _openAccount(PluginAccount account) {
@@ -512,7 +510,6 @@ class _AccountPageState extends State<_AccountPage> {
     _loginBatch.dispose();
     _updates.dispose();
     _codex.dispose();
-    _application?.models.removeListener(_modelsChanged);
     _application?.connection.removeListener(_modelsChanged);
     if (_application != null && widget.application == null)
       unawaited(_application!.close());

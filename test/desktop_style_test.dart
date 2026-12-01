@@ -12,6 +12,26 @@ import '../lib/workspace_tools.dart';
 import '../lib/ui_preferences.dart';
 
 void main() {
+  testDesktopWidgets(
+    'navigation preferences leave the application theme in place',
+    (tester) async {
+      final prefs = UiPreferences();
+      addTearDown(prefs.dispose);
+      await tester.pumpWidget(
+        AccountToolApp(preferences: prefs, invitations: {}),
+      );
+      await tester.pump();
+      MaterialApp app() => tester.widget<MaterialApp>(find.byType(MaterialApp));
+      final original = app();
+      prefs.setModelsExpanded(true);
+      await tester.pump();
+      expect(app(), same(original));
+      prefs.setTheme(ThemeMode.dark);
+      await tester.pump();
+      expect(app().themeMode, ThemeMode.dark);
+    },
+  );
+
   for (final brightness in Brightness.values) {
     testDesktopWidgets(
       'desktop controls use the official Forui typography in $brightness',

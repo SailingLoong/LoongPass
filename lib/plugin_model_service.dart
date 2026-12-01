@@ -21,10 +21,14 @@ class PluginModelService extends ChangeNotifier {
     required this.accounts,
     required this.store,
     this.port = 3426,
-  });
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now;
   final PluginAccounts accounts;
   final AccountDocumentStore store;
   final int port;
+  final DateTime Function() _now;
+  List<PluginModel> _catalog = const [];
+  Timer? _quotaBoundary;
   Map<String, dynamic> _data = {};
   Future<void> _writes = Future.value();
   HttpServer? _server;
@@ -50,9 +54,25 @@ class PluginModelService extends ChangeNotifier {
   Map get _rows => _data['grants'] as Map? ?? {};
   Map get routingSettings =>
       Map.unmodifiable(jsonDecode(jsonEncode(_data['routing'] ?? {})) as Map);
-  List<PluginModel> get catalog => catalogReady
-      ? pluginModelCatalog(grants, routingSettings, DateTime.now())
+  List<PluginModel> get catalog => _catalog;
+
+  List<PluginModel> _catalogAt(DateTime now) => catalogReady
+      ? pluginModelCatalog(grants, _data['routing'] as Map? ?? const {}, now)
       : const [];
+
+  void _updateCatalog() {
+    _quotaBoundary?.cancel();
+    _catalog = _catalogAt(_now());
+    DateTime? next;
+    for (final model in _catalog) {
+      for (final binding in model.bindings) {
+        final at = binding.quota.nextChangeAt;
+        if (at != null && (next == null || at.isBefore(next))) next = at;
+      }
+    }
+    if (next != null) _quotaBoundary = Timer(next.difference(_now()), _changed);
+  }
+
   bool get routingConnected => _data['routingConnected'] == true;
   Future<void> markRoutingConnected() =>
       _edit((data) => data['routingConnected'] = true);
@@ -119,6 +139,7 @@ class PluginModelService extends ChangeNotifier {
     }
     if (upgradeService || upgradeRouting)
       await store.write(saved.revision, _data);
+    _updateCatalog();
     accounts.addListener(_changed);
     if (enabled) {
       try {
@@ -206,7 +227,7 @@ class PluginModelService extends ChangeNotifier {
       _edit((data) => priority.saveTo(_routingForEdit(data)));
 
   Future<void> setModelPublished(String id, bool value) => _edit((data) {
-    catalog.singleWhere((model) => model.id == id && model.official);
+    _catalogAt(_now()).singleWhere((model) => model.id == id && model.official);
     final routing = _routingForEdit(data);
     (routing.putIfAbsent('published', () => {}) as Map)[id] = value;
   });
@@ -219,7 +240,8 @@ class PluginModelService extends ChangeNotifier {
 
   Future<void> setAppModel(String provider, String id, bool value) =>
       _edit((data) {
-        final model = catalog.singleWhere((m) => m.id == id && m.official);
+        final model = _catalogAt(_now())
+            .singleWhere((m) => m.id == id && m.official);
         if (!model.bindings.any((b) => b.account.provider == provider)) {
           throw StateError('Model is not supplied by this application');
         }
@@ -281,7 +303,7 @@ class PluginModelService extends ChangeNotifier {
     }
 
     await _edit((data) {
-      final sources = catalog
+      final sources = _catalogAt(_now())
           .where((m) => m.id == id && m.official)
           .expand((m) => m.bindings)
           .where((b) => b.account.registration == registration);
@@ -399,6 +421,7 @@ class PluginModelService extends ChangeNotifier {
           grant.account.registrationId;
   void _changed() {
     if (_closed) return;
+    _updateCatalog();
     for (final entry in _active.entries.toList()) {
       if (!_current(entry.value.grant) ||
           !_supportedModels(entry.value.grant.account)
@@ -549,7 +572,9 @@ class PluginModelService extends ChangeNotifier {
         await _json(request.response, 401, {'error': 'grant_unavailable'});
         return;
       }
-      final binding = catalog
+      // Admission observes the current quota even when a desktop wake or a
+      // pending account observation has delayed the display notification.
+      final binding = _catalogAt(_now())
           .where((m) => m.published)
           .expand((m) => m.bindings)
           .where((b) => b.available && matches(b))
@@ -717,6 +742,8 @@ class PluginModelService extends ChangeNotifier {
 
   Future<void> close() async {
     _closed = true;
+    _quotaBoundary?.cancel();
+    _catalog = const [];
     accounts.removeListener(_changed);
     await _stop();
     await _writes;
