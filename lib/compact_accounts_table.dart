@@ -21,7 +21,6 @@ import 'desktop_theme.dart';
 import 'managed_app.dart';
 import 'workspace_controls.dart';
 import 'workspace_rows.dart';
-import 'reward_notice.dart';
 
 class CompactAccountsTable extends StatefulWidget {
   const CompactAccountsTable({
@@ -216,13 +215,17 @@ class CompactAccountsTableState extends State<CompactAccountsTable> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         if (row.resolution case final action?)
-                          RewardControl(
-                            showNotice: row.rewardAction?.label == action.label,
-                            child: WorkspaceAction(action.label, action.run),
+                          WorkspaceAction(
+                            action.label,
+                            action.run,
+                            showRewardNotice:
+                                row.rewardAction?.label == action.label,
                           )
                         else if (row.rewardAction case final reward?)
-                          RewardControl(
-                            child: WorkspaceAction(reward.label, reward.run),
+                          WorkspaceAction(
+                            reward.label,
+                            reward.run,
+                            showRewardNotice: true,
                           ),
                         if (row.onActivate != null)
                           WorkspaceAction(

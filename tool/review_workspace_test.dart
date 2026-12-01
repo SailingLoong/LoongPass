@@ -422,7 +422,10 @@ void main() {
       expect(find.text('本范围共 0 次请求'), findsOneWidget);
       await click(find.text('智谱备用 ×'));
       await click(nav('activity'));
-      final tip = find.byType(RewardNotice).hitTestable().first;
+      final tip = find.descendant(
+        of: find.byKey(const ValueKey('reward-batch-action')),
+        matching: find.byIcon(FLucideIcons.triangleAlert),
+      );
       await click(tip);
       await tester.pump(const Duration(milliseconds: 210));
       expect(find.text(RewardNotice.message), findsWidgets);

@@ -4,7 +4,6 @@ import 'package:forui/forui.dart';
 import 'plugin_accounts.dart';
 import 'plugin_rewards.dart';
 import 'reward_batch_action.dart';
-import 'reward_notice.dart';
 import 'workspace_controls.dart';
 import 'workspace_rows.dart';
 
@@ -41,80 +40,72 @@ class _RewardBannerState extends State<RewardBanner> {
         spacing: 8,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          RewardControl(
-            child: WorkspaceAction(
-              '选择本次账号（${selected.length}）',
-              all.isEmpty
-                  ? null
-                  : () async {
-                      final draft = selected.map((a) => a.registration).toSet();
-                      final picked =
-                          await showFDialog<Set<AccountRegistration>>(
-                            context: context,
-                            builder: (ctx, style, animation) => StatefulBuilder(
-                              builder: (ctx, update) => FDialog(
-                                animation: animation,
-                                builder: (ctx, _) => Padding(
-                                  padding: const EdgeInsets.all(20),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
+          WorkspaceAction(
+            '选择本次账号（${selected.length}）',
+            all.isEmpty
+                ? null
+                : () async {
+                    final draft = selected.map((a) => a.registration).toSet();
+                    final picked = await showFDialog<Set<AccountRegistration>>(
+                      context: context,
+                      builder: (ctx, style, animation) => StatefulBuilder(
+                        builder: (ctx, update) => FDialog(
+                          animation: animation,
+                          builder: (ctx, _) => Padding(
+                            padding: const EdgeInsets.all(20),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  '选择本次账号',
+                                  style: ctx.theme.typography.display.sm,
+                                ),
+                                Flexible(
+                                  child: ListView(
+                                    shrinkWrap: true,
                                     children: [
-                                      Text(
-                                        '选择本次账号',
-                                        style: ctx.theme.typography.display.sm,
-                                      ),
-                                      Flexible(
-                                        child: ListView(
-                                          shrinkWrap: true,
-                                          children: [
-                                            for (final a in all)
-                                              FCheckbox(
-                                                label: Text(a.label),
-                                                description: Text(a.realm),
-                                                value: draft.contains(
-                                                  a.registration,
-                                                ),
-                                                onChange: (v) => update(() {
-                                                  if (v) {
-                                                    draft.add(a.registration);
-                                                  } else {
-                                                    draft.remove(
-                                                      a.registration,
-                                                    );
-                                                  }
-                                                }),
-                                              ),
-                                          ],
+                                      for (final a in all)
+                                        FCheckbox(
+                                          label: Text(a.label),
+                                          description: Text(a.realm),
+                                          value: draft.contains(a.registration),
+                                          onChange: (v) => update(() {
+                                            if (v) {
+                                              draft.add(a.registration);
+                                            } else {
+                                              draft.remove(a.registration);
+                                            }
+                                          }),
                                         ),
-                                      ),
-                                      Wrap(
-                                        children: [
-                                          WorkspaceAction(
-                                            '取消',
-                                            () => Navigator.pop(ctx),
-                                          ),
-                                          RewardControl(
-                                            child: WorkspaceAction(
-                                              '使用所选账号',
-                                              () => Navigator.pop(ctx, draft),
-                                              primary: true,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
                                     ],
                                   ),
                                 ),
-                              ),
+                                Wrap(
+                                  children: [
+                                    WorkspaceAction(
+                                      '取消',
+                                      () => Navigator.pop(ctx),
+                                    ),
+                                    WorkspaceAction(
+                                      '使用所选账号',
+                                      () => Navigator.pop(ctx, draft),
+                                      primary: true,
+                                      showRewardNotice: true,
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ),
-                          );
-                      if (picked != null && mounted)
-                        setState(() => selection = picked);
-                    },
-              link: true,
-            ),
+                          ),
+                        ),
+                      ),
+                    );
+                    if (picked != null && mounted)
+                      setState(() => selection = picked);
+                  },
+            link: true,
+            showRewardNotice: true,
           ),
           RewardBatchAction(
             rewards: owner,

@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
 import 'desktop_theme.dart';
+import 'reward_notice.dart';
 
 class WorkspaceAction extends StatelessWidget {
   const WorkspaceAction(
@@ -10,27 +11,40 @@ class WorkspaceAction extends StatelessWidget {
     super.key,
     this.primary = false,
     this.link = false,
+    this.showRewardNotice = false,
   });
   final String label;
   final VoidCallback? onPress;
-  final bool primary, link;
+  final bool primary, link, showRewardNotice;
   @override
-  Widget build(BuildContext context) => FButton(
-    size: FButtonSizeVariant.sm,
-    mainAxisSize: MainAxisSize.min,
-    variant: primary
-        ? FButtonVariant.primary
-        : link
-        ? FButtonVariant.ghost
-        : FButtonVariant.outline,
-    onPress: onPress,
-    child: Flexible(
-      child: Text(
-        label,
-        style: link ? TextStyle(color: context.desktopPalette.brand) : null,
+  Widget build(BuildContext context) {
+    final linkColor = link && onPress != null
+        ? context.desktopPalette.brand
+        : null;
+    Widget button(Widget? notice) => FButton(
+      size: FButtonSizeVariant.sm,
+      mainAxisSize: MainAxisSize.min,
+      variant: primary
+          ? FButtonVariant.primary
+          : link
+          ? FButtonVariant.ghost
+          : FButtonVariant.outline,
+      onPress: onPress,
+      suffix: notice != null && linkColor != null
+          ? IconTheme.merge(
+              data: IconThemeData(color: linkColor),
+              child: notice,
+            )
+          : notice,
+      child: Flexible(
+        child: Text(
+          label,
+          style: linkColor == null ? null : TextStyle(color: linkColor),
+        ),
       ),
-    ),
-  );
+    );
+    return showRewardNotice ? RewardNotice(builder: button) : button(null);
+  }
 }
 
 /// Section tabs stay attached to their own page and wrap in a narrow pane.

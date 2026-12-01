@@ -11,7 +11,6 @@ import 'plugin_rewards.dart';
 import 'plugin_accounts.dart';
 import 'reward_batch_action.dart';
 import 'reward_banner.dart';
-import 'reward_notice.dart';
 import 'ui_preferences.dart';
 import 'workspace_controls.dart';
 import 'workspace_page.dart';
@@ -127,8 +126,10 @@ class _WorkspaceApplicationsState extends State<WorkspaceApplications> {
         .where((e) => e.onActivate != null && e.activationEnabled)
         .toList();
     final task = manual != null
-        ? RewardControl(
-            child: WorkspaceAction('完成官方验证', manual.rewardAction!.run),
+        ? WorkspaceAction(
+            '完成官方验证',
+            manual.rewardAction!.run,
+            showRewardNotice: true,
           )
         : client.isNotEmpty
         ? WorkspaceAction(

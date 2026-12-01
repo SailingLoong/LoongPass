@@ -3,7 +3,6 @@ import 'package:forui/forui.dart';
 
 import 'plugin_rewards.dart';
 import 'plugin_accounts.dart';
-import 'reward_notice.dart';
 import 'workspace_rows.dart';
 import 'workspace_controls.dart';
 
@@ -33,23 +32,19 @@ class RewardBatchAction extends StatelessWidget {
           : rewards.candidatesFor(scope!);
       final shown = targets.map((a) => a.registration).toSet();
       final count = shown.length;
-      return RewardControl(
-        child: FButton(
-          key: const ValueKey('reward-batch-action'),
-          size: FButtonSizeVariant.sm,
-          variant: link ? FButtonVariant.ghost : FButtonVariant.primary,
-          mainAxisSize: MainAxisSize.min,
-          onPress: running || count == 0
-              ? null
-              : () {
-                  if (rewards.batchInProgress) return;
-                  rewards.claimSelection(shown);
-                  onStarted?.call();
-                },
-          child: Text(
-            running ? '正在核对 ${batch.checked}/${batch.total}' : '$label（$count）',
-          ),
-        ),
+      return WorkspaceAction(
+        running ? '正在核对 ${batch.checked}/${batch.total}' : '$label（$count）',
+        running || count == 0
+            ? null
+            : () {
+                if (rewards.batchInProgress) return;
+                rewards.claimSelection(shown);
+                onStarted?.call();
+              },
+        key: const ValueKey('reward-batch-action'),
+        primary: !link,
+        link: link,
+        showRewardNotice: true,
       );
     },
   );

@@ -74,8 +74,11 @@ class _WorkspaceOverviewPageState extends State<WorkspaceOverviewPage> {
               children: [
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: RewardControl(
-                    child: WorkspaceAction('一键辅助签到（0）', null, primary: true),
+                  child: WorkspaceAction(
+                    '一键辅助签到（0）',
+                    null,
+                    primary: true,
+                    showRewardNotice: true,
                   ),
                 ),
               ],
@@ -187,21 +190,18 @@ class _WorkspaceOverviewPageState extends State<WorkspaceOverviewPage> {
                   open: () => details(a),
                   marker: const WorkspaceMarker(FLucideIcons.userRound),
                   end: a.entry.resolution != null
-                      ? RewardControl(
-                          showNotice:
+                      ? WorkspaceAction(
+                          a.entry.resolution!.label,
+                          a.entry.resolution!.run,
+                          showRewardNotice:
                               a.entry.rewardAction?.label ==
                               a.entry.resolution!.label,
-                          child: WorkspaceAction(
-                            a.entry.resolution!.label,
-                            a.entry.resolution!.run,
-                          ),
                         )
                       : a.entry.rewardAction != null
-                      ? RewardControl(
-                          child: WorkspaceAction(
-                            a.entry.rewardAction!.label,
-                            a.entry.rewardAction!.run,
-                          ),
+                      ? WorkspaceAction(
+                          a.entry.rewardAction!.label,
+                          a.entry.rewardAction!.run,
+                          showRewardNotice: true,
                         )
                       : WorkspaceAction('查看账号', () => details(a)),
                 ),
