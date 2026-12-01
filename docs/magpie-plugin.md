@@ -4,19 +4,18 @@
 and credits. This plugin connects a running local LoongPass application to Magpie.
 Every prompt and reply for this provider passes through that local application.
 
-The current desktop source bundles `@sailing-loong/magpie-bridge@0.2.3`. The
+LoongPass 1.0.3 bundles `@sailing-loong/magpie-bridge@0.2.3`. The
 desktop app and plugin have independent version numbers. This bridge uses native
 public groups for Auto and explicit model publication; older published packages
-retain their release's behavior. See the [publication verification](verification/2026-11-17-model-publication.md)
-and [earlier compatibility record](verification/2026-11-16-stable-1.0.1.md) for scope.
+retain their release's behavior. See the [publication verification](https://github.com/SailingLoong/LoongPass/blob/v1.0.3/docs/verification/2026-11-17-model-publication.md)
+and [earlier compatibility record](https://github.com/SailingLoong/LoongPass/blob/v1.0.3/docs/verification/2026-11-16-stable-1.0.1.md) for scope.
 
 ## What LoongPass provides
 
 - Multiple accounts across supported platforms, official authorization and saved
   identities, with credentials retained by the local application.
-- Assisted check-in and reward claims where the platform actually offers
-  them. Scheduling runs while LoongPass is running; uncertain claims are retained
-  for verification rather than blindly repeated.
+- Start assisted check-in in LoongPass for the accounts you select. LoongPass
+  records the provider's receipt and keeps uncertain claims for verification.
 - Balances, reward history and remaining-credit expiry from official interfaces.
   In **LoongPass Auto**, **模型优先** follows the Magpie display order, then prefers
   accounts with sooner-expiring credit for that model. **积分到期优先** starts
@@ -53,7 +52,7 @@ plugin alone does not install the application or enable every listed feature.
    The published npm package installs the same plugin identity:
 
    ```sh
-   magpie plugin add @sailing-loong/magpie-bridge@0.2.2
+   magpie plugin add @sailing-loong/magpie-bridge@0.2.3
    ```
 
    This selects the initial version. Magpie's current update commands can replace
