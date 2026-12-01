@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8" standalone="yes"?><!-- sparkle-sign-warning:
 IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
---><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0"><channel><title>LoongPass Windows</title><link>https://loongpass.com</link><description>Signed Windows x64 updates</description><item><title>LoongPass 1.0.2</title><sparkle:version>51</sparkle:version><sparkle:shortVersionString>1.0.2</sparkle:shortVersionString><description>LoongPass 1.0.2
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0"><channel><title>LoongPass Windows</title><link>https://loongpass.com</link><description>Signed Windows x64 updates</description><item><title>LoongPass 1.0.3</title><sparkle:version>71</sparkle:version><sparkle:shortVersionString>1.0.3</sparkle:shortVersionString><description>LoongPass 1.0.3
 
-- 将应用界面、README、插件介绍、网站和项目文档中的签到能力称谓统一为“辅助签到”，奖励领取统一表述为“辅助领取”。
-- 项目准则明确约束中英文文案，插件、官网与设计交接同步遵循应用仓的唯一规则来源。
-- 本次仅调整称谓与说明，保留现有账号、签到任务、积分、模型选路与客户端切换行为。
-- 应用随附 Magpie 桥接插件 0.2.2，其可执行文件与已核验的 0.2.1 一致；插件版本独立于应用版本。
+- 辅助签到前可以选择本次账号，完成后可逐个查看回执。按钮文字右侧的叹号跟随浅色和深色主题。悬停按钮或轻点叹号可查看封号风险提示。
+- 新首页汇集最近使用的账号和模型、待处理事项及即将到期的额度。切换首页、应用和模型页时直接显示本地目录，macOS 保存账号记录时窗口也可继续操作。
+- 可以连续登录多个账号，再选择本次要开放的模型权限或辅助签到。在模型页可查看每个模型由哪些账号提供，并单独开通、暂停或恢复某个账号的参与。
+- 额度与到期页显示可核实的剩余额度与到期批次。用量页可按账号或模型查看调用记录，以及平台已返回的结算积分。
 
 安装与升级
 
-macOS 使用 LoongPass-macOS-universal.zip；Windows 使用安装版或便携 ZIP。正式版和 Beta 用户均可在应用设置中检查更新。升级保留本机账号、设置与领取记录。
+macOS 的通用安装包支持 Apple Silicon 和 Intel。Windows x64 提供安装版和便携 ZIP。正式版和 Beta 用户都可以在「设置」中选择「检查更新」。
 
-macOS 使用本地签名，尚未进行 Developer ID 公证；Windows 尚未配置 Authenticode 发布者签名。原生更新器验证 Ed25519 发布签名。请从官网或本仓库 Release 下载并核对 SHA256SUMS 与 SOURCE_COMMIT。
-</description><enclosure url="https://loongpass.com/api/download/v1.0.2/LoongPass-Windows-x64-Setup.exe" length="28654212" type="application/octet-stream" sparkle:os="windows-x64" sparkle:edSignature="qEms2u+TP+rzw4128vkGLRQ2Y0Ayh/1nfS4qtWBQQRksjGyUtlBkLTzUrciyeZ/y6ZpO42laTsIP5TEsTFbpDQ==" sparkle:installerArguments="/SILENT /CLOSEAPPLICATIONS /RELAUNCH=1"></enclosure></item></channel></rss><!-- sparkle-signatures:
-edSignature: Omjn+0pknwyTyLSA3KT1iJDB7Y6mqRa3i9lFdh+acKNEgG3OFo5qozmQ2n0zgkrO/dn+Sj4yQeqCYX45UYaOAQ==
-length: 2060
+macOS 应用使用本地签名。macOS 和 Windows 的更新器均使用 Ed25519 验证更新包。下载文件的 SHA-256 见本页的 SHA256SUMS，构建所用源码提交见 SOURCE_COMMIT。
+</description><enclosure url="https://loongpass.com/api/download/v1.0.3/LoongPass-Windows-x64-Setup.exe" length="29721136" type="application/octet-stream" sparkle:os="windows-x64" sparkle:edSignature="C/3Axwtp+0fUIDNV5Q2/JDaVVvZMqS0RJi2snn6IWJ53A9b8WSJqYUkR/2VgsWlYGVCcXlJKQ8xwFEir5yKBAg==" sparkle:installerArguments="/SILENT /CLOSEAPPLICATIONS /RELAUNCH=1"></enclosure></item></channel></rss><!-- sparkle-signatures:
+edSignature: E5hPgtXgjdw4R9+mx8MusjP+4bRIyZKeqeTT2RQAN1LK91Vaw+kSRtf9wgwVxqlb+BBA/+szM8HYajTRJ5/5CQ==
+length: 2225
 -->
