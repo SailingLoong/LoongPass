@@ -148,36 +148,82 @@ jobs:
           $bun = (dart tool/prepare_bun.dart $runtimeCache | Select-Object -Last 1).Trim()
           if ($LASTEXITCODE -ne 0 -or !(Test-Path $bun)) { throw 'Verified Bun is unavailable' }
           "LOONGPASS_BUN=$bun" >> $env:GITHUB_ENV
-      - name: Trace the isolated Windows Qoder fixture
-        shell: bash
+      - name: Check shared Dart behavior
         run: |
-          python - <<'TRACE'
-          from pathlib import Path
-          p = Path('lib/plugin_rewards.dart')
-          s = "import 'dart:io' show FileSystemException;\n" + p.read_text(encoding='utf-8')
-          match = '      } catch (_) {\n        failures.add('
-          trace = '''      } catch (error, stack) {
-                  if (accounts.store.identity.contains('loongpass-rewards-')) {
-                    final code = error is FileSystemException ? error.osError?.errorCode : null;
-                    final state = error is StateError ? error.message : '';
-                    print('FIXTURE_BATCH_FAILURE provider=${account.provider} type=${error.runtimeType} os=$code state=$state');
-                    print(stack.toString().split('\\n').take(14).join('\\n'));
-                  }
-                  failures.add('''
-          assert s.count(match) == 1
-          p.write_text(s.replace(match, trace), encoding='utf-8')
-          p = Path('test/plugin_rewards_test.dart')
-          s = p.read_text(encoding='utf-8')
-          label = 'overview and sidebar share an explicitly started Qoder batch'
-          match = "  testDesktopWidgets(\n    '" + label + "',"
-          assert s.count(match) == 1
-          p.write_text(s.replace(match, "  for (var n = 0; n < 32; n++) testDesktopWidgets(\n    '" + label + " $n',"), encoding='utf-8')
-          TRACE
-      - name: Repeat the synthetic batch on independent Windows test isolates
-        shell: bash
+          dart analyze lib test
+          if ($LASTEXITCODE -ne 0) { throw 'Dart analysis failed' }
+          flutter test --no-pub --reporter expanded
+          if ($LASTEXITCODE -ne 0) { throw 'Flutter behavior checks failed' }
+          python tool/update_contract.py --check
+          if ($LASTEXITCODE -ne 0) { throw 'Update contract checks failed' }
+          python test/flutter_toolchain_checks.py
+          if ($LASTEXITCODE -ne 0) { throw 'Flutter SDK gate checks failed' }
+      - name: Check authorization and reward protocols with synthetic accounts
         run: |
-          for fixture in 1 2 3; do cp test/plugin_rewards_test.dart "test/diagnostic_${fixture}_test.dart"; done
-          flutter test --no-pub --reporter expanded --concurrency=4 --name "overview and sidebar share an explicitly started Qoder batch" test/plugin_rewards_test.dart test/diagnostic_1_test.dart test/diagnostic_2_test.dart test/diagnostic_3_test.dart
+          $checks = Get-ChildItem test/native_*.test.mjs | ForEach-Object { $_.FullName }
+          & $env:LOONGPASS_BUN test @checks
+          if ($LASTEXITCODE -ne 0) { throw 'Native plugin protocol checks failed' }
+      - name: Identify native toolchain
+        id: toolchain
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $vswhere -latest -version '[17.0,18.0)' -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw 'Visual Studio 2022 is required' }
+          $version = (Get-Content (Join-Path $vs 'VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt')).Trim()
+          "version=$($env:ImageVersion)-$version" >> $env:GITHUB_OUTPUT
+          "WINSPARKLE_SDK=$(Join-Path $env:RUNNER_TOOL_CACHE 'LoongPass\WinSparkle')" >> $env:GITHUB_ENV
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        id: winsparkle
+        with:
+          path: ${{ env.WINSPARKLE_SDK }}
+          key: winsparkle-x64-${{ steps.toolchain.outputs.version }}-${{ hashFiles('tool/patch_winsparkle.py', 'tool/winsparkle/**', 'tool/build_winsparkle.ps1') }}
+      - name: Build pinned Windows update SDK
+        if: steps.winsparkle.outputs.cache-hit != 'true'
+        run: tool/build_winsparkle.ps1 -Destination $env:WINSPARKLE_SDK
+      - name: Build Windows application and native checks
+        run: |
+          flutter build windows --release
+          if ($LASTEXITCODE -ne 0) { throw 'Windows release build failed' }
+          cmake --build build/windows/x64 --config Release --target loongpass_storage_checks loongpass_authorization_checks loongpass_update_checks loongpass_codex_checks
+          if ($LASTEXITCODE -ne 0) { throw 'Windows native check compilation failed' }
+          & build/windows/x64/runner/Release/loongpass_codex_checks.exe test/fixtures/codex_account_contract.json
+          if ($LASTEXITCODE -ne 0) { throw 'Windows Codex account checks failed' }
+          & build/windows/x64/runner/Release/loongpass_storage_checks.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Windows native storage checks failed' }
+          & build/windows/x64/runner/Release/loongpass_authorization_checks.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Windows native authorization checks failed' }
+          & $env:LOONGPASS_BUN test/winsparkle_integration_test.mjs build/windows/x64/runner/Release/loongpass_update_checks.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Windows native update integration checks failed' }
+      - name: Open the release window on the clean Windows runner
+        run: |
+          $exe = Get-Item 'build/windows/x64/runner/Release/LoongPass.exe'
+          $app = Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName -PassThru
+          try {
+            $deadline = [DateTime]::UtcNow.AddSeconds(30)
+            do {
+              $app.Refresh()
+              if ($app.HasExited) { throw "LoongPass exited before its window appeared" }
+              if ($app.MainWindowHandle -ne [IntPtr]::Zero -and $app.MainWindowTitle -eq 'LoongPass') { break }
+              Start-Sleep -Milliseconds 250
+            } while ([DateTime]::UtcNow -lt $deadline)
+            if ($app.MainWindowHandle -eq [IntPtr]::Zero -or $app.MainWindowTitle -ne 'LoongPass') { throw 'LoongPass did not present its main window' }
+            Write-Output "Windows release window: $($app.MainWindowTitle)"
+          } finally {
+            if (!$app.HasExited) {
+              $app.CloseMainWindow() | Out-Null
+              if (!$app.WaitForExit(5000)) { $app.Kill($true) }
+            }
+          }
+      - name: Package source-matched Windows app
+        run: tool/package_windows.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: LoongPass-Windows-x64
+          path: dist-windows/
+          retention-days: 14
+      - name: Remove Windows build intermediates
+        if: always()
+        run: Remove-Item -Recurse -Force build,.dart_tool -ErrorAction SilentlyContinue
 
   release:
     if: startsWith(github.ref, 'refs/tags/')
