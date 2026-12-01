@@ -36,7 +36,6 @@ class ModelConnection extends ChangeNotifier {
   String? _registeredSource;
   String? _appliedRouting;
   Timer? _scheduled;
-  Timer? _quotaBoundary;
   Timer? _orderTimer;
   bool _checkingOrder = false;
   List<String>? _publicOrder;
@@ -141,7 +140,9 @@ class ModelConnection extends ChangeNotifier {
 
   String _routingState(MagpieModelRouting routing) => jsonEncode([
     _source,
-    models.routingSettings,
+    // The observed display order is saved after synchronization. Its effect
+    // on routing is already represented by the ordered groups below.
+    Map.of(models.routingSettings)..remove('order'),
     for (final g in models.grants)
       [g.account.key, g.account.models, g.account.usage, g.account.error],
     for (final group in routing.groups.entries)
@@ -196,31 +197,14 @@ class ModelConnection extends ChangeNotifier {
       inspection = null;
       checkedAt = null;
       error = null;
-      notifyListeners();
     }
     _schedule();
+    notifyListeners();
   }
 
   void _schedule({bool retry = false}) {
-    _quotaBoundary?.cancel();
-    _quotaBoundary = null;
     if (_closed || !_started || !models.running || !models.catalogReady) return;
     final catalog = models.catalog;
-    // Quota facts can change with time even when an upstream snapshot remains
-    // identical. Schedule that boundary here, independently of view/request reads.
-    final boundaries =
-        catalog
-            .expand((m) => m.bindings)
-            .map((b) => b.quota.nextChangeAt)
-            .whereType<DateTime>()
-            .toList()
-          ..sort();
-    if (boundaries.isNotEmpty) {
-      _quotaBoundary = Timer(boundaries.first.difference(DateTime.now()), () {
-        _schedule();
-        notifyListeners();
-      });
-    }
     if (busy ||
         (!models.routingConnected && (!_restorePending || _selected.isEmpty))) {
       return;
@@ -388,7 +372,6 @@ class ModelConnection extends ChangeNotifier {
     _closed = true;
     _scheduled?.cancel();
     _orderTimer?.cancel();
-    _quotaBoundary?.cancel();
     models.removeListener(_changed);
     super.dispose();
   }

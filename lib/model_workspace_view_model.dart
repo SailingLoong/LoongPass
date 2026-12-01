@@ -31,7 +31,8 @@ class ModelWorkspaceViewModel extends ChangeNotifier {
     final query = queryOverride ?? this.query;
     final catalog = candidates ?? service.catalog;
     final official = catalog.where((model) => model.official);
-    bool matches(PluginModel model) => model.searchText.contains(query);
+    bool matches(PluginModel model) =>
+        query.isEmpty || model.searchText.contains(query);
     final displayed =
         candidates ??
         official.where(

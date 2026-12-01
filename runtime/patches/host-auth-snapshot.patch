@@ -1,17 +1,21 @@
 # Native auth snapshots retain the host-owned recovery decision.
 # Source: https://github.com/yetone/magpie @ f534245f1c0893c5eaaa5b2a1c918ff27085a9c3
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 07bbf01..2d724f7 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -3850,6 +3850,12 @@ const handlers = {
+@@ -3850,6 +3850,17 @@ const handlers = {
      watchHeavy(p.heavy)
      return { plugins: loaded.map(withProviders) }
    },
 +  // Read the native owner's storage decision without renewing any account.
-+  authSnapshot() {
++  authSnapshot(p) {
 +    const state = readAuthState()
 +    if (!state.known) throw new Error("native auth storage is unknown")
++    if (p && Object.hasOwn(p, "account")) {
++      const key = p.account
++      if (typeof key !== "string" || !key) throw new Error("invalid account")
++      return Object.hasOwn(state.all, key) ? { [key]: structuredClone(state.all[key]) } : {}
++    }
 +    return structuredClone(state.all)
 +  },
    providers: (p, signal) => providers(p ?? {}, signal),

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'operation_channel.dart';
 
@@ -16,6 +17,8 @@ enum CodexAccountsIssue {
 enum CodexActivationOutcome { opened, applied, unchanged }
 
 enum CodexQuitMode { normal, force }
+
+enum _SnapshotRead { poll, refresh }
 
 /// The native account owner is the only source of authentication facts. This
 /// projection deliberately has no credential or raw native-response field.
@@ -155,13 +158,14 @@ class CodexAccounts extends ChangeNotifier {
   CodexAccountsSnapshot _snapshot = const CodexAccountsSnapshot();
   CodexAccountsSnapshot get snapshot => _snapshot;
   Timer? _poll;
-  bool _disposed = false, _started = false, _reading = false;
+  bool _disposed = false, _started = false;
+  _SnapshotRead? _read;
   bool _mutating = false, _hasSnapshot = false;
   int _revision = 0;
   String? _error;
   String? get error => _error;
   bool get hasSnapshot => _hasSnapshot;
-  bool get reading => _reading;
+  bool get reading => _read == _SnapshotRead.refresh;
   bool get available => supported && _snapshot.available && _error == null;
   bool get busy => _mutating || _snapshot.busy;
   bool get canMutate =>
@@ -175,27 +179,32 @@ class CodexAccounts extends ChangeNotifier {
     await refreshSnapshot();
     if (!_disposed) {
       _poll = Timer.periodic(const Duration(seconds: 2), (_) {
-        unawaited(refreshSnapshot());
+        unawaited(_readSnapshot(_SnapshotRead.poll));
       });
     }
   }
 
-  Future<void> refreshSnapshot() async {
-    if (_disposed || !supported || _reading || _mutating) return;
-    _reading = true;
+  Future<void> refreshSnapshot() => _readSnapshot(_SnapshotRead.refresh);
+
+  Future<void> _readSnapshot(_SnapshotRead kind) async {
+    if (_disposed || !supported || _read != null || _mutating) return;
+    _read = kind;
     final revision = _revision;
-    _notify();
+    var changed = false;
+    if (reading) _notify();
     try {
       final value = await _channel.invokeMethod<Object?>('codexAccountsStatus');
-      if (!_disposed && revision == _revision) _apply(value);
+      if (!_disposed && revision == _revision) changed = _apply(value);
     } catch (_) {
       if (!_disposed && revision == _revision) {
-        _error = '未能读取 Codex 账号记录，请稍后刷新。';
+        const message = '未能读取 Codex 账号记录，请稍后刷新。';
+        changed = !_hasSnapshot || _error != message;
+        _error = message;
         _hasSnapshot = true;
       }
     } finally {
-      _reading = false;
-      _notify();
+      _read = null;
+      if (kind == _SnapshotRead.refresh || changed) _notify();
     }
   }
 
@@ -228,10 +237,16 @@ class CodexAccounts extends ChangeNotifier {
     }
   }
 
-  void _apply(Object? value) {
-    _snapshot = CodexAccountsSnapshot.fromNative(value);
+  bool _apply(Object? value) {
+    final next = CodexAccountsSnapshot.fromNative(value);
+    if (_hasSnapshot &&
+        _error == null &&
+        jsonEncode(next.toJson()) == jsonEncode(_snapshot.toJson()))
+      return false;
+    _snapshot = next;
     _hasSnapshot = true;
     _error = null;
+    return true;
   }
 
   void _notify() {

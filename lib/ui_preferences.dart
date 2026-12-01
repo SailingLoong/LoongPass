@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
 import 'operation_log.dart';
@@ -38,7 +39,7 @@ class UiPreferences extends ChangeNotifier {
   final Set<String> _favorites = {};
   final Map<String, int> _pageSizes = {};
   bool _comfortable = false, _disposed = false;
-  ThemeMode _themeMode = ThemeMode.system;
+  final _themeMode = ValueNotifier(ThemeMode.system);
   int _revision = 0;
   Future<void> _pending = Future.value();
   String? error;
@@ -48,7 +49,8 @@ class UiPreferences extends ChangeNotifier {
   bool isAppVisible(ManagedApp app) => !_hiddenApps.contains(app);
   bool get comfortable => _comfortable;
   double get rowHeight => _comfortable ? 44 : 36;
-  ThemeMode get themeMode => _themeMode;
+  ThemeMode get themeMode => _themeMode.value;
+  ValueListenable<ThemeMode> get themeChanges => _themeMode;
   Future<void> get saved => _pending;
   bool isFavorite(String id) => _favorites.contains(id);
   int pageSize(String scope) => _pageSizes[scope] ?? 10;
@@ -86,7 +88,7 @@ class UiPreferences extends ChangeNotifier {
       recentAccount = json['recentAccount'] as String?;
       recentModel = json['recentModel'] as String?;
       _comfortable = json['comfortable'] == true;
-      _themeMode =
+      _themeMode.value =
           ThemeMode.values.where((v) => v.name == json['theme']).firstOrNull ??
           ThemeMode.system;
       final favorites = json['favorites'];
@@ -147,7 +149,7 @@ class UiPreferences extends ChangeNotifier {
   }
 
   void setTheme(ThemeMode value) {
-    _themeMode = value;
+    _themeMode.value = value;
     _changed('theme');
   }
 
@@ -176,7 +178,7 @@ class UiPreferences extends ChangeNotifier {
       'appsExpanded': appsExpanded,
       'modelsExpanded': modelsExpanded,
       'comfortable': _comfortable,
-      'theme': _themeMode.name,
+      'theme': themeMode.name,
       'favorites': _favorites.toList(),
       'pageSizes': _pageSizes,
     });
@@ -196,6 +198,7 @@ class UiPreferences extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _themeMode.dispose();
     super.dispose();
   }
 }
