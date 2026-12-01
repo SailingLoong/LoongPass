@@ -116,8 +116,13 @@ class _Harness {
     );
     final plugin = File('${directory.path}/plugin.mjs');
     await plugin.writeAsString('''
-      import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+      import { appendFileSync, existsSync, readFileSync, readdirSync } from 'node:fs';
       globalThis.fetch = async () => { throw new Error('No network in reward tests'); };
+      const readFacts = () => {
+        const revisions = readdirSync('facts').filter(name => name.endsWith('.json'));
+        const latest = revisions.sort((a, b) => parseInt(b, 10) - parseInt(a, 10))[0];
+        return JSON.parse(readFileSync('facts/' + latest, 'utf8'));
+      };
       export const Rewards = async (_, options) => ({
         config: async cfg => { cfg.provider = { [options.provider]: {name: 'Synthetic', api: 'https://fixture.invalid/v1', models: {synthetic: {name: 'Synthetic'}}}}; },
         auth: {
@@ -126,7 +131,7 @@ class _Harness {
           usage: async () => ({windows: [{name: 'Credits', amount: 99999.125, limit: 100000, unit: 'credits'}]}),
           checkinStatus: options.checkinStatus ? async () => {
             const control = JSON.parse(readFileSync('control.json', 'utf8'));
-            const facts = JSON.parse(readFileSync('facts.json', 'utf8'));
+            const facts = readFacts();
             appendFileSync('reads.jsonl', JSON.stringify(Object.values(facts.rewards ?? {})[0] ?? {}) + '\\n');
             while (control.holdRead && !existsSync('release')) await Bun.sleep(5);
             if (control.failRead) throw new Error('private-token-do-not-save');
@@ -134,7 +139,7 @@ class _Harness {
           } : undefined,
           checkin: options.checkin ? async (_getAuth, _provider, context) => {
             const control = JSON.parse(readFileSync('control.json', 'utf8'));
-            const facts = JSON.parse(readFileSync('facts.json', 'utf8'));
+            const facts = readFacts();
             appendFileSync('hooks.jsonl', JSON.stringify({...Object.values(facts.rewards ?? {})[0], dispatchScope: context?.expectedScope}) + '\\n');
             while (control.hold && !existsSync('release')) await Bun.sleep(5);
             if (control.fail) throw new Error('transport failed with private-token-do-not-save');
@@ -171,11 +176,13 @@ class _Harness {
       ],
     );
     final store = MemoryAccountStore(directory.path);
+    final snapshots = await Directory('${directory.path}/facts').create();
     store.afterWrite = () async {
-      // The native hooks can read during a Dart commit, just like the app.
-      final staged = File('${directory.path}/facts.next');
+      // A Windows hook may still have the previous revision open for reading.
+      final revision = store.revision;
+      final staged = File('${snapshots.path}/$revision.tmp');
       await staged.writeAsString(jsonEncode(store.data));
-      await staged.rename('${directory.path}/facts.json');
+      await staged.rename('${snapshots.path}/$revision.json');
     };
     final accounts = PluginAccounts(
       runtime: runtime,
