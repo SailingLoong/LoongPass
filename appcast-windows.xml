@@ -1,18 +1,15 @@
 <?xml version="1.0" encoding="utf-8" standalone="yes"?><!-- sparkle-sign-warning:
 IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
---><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0"><channel><title>LoongPass Windows</title><link>https://loongpass.com</link><description>Signed Windows x64 updates</description><item><title>LoongPass 1.0.3</title><sparkle:version>71</sparkle:version><sparkle:shortVersionString>1.0.3</sparkle:shortVersionString><description>LoongPass 1.0.3
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0"><channel><title>LoongPass Windows</title><link>https://loongpass.com</link><description>Signed Windows x64 updates</description><item><title>LoongPass 1.0.4-beta.72</title><sparkle:version>72</sparkle:version><sparkle:shortVersionString>1.0.4-beta.72</sparkle:shortVersionString><description>LoongPass 1.0.4-beta.72
 
-- 辅助签到前可以选择本次账号，完成后可逐个查看回执。按钮文字右侧的叹号跟随浅色和深色主题。悬停按钮或轻点叹号可查看封号风险提示。
-- 新首页汇集最近使用的账号和模型、待处理事项及即将到期的额度。切换首页、应用和模型页时直接显示本地目录，macOS 保存账号记录时窗口也可继续操作。
-- 可以连续登录多个账号，再选择本次要开放的模型权限或辅助签到。在模型页可查看每个模型由哪些账号提供，并单独开通、暂停或恢复某个账号的参与。
-- 额度与到期页显示可核实的剩余额度与到期批次。用量页可按账号或模型查看调用记录，以及平台已返回的结算积分。
+- Qoder 国内版和海外版已从应用目录和添加账号列表移除。升级后，LoongPass 停止为这两个来源登录、辅助签到和转发模型请求。此前保存的本地记录会保留，剩余 Credits 可在对应地区的 Qoder 官方客户端查看和使用。
 
 安装与升级
 
-macOS 的通用安装包支持 Apple Silicon 和 Intel。Windows x64 提供安装版和便携 ZIP。正式版和 Beta 用户都可以在「设置」中选择「检查更新」。
+macOS 通用安装包支持 Apple Silicon 和 Intel。Windows x64 提供安装版和便携 ZIP。已安装用户可在「设置」中开启「接收 Beta 版更新」，再选择「检查更新」。
 
-macOS 应用使用本地签名。macOS 和 Windows 的更新器均使用 Ed25519 验证更新包。下载文件的 SHA-256 见本页的 SHA256SUMS，构建所用源码提交见 SOURCE_COMMIT。
-</description><enclosure url="https://loongpass.com/api/download/v1.0.3/LoongPass-Windows-x64-Setup.exe" length="29721136" type="application/octet-stream" sparkle:os="windows-x64" sparkle:edSignature="C/3Axwtp+0fUIDNV5Q2/JDaVVvZMqS0RJi2snn6IWJ53A9b8WSJqYUkR/2VgsWlYGVCcXlJKQ8xwFEir5yKBAg==" sparkle:installerArguments="/SILENT /CLOSEAPPLICATIONS /RELAUNCH=1"></enclosure></item></channel></rss><!-- sparkle-signatures:
-edSignature: E5hPgtXgjdw4R9+mx8MusjP+4bRIyZKeqeTT2RQAN1LK91Vaw+kSRtf9wgwVxqlb+BBA/+szM8HYajTRJ5/5CQ==
-length: 2225
+macOS 应用使用本地签名。macOS 和 Windows 的更新器均使用 Ed25519 验证更新包。安装包校验值见 SHA256SUMS，构建所用源码提交见 SOURCE_COMMIT。
+</description><enclosure url="https://loongpass.com/api/download/v1.0.4-beta.72/LoongPass-Windows-x64-Setup.exe" length="29640229" type="application/octet-stream" sparkle:os="windows-x64" sparkle:edSignature="mXEONs6j344k1DbX5VT5Kn0VqlrHEX1m3+PUTDN6sLQjaDunvQ8bOZeiFdp1MU3Xv6fQc6ZxPbs8WUmsYGO0Dw==" sparkle:installerArguments="/SILENT /CLOSEAPPLICATIONS /RELAUNCH=1"></enclosure></item></channel></rss><!-- sparkle-signatures:
+edSignature: bAmAGjm6BqRZOCGlIcigAW0ZNaBk0He+8Mf2y6kd5v1PTFTyOm/FGFf0E+469olnFZaiGjEx75N1GaEPekWGCw==
+length: 1779
 -->
