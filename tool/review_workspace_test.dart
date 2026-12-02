@@ -50,12 +50,12 @@ class _Ledger extends MagpieUsage {
           i < 9
               ? 'work-a'
               : i < 11
-              ? 'qoder-a'
+              ? 'trae-a'
               : i == 11
               ? ''
               : i < 18
               ? 'mini-a'
-              : 'qoder-b',
+              : 'trae-b',
           'loongpass/auto',
           195,
           59,
@@ -193,16 +193,16 @@ class _ReviewApplication implements PluginApplication {
     );
     add('workbuddy', 'work-b', '工作备用', ['deepseek-flash'], 360, state: 'done');
     add(
-      'qoder-cn',
-      'qoder-a',
+      'trae-cn',
+      'trae-a',
       '项目用号',
       ['deepseek-flash'],
       180,
       state: 'pending',
     );
     add(
-      'qoder-cn',
-      'qoder-b',
+      'trae-cn',
+      'trae-b',
       '旧项目号',
       ['deepseek-flash'],
       90,

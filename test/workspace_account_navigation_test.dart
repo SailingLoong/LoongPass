@@ -71,7 +71,7 @@ void main() {
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer();
       addTearDown(mouse.removePointer);
-      final balance = find.byKey(const Key('balance-qoderCn/saved-0'));
+      final balance = find.byKey(const Key('balance-minimaxCn/saved-0'));
       await mouse.moveTo(tester.getCenter(balance));
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();

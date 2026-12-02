@@ -32,6 +32,6 @@ class NativeAccountFile {
 };
 
 std::filesystem::path ApplicationDataRoot();
-bool HandleStorageCall(const std::string& channel, const Call& call,
+bool HandleStorageCall(const Call& call,
                        std::unique_ptr<Result>& result);
 }  // namespace loongpass

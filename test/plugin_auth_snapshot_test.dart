@@ -112,7 +112,7 @@ void main() {
         await backup.writeAsString('{also-truncated');
         final archive = MemoryAccountStore('archive');
         final facts = MemoryAccountStore('facts');
-        var retired = false, prepared = false;
+        var retired = false;
         await expectLater(
           PluginMigration(
             runtime: runtime,
@@ -122,15 +122,10 @@ void main() {
             retireSources: (_) async {
               retired = true;
             },
-            prepareCredential: (account) async {
-              prepared = true;
-              return account.auth;
-            },
           ).run(() async => sources),
           throwsA(isA<PluginRuntimeFailure>()),
         );
         expect(retired, false);
-        expect(prepared, false);
         expect(archive.data, isEmpty);
         expect(facts.data, isEmpty);
         expect(await primary.readAsString(), '{truncated');

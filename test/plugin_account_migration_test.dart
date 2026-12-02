@@ -44,6 +44,9 @@ void main() {
           'machineId': 'fixture-device',
         },
       }),
+      'Qoder-global': source({
+        'q-2': {'token': 'old-device-grant'},
+      }),
       'TRAE-cn': source({
         't-1': {
           'uid': 't-1',
@@ -115,8 +118,8 @@ void main() {
         },
       }),
     });
-    expect(accounts.length, 9);
-    expect(accounts.map((a) => a.key).toSet().length, 9);
+    expect(accounts.length, 8);
+    expect(accounts.map((a) => a.key).toSet().length, 8);
     final bySource = {for (final a in accounts) '${a.scope}/${a.oldId}': a};
     final mm = bySource['MiniMax-cn/a']!;
     expect(mm.provider, 'minimax-code');
@@ -128,11 +131,8 @@ void main() {
       'state': 'unknown',
       'points': 12.5,
     });
-    final q = bySource['Qoder-cn/q-1']!.auth!;
-    expect(
-      [q['deviceChat'], q['deviceToken'], q['deviceRefresh'], q['machineId']],
-      [true, 'qd', 'qr', 'fixture-device'],
-    );
+    expect(bySource.containsKey('Qoder-cn/q-1'), isFalse);
+    expect(bySource.containsKey('Qoder-global/q-2'), isFalse);
     final t = bySource['TRAE-cn/t-1']!.auth!;
     expect(
       [t['refresh'], t['deviceId'], t['machineId'], t['devicePrivateKey']],

@@ -14,17 +14,16 @@ const realFetch = globalThis.fetch;
 const noNetwork = async () => { throw new Error('Network forbidden in native usage tests'); };
 const future = Date.UTC(2100, 0, 1);
 const auth = { type: 'oauth', uid: 'synthetic', accountId: 'synthetic', access: 'fake', refresh: '', expires: 0 };
-let temporary, packages, mini, qoder, trae, LoomyAuthPlugin, TraeCNAuthPlugin;
+let temporary, packages, mini, trae, LoomyAuthPlugin, TraeCNAuthPlugin;
 beforeAll(async () => {
   globalThis.fetch = noNetwork;
   temporary = await mkdtemp(join(tmpdir(), 'loongpass-native-usage-'));
   packages = join(temporary, 'plugins');
   await mkdir(packages);
-  for (const name of ['minimax', 'trae', 'loomy', 'qoder']) {
+  for (const name of ['minimax', 'trae', 'loomy']) {
     await cp(join(runtime, 'vendor/plugins', name), join(packages, name), { recursive: true });
   }
   ({ _internal: mini } = await import(pathToFileURL(join(packages, 'minimax/index.mjs')).href));
-  ({ _internal: qoder } = await import(pathToFileURL(join(packages, 'qoder/index.mjs')).href));
   ({ LoomyAuthPlugin } = await import(pathToFileURL(join(packages, 'loomy/index.mjs')).href));
   ({ TraeCNAuthPlugin, _internal: trae } = await import(pathToFileURL(join(packages, 'trae/index.mjs')).href));
 });
@@ -167,65 +166,6 @@ test('Loomy remaining-only daily reply does not require an unknown limit', async
   expect(usage.windows[0].amount).toBeUndefined();
   expect(usage.windows[0].limit).toBeUndefined();
   expect(usage.windows[0].used).toBeUndefined();
-});
-
-const qoderUsage = data => qoder.parseUsage({ displayMode: 'qoder', qoderUsage: data });
-test('Qoder retains remaining-only packages and their own official expiry', () => {
-  const usage = qoderUsage({
-    expiresAt: '2099-01-01T00:00:00Z',
-    userQuota: { total: 1000, used: 100 },
-    addOnQuota: { total: 200, used: 25 },
-    dedicatedResourcePackages: [{ name: 'Activity', remaining: 125.0625, expiresAt: '2100-01-01T08:00:00+08:00' }],
-  });
-  const packageWindow = usage.windows.find(w => w.name === 'Activity');
-  expect(packageWindow).toMatchObject({ balance: 125.0625, unit: 'credits', runsOut: 125.0625, runsOutAt: '2100-01-01T00:00:00.000Z', aside: true });
-  expect(packageWindow.amount).toBeUndefined();
-  expect(packageWindow.limit).toBeUndefined();
-  expect(packageWindow.used).toBeUndefined();
-  expect(packageWindow.resetsAt).toBeUndefined();
-  expect(usage.windows[0]).toMatchObject({ name: 'Total credits', amount: 125, limit: 1200, unit: 'credits' });
-  expect(usage.windows[0].runsOutAt).toBeUndefined();
-  expect(usage.windows.find(w => w.name === 'Add-on credits').resetsAt).toBeUndefined();
-});
-
-test('Qoder keeps fractional package remainder and units without summing overlapping pools', () => {
-  const usage = qoderUsage({ dedicated_resource_packages: [
-    { name: 'Derived', total: 100.125, used: 10.0625, expires_at: future / 1000 },
-    { name: 'Official', total: 100, used: 5, remaining: 70.125, expiresAt: future },
-    { name: 'Tokens', remaining: 500000, unit: 'tokens', expiresAt: future },
-  ] });
-  expect(usage.windows).toHaveLength(3);
-  expect(usage.windows[0]).toMatchObject({ amount: 10.0625, limit: 100.125, balance: 90.0625, runsOut: 90.0625, unit: 'credits', runsOutAt: '2100-01-01T00:00:00.000Z' });
-  expect(usage.windows[0].display).toBe('10.0625 / 100.125 credits');
-  expect(usage.windows[1]).toMatchObject({ balance: 70.125, runsOut: 70.125 });
-  expect(usage.windows[2]).toMatchObject({ balance: 500000, runsOut: 500000, unit: 'tokens' });
-  expect(usage.windows.some(w => w.name === 'Total credits')).toBe(false);
-});
-
-test('Qoder unknown or sentinel expiry is not replaced by a plan renewal', () => {
-  const usage = qoderUsage({ expiresAt: '2099-01-01T00:00:00Z', dedicatedResourcePackages: [
-    { name: 'Missing', remaining: 20.125 },
-    { name: 'Sentinel', remaining: 30.0625, expiresAt: '9999-01-01T00:00:00Z' },
-    { name: 'Numeric sentinel', remaining: 15.125, expiresAt: 253402214400000 },
-    { name: 'Invalid', remaining: 40, expires_at: 'unknown' },
-  ] });
-  expect(usage.windows.map(w => w.balance)).toEqual([20.125, 30.0625, 15.125, 40]);
-  for (const window of usage.windows) {
-    expect(window.runsOutAt).toBeUndefined();
-    expect(window.runsOut).toBeUndefined();
-    expect(window.resetsAt).toBeUndefined();
-  }
-});
-
-test('Qoder excludes expired, unavailable, and grant-only package records', () => {
-  const usage = qoderUsage({ dedicatedResourcePackages: [
-    { name: 'Expired', remaining: 999, expiresAt: '2000-01-01T00:00:00Z' },
-    { name: 'Unavailable', remaining: 200, available: false, expiresAt: future },
-    { name: 'Grant only', total: 500, expiresAt: future },
-    { name: 'Known zero', remaining: 0, expiresAt: future },
-  ] });
-  expect(usage.windows).toHaveLength(1);
-  expect(usage.windows[0]).toMatchObject({ name: 'Known zero', balance: 0, unit: 'credits' });
 });
 
 test('native host roundtrip preserves Loomy precise balance and percentage', async () => {

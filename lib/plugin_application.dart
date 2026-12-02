@@ -10,7 +10,6 @@ import 'native_legacy_sources.dart';
 import 'native_zcode_activity.dart';
 import 'pinned_bun.dart';
 import 'plugin_accounts.dart';
-import 'plugin_credential_preparation.dart';
 import 'plugin_installation.dart';
 import 'plugin_migration.dart';
 import 'plugin_model_service.dart';
@@ -78,10 +77,6 @@ class PluginApplication {
         backup: NativeAccountDocumentStore('PluginMigration'),
         facts: facts,
         retireSources: sources.retire,
-        prepareCredential: PluginCredentialPreparation(
-          bun,
-          '${installation.codePath}/migrate.mjs',
-        ).call,
       ).run(sources.read);
       accounts = PluginAccounts(
         runtime: runtime,

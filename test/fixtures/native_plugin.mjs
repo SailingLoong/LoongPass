@@ -1,3 +1,5 @@
+import { get } from 'node:http';
+
 let aborted = 0;
 export const FixturePlugin = async (_, options = {}) => ({
   auth: {
@@ -6,7 +8,15 @@ export const FixturePlugin = async (_, options = {}) => ({
       type: 'oauth', label: 'Synthetic authorization',
       authorize: async () => ({url: 'https://fixture.invalid/login', method: 'auto',
         callback: async () => {
-          await new Promise(resolve => setTimeout(resolve, 80));
+          if (options.callbackURL) {
+            // Model an external callback that can still succeed after the host aborts.
+            await new Promise((resolve, reject) => {
+              get(options.callbackURL, response => {
+                response.resume();
+                response.on('end', resolve).on('error', reject);
+              }).on('error', reject);
+            });
+          }
           return {type: 'success', uid: 'signed-in', accountId: 'Synthetic',
             access: 'signed-access', refresh: '', expires: 0};
         },

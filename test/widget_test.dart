@@ -35,23 +35,9 @@ Future<void> openInvitation(WidgetTester tester, String platform) async {
 
 void main() {
   testDesktopWidgets(
-    'invitation settings remain isolated and survive navigation',
+    'WorkBuddy invitation settings save and survive navigation',
     (tester) async {
       await desktop(tester);
-      await openInvitation(tester, 'qoderCn');
-      expect(find.text('n1SqSmAhYt8nJKTkFM2QyB5IJ0DWROl3'), findsOneWidget);
-      await tester.enterText(
-        find.byKey(const Key('qoderCn-invitation-code')),
-        'custom-qoder-code',
-      );
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(
-        find.byKey(const Key('qoderCn-invitation-save')),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('qoderCn-invitation-save')));
-      await tester.pumpAndSettle();
-      expect(find.text('邀请码已保存'), findsOneWidget);
       await openInvitation(tester, 'workbuddy');
       expect(find.text('3wu5mr8ye2b0'), findsOneWidget);
       await tester.enterText(
@@ -63,8 +49,9 @@ void main() {
       expect(find.byKey(const Key('workbuddy-invitation-code')), findsNothing);
       await openInvitation(tester, 'workbuddy');
       expect(find.text('unsaved-workbuddy'), findsOneWidget);
-      await openInvitation(tester, 'qoderCn');
-      expect(find.text('custom-qoder-code'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('workbuddy-invitation-save')));
+      await tester.pumpAndSettle();
+      expect(find.text('邀请码已保存'), findsOneWidget);
     },
   );
 

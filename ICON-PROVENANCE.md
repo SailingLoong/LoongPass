@@ -22,7 +22,6 @@ The artwork is not recolored or redrawn. The original set was checked on 2026-11
 | --- | --- |
 | `workbuddy.png` | [WorkBuddy](https://www.workbuddy.cn/), official macOS app 5.9.3, `Contents/Resources/icon.icns` |
 | `zcode.png` | [ZCode](https://zcode.z.ai/), official macOS app 3.17.2 (3.17.2.9661), `Contents/Resources/icon.icns` |
-| `qoder.png` | [Qoder](https://qoder.com/), official macOS app 0.4.8, `Contents/Resources/icon.icns` |
 | `minimax.png` | [MiniMax Code](https://agent.minimax.io/), official macOS app 3.1.10 (3.1.10.206), `Contents/Resources/icon.icns` |
 | `trae.png` | [TRAE CN](https://www.trae.cn/), official macOS app 3.4.11, `Contents/Resources/Trae CN.icns` |
 | `loomy.png` | [Official Loomy website icon](https://loomy.xunfei.cn/icon.png?5f7e7b8be5d4c76b), retrieved through its [image endpoint](https://loomy.xunfei.cn/_next/image?url=%2Ficon.png&w=128&q=75) |

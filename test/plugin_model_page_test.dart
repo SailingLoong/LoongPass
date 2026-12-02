@@ -139,7 +139,7 @@ void main() {
           ],
         );
         final accounts = WorkspaceFixtureAccounts()
-          ..accounts.removeWhere((a) => a.provider != 'qoder')
+          ..accounts.removeWhere((a) => a.provider != 'minimax-code-global')
           ..accounts.add(loomy);
         final store = MemoryAccountStore('model-access');
         var service = PluginModelService(accounts: accounts, store: store);
@@ -533,7 +533,7 @@ void main() {
         expect(find.text('MiniMax-M3'), findsNothing);
         await tester.enterText(
           find.byKey(const Key('model-search')),
-          'MiniMax',
+          'M3',
         );
         await tester.pumpAndSettle();
         expect(find.text('MiniMax-M3'), findsOneWidget);

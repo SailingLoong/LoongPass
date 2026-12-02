@@ -220,7 +220,7 @@ Future<void> inspectModelReturn(
   await capture('detail');
   final sourceName = find.text('日常账号 14');
   expect(sourceName, findsNothing);
-  await tapInPage(find.text('Qoder CN · 套餐待核实'));
+  await tapInPage(find.text('MiniMax CN · 套餐待核实'));
   await tapInPage(sourceName);
   final account = key('account-detail-page');
   expect(find.descendant(of: account, matching: sourceName), findsOneWidget);

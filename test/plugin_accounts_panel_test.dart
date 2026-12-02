@@ -376,18 +376,18 @@ void main() {
       final accounts = _Accounts(
         _Runtime(),
         providers: {
-          'qoder-cn': {'checkin': true, 'checkinStatus': true},
+          'minimax-code': {'checkin': true, 'checkinStatus': true},
           'loomy': {'checkin': true},
           'trae-cn': {'checkin': false},
         },
         rows: [
-          snapshot('submitted', 'qoder-cn', {
+          snapshot('submitted', 'minimax-code', {
             'status': 'pending',
             'attemptId': 'attempt',
             'submittedAt': 123,
             'history': [],
           }),
-          snapshot('observation', 'qoder-cn', {
+          snapshot('observation', 'minimax-code', {
             'status': 'unavailable',
             'outcome': 'unknown',
             'observedAt': 123,
@@ -399,11 +399,11 @@ void main() {
           }),
           snapshot('shared-device', 'zcode', {'status': 'devicePending'}),
           snapshot('missing-device', 'zcode', {'status': 'device_required'}),
-          snapshot('ineligible', 'qoder-cn', {
+          snapshot('ineligible', 'minimax-code', {
             'status': 'unavailable',
             'outcome': 'ineligible',
           }),
-          snapshot('no-evidence', 'qoder-cn', {
+          snapshot('no-evidence', 'minimax-code', {
             'status': 'unavailable',
             'history': [],
           }),
@@ -419,10 +419,10 @@ void main() {
             'status': 'unavailable',
             'outcome': 'unknown',
           }),
-          snapshot('expired', 'qoder-cn', {
+          snapshot('expired', 'minimax-code', {
             'status': 'pending',
           }, error: 'authorization_required'),
-          snapshot('missing-uid', 'qoder-cn', {'status': 'pending'}, uid: ''),
+          snapshot('missing-uid', 'minimax-code', {'status': 'pending'}, uid: ''),
         ],
       );
       final registry = AccountWorkspaceRegistry();
@@ -437,7 +437,7 @@ void main() {
               children: [
                 WorkspaceActivityPage(registry: registry),
                 for (final app in [
-                  ManagedApp.qoderCn,
+                  ManagedApp.minimaxCn,
                   ManagedApp.zcode,
                   ManagedApp.loomy,
                   ManagedApp.traeCn,
@@ -536,7 +536,7 @@ void main() {
       await tester.tap(find.text('核验结果'));
       await tester.pump();
       await tester.pump();
-      expect(rewards.refreshedKey, 'qoder-cn#submitted');
+      expect(rewards.refreshedKey, 'minimax-code#submitted');
       expect(entry('submitted').resolution, isNull);
       expect(rewards.refreshes, 1);
       expect(rewards.claims, 0);
@@ -1492,10 +1492,6 @@ void main() {
     (
       app: ManagedApp.workbuddy,
       url: 'https://www.workbuddy.cn/events/invite/?inviteCode=custom-code',
-    ),
-    (
-      app: ManagedApp.qoderCn,
-      url: 'https://qoder.cn/activities?referral_code=custom-code',
     ),
   ]) {
     testDesktopWidgets(

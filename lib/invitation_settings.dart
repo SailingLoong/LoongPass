@@ -27,12 +27,6 @@ class InvitationSettings extends ChangeNotifier {
       path: '/events/invite/',
       parameter: 'inviteCode',
     ),
-    ManagedApp.qoderCn: (
-      defaultCode: 'n1SqSmAhYt8nJKTkFM2QyB5IJ0DWROl3',
-      host: 'qoder.cn',
-      path: '/activities',
-      parameter: 'referral_code',
-    ),
   };
   static Iterable<ManagedApp> get platforms => _programs.keys;
   final ManagedApp app;

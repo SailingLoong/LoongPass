@@ -30,20 +30,16 @@ bool FlutterWindow::OnCreate() {
   authorization_ = std::make_unique<loongpass::NativeAuthorization>(GetHandle());
   codex_accounts_ = std::make_unique<loongpass::codex::Accounts>(GetHandle());
   updater_ = std::make_unique<loongpass::NativeUpdater>(GetHandle(), flutter_controller_->engine()->messenger());
-  for (const auto& name : {"files", "qoder-accounts"}) {
-    auto channel = std::make_unique<flutter::MethodChannel<loongpass::Value>>(
-        flutter_controller_->engine()->messenger(),
-        std::string("com.sailingloong.loongpass/") + name,
-        &flutter::StandardMethodCodec::GetInstance());
-    channel->SetMethodCallHandler([this, name = std::string(name)](
-        const loongpass::Call& call, std::unique_ptr<loongpass::Result> result) {
-      if (loongpass::HandleStorageCall(name, call, result)) return;
-      if (name == "files" && codex_accounts_->Handle(call, result)) return;
-      if (name == "files" && authorization_->Handle(call, result)) return;
-      result->NotImplemented();
-    });
-    channels_.push_back(std::move(channel));
-  }
+  files_channel_ = std::make_unique<flutter::MethodChannel<loongpass::Value>>(
+      flutter_controller_->engine()->messenger(), "com.sailingloong.loongpass/files",
+      &flutter::StandardMethodCodec::GetInstance());
+  files_channel_->SetMethodCallHandler([this](
+      const loongpass::Call& call, std::unique_ptr<loongpass::Result> result) {
+    if (loongpass::HandleStorageCall(call, result)) return;
+    if (codex_accounts_->Handle(call, result)) return;
+    if (authorization_->Handle(call, result)) return;
+    result->NotImplemented();
+  });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -62,7 +58,7 @@ void FlutterWindow::OnDestroy() {
   codex_accounts_.reset();
   updater_.reset();
   authorization_.reset();
-  channels_.clear();
+  files_channel_.reset();
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

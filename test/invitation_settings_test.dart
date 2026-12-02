@@ -7,41 +7,6 @@ import '../lib/managed_app.dart';
 
 void main() {
   test(
-    'Qoder CN uses the official referral parameter and its own saved override',
-    () async {
-      String? stored;
-      InvitationSettings open() => InvitationSettings(
-        ManagedApp.qoderCn,
-        read: () async => stored,
-        write: (value) async => stored = value,
-      );
-      final qoder = open();
-      addTearDown(qoder.dispose);
-      await qoder.load();
-      expect(
-        qoder.url.toString(),
-        'https://qoder.cn/activities?referral_code=n1SqSmAhYt8nJKTkFM2QyB5IJ0DWROl3',
-      );
-      await qoder.save('custom-code');
-      final restored = open();
-      addTearDown(restored.dispose);
-      await restored.load();
-      expect(
-        restored.url.toString(),
-        'https://qoder.cn/activities?referral_code=custom-code',
-      );
-      await restored.save('');
-      expect(
-        restored.url.queryParameters['referral_code'],
-        'n1SqSmAhYt8nJKTkFM2QyB5IJ0DWROl3',
-      );
-      final workbuddy = InvitationSettings(ManagedApp.workbuddy);
-      addTearDown(workbuddy.dispose);
-      expect(workbuddy.url.queryParameters['inviteCode'], '3wu5mr8ye2b0');
-    },
-  );
-
-  test(
     'failed settings read stays unavailable until a successful retry',
     () async {
       var fail = true;
