@@ -153,7 +153,6 @@ class PluginModelService extends ChangeNotifier {
   static String? _legacyProvider(Object? scope) => switch (scope) {
     'MiniMax-cn' => 'minimax-cn',
     'MiniMax-global' => 'minimax-global',
-    'Qoder-cn' => 'qoder-cn',
     'WorkBuddy' => 'workbuddy-cn',
     'ZCode' => 'zcode-bigmodel',
     'RewardChannels' => 'loomy',

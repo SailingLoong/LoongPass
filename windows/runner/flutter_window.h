@@ -12,7 +12,6 @@
 #include "codex_accounts.h"
 #include <flutter/method_channel.h>
 #include <flutter/encodable_value.h>
-#include <vector>
 
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
@@ -37,7 +36,7 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<loongpass::NativeAuthorization> authorization_;
   std::unique_ptr<loongpass::NativeUpdater> updater_;
   std::unique_ptr<loongpass::codex::Accounts> codex_accounts_;
-  std::vector<std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>> channels_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> files_channel_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

@@ -73,9 +73,11 @@ void main() {
       expect(selected, isNull);
       await tester.tap(find.text('添加账号'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Qoder CN'));
+      expect(find.text('Qoder CN'), findsNothing);
+      expect(find.text('Qoder'), findsNothing);
+      await tester.tap(find.text('MiniMax CN'));
       await tester.pumpAndSettle();
-      expect(selected, ManagedApp.qoderCn);
+      expect(selected, ManagedApp.minimaxCn);
     },
   );
   testDesktopWidgets('account deep link reveals the exact paginated account', (
@@ -90,7 +92,7 @@ void main() {
     addTearDown(registry.dispose);
     var operations = 0;
     final source = Object();
-    registry.publish(ManagedApp.qoderCn, source, [
+    registry.publish(ManagedApp.minimaxCn, source, [
       for (var i = 0; i < 15; i++)
         AccountTableEntry(
           id: '$i',
@@ -102,7 +104,7 @@ void main() {
           onActivate: () => operations++,
         ),
     ]);
-    registry.publish(ManagedApp.qoder, Object(), const [
+    registry.publish(ManagedApp.minimax, Object(), const [
       AccountTableEntry(
         id: '14',
         label: 'Global 14',
@@ -123,15 +125,15 @@ void main() {
     await tester.enterText(find.byKey(const Key('account-search')), 'missing');
     await tester.pumpAndSettle();
     expect(find.text('没有匹配的账号。'), findsOneWidget);
-    expect(page.currentState!.revealAccount('qoderCn/14'), isTrue);
+    expect(page.currentState!.revealAccount('minimaxCn/14'), isTrue);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('account-qoderCn/14')), findsOneWidget);
+    expect(find.byKey(const Key('account-minimaxCn/14')), findsOneWidget);
     expect(find.text('Account 0'), findsNothing);
-    final target = tester.getRect(find.byKey(const Key('account-qoderCn/14')));
+    final target = tester.getRect(find.byKey(const Key('account-minimaxCn/14')));
     expect(target.top, greaterThanOrEqualTo(0));
     expect(target.bottom, lessThanOrEqualTo(600));
     expect(operations, 0);
-    await tester.tap(find.byKey(const Key('account-qoderCn/14')));
+    await tester.tap(find.byKey(const Key('account-minimaxCn/14')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('account-detail-page')), findsOneWidget);
     await openQuota(tester);
@@ -139,13 +141,13 @@ void main() {
     expect(find.text('Global details'), findsNothing);
     await back(tester);
     await back(tester);
-    expect(page.currentState!.revealAccount('qoderCn/0'), isTrue);
+    expect(page.currentState!.revealAccount('minimaxCn/0'), isTrue);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('account-qoderCn/0')), findsOneWidget);
+    expect(find.byKey(const Key('account-minimaxCn/0')), findsOneWidget);
     expect(find.text('Account 14'), findsNothing);
-    registry.publish(ManagedApp.qoderCn, source, []);
+    registry.publish(ManagedApp.minimaxCn, source, []);
     await tester.pumpAndSettle();
-    expect(page.currentState!.revealAccount('qoderCn/14'), isFalse);
+    expect(page.currentState!.revealAccount('minimaxCn/14'), isFalse);
     expect(operations, 0);
     expect(tester.takeException(), isNull);
   });
@@ -262,7 +264,7 @@ void main() {
       final source = Object();
       var checks = 0;
       void publish({required bool available}) => registry.publish(
-        ManagedApp.qoderCn,
+        ManagedApp.minimaxCn,
         source,
         [
           AccountTableEntry(
@@ -288,7 +290,7 @@ void main() {
       expect(find.text('核验结果'), findsNothing);
       await tester.tap(
         find.descendant(
-          of: find.byKey(const Key('home-task-qoderCn/pending')),
+          of: find.byKey(const Key('home-task-minimaxCn/pending')),
           matching: find.text('领取回执未确认'),
         ),
       );
@@ -339,8 +341,8 @@ void main() {
           home: Scaffold(
             body: Stack(
               children: [
-                Offstage(child: platform(ManagedApp.qoderCn, 'CN account')),
-                Offstage(child: platform(ManagedApp.qoder, 'Global account')),
+                Offstage(child: platform(ManagedApp.minimaxCn, 'CN account')),
+                Offstage(child: platform(ManagedApp.minimax, 'Global account')),
                 WorkspaceAccountsPage(registry: registry),
               ],
             ),
@@ -348,15 +350,15 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('account-qoderCn/same-id')), findsOneWidget);
-      expect(find.byKey(const Key('account-qoder/same-id')), findsOneWidget);
+      expect(find.byKey(const Key('account-minimaxCn/same-id')), findsOneWidget);
+      expect(find.byKey(const Key('account-minimax/same-id')), findsOneWidget);
       expect(find.text('880 积分'), findsNWidgets(2));
       source.value = '940 积分';
       await tester.pumpAndSettle();
       expect(find.text('880 积分'), findsNothing);
       expect(find.text('940 积分'), findsNWidgets(2));
       expect(operations, 0);
-      await tester.tap(find.byKey(const Key('account-qoderCn/same-id')));
+      await tester.tap(find.byKey(const Key('account-minimaxCn/same-id')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('account-detail-page')), findsOneWidget);
       await openQuota(tester);

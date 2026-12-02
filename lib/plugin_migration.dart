@@ -13,14 +13,11 @@ class PluginMigration {
     required this.backup,
     required this.facts,
     required this.retireSources,
-    this.prepareCredential,
   }) : credentials = PluginCredentials(runtime);
   final PluginRuntime runtime;
   final PluginCredentials credentials;
   final AccountDocumentStore backup, facts;
   final Future<void> Function(Map<String, dynamic>) retireSources;
-  final Future<Map<String, dynamic>?> Function(MigratedPluginAccount)?
-  prepareCredential;
 
   Future<void> run(Future<Map<String, dynamic>> Function() readSources) async {
     final metadata = await facts.read();
@@ -47,23 +44,10 @@ class PluginMigration {
     }
     final sources = frozen.data['sources'] as Map<String, dynamic>;
     final accounts = convertPluginAccounts(sources);
+    // Older interrupted migrations may already have a prepared grant.
     final prepared = Map<String, dynamic>.from(
       frozen.data['prepared'] as Map? ?? {},
     );
-    for (final account in accounts) {
-      if (account.auth == null || prepared.containsKey(account.key)) continue;
-      if (account.provider == 'qoder' && prepareCredential == null) {
-        throw StateError('Qoder global requires native job-token acquisition');
-      }
-      prepared[account.key] = prepareCredential == null
-          ? account.auth
-          : await prepareCredential!(account);
-      await backup.write(frozen.revision, {
-        ...frozen.data,
-        'prepared': prepared,
-      });
-      frozen = await backup.read();
-    }
     if (frozen.data['retired'] != true) {
       await credentials.all();
       await retireSources(sources);
@@ -78,7 +62,9 @@ class PluginMigration {
           (current['uid'] != account.auth?['uid'] || account.auth == null)) {
         throw const FormatException('Native identity conflicts with migration');
       }
-      final auth = prepared[account.key];
+      final auth = prepared.containsKey(account.key)
+          ? prepared[account.key]
+          : account.auth;
       if (current == null && auth != null) {
         await runtime.call('import', {
           'provider': account.provider,

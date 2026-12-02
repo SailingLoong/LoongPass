@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -362,143 +361,6 @@ Json VaultOperation(FileOwner& file, const std::string& method,
   return true;
 }
 
-std::string Base64Url(const std::vector<unsigned char>& bytes) {
-  static constexpr char alphabet[] =
-      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-  std::string output;
-  uint32_t accumulator = 0;
-  int bits = 0;
-  for (const auto byte : bytes) {
-    accumulator = (accumulator << 8) | byte;
-    bits += 8;
-    while (bits >= 6) {
-      bits -= 6;
-      output += alphabet[(accumulator >> bits) & 63];
-    }
-  }
-  if (bits > 0) output += alphabet[(accumulator << (6 - bits)) & 63];
-  return output;
-}
-
-std::vector<unsigned char> Sha256(const std::string& text) {
-  BCRYPT_ALG_HANDLE algorithm = nullptr;
-  Require(BCryptOpenAlgorithmProvider(
-      &algorithm, BCRYPT_SHA256_ALGORITHM, nullptr, 0) >= 0);
-  std::vector<unsigned char> output(32);
-  const auto status = BCryptHash(
-      algorithm, nullptr, 0,
-      reinterpret_cast<PUCHAR>(const_cast<char*>(text.data())),
-      static_cast<ULONG>(text.size()), output.data(),
-      static_cast<ULONG>(output.size()));
-  BCryptCloseAlgorithmProvider(algorithm, 0);
-  Require(status >= 0);
-  return output;
-}
-
-std::string Uuid() {
-  auto hex = RandomHex(16);
-  hex[12] = '4';
-  const int variant = hex[16] <= '9' ? hex[16] - '0' : hex[16] - 'a' + 10;
-  hex[16] = "89ab"[variant & 3];
-  return hex.substr(0, 8) + "-" + hex.substr(8, 4) + "-" +
-         hex.substr(12, 4) + "-" + hex.substr(16, 4) + "-" + hex.substr(20);
-}
-
-bool IsUuid(const Json& value) {
-  if (!value.is_string()) return false;
-  const auto text = value.get<std::string>();
-  if (text.size() != 36) return false;
-  for (size_t index = 0; index < text.size(); ++index) {
-    const auto c = text[index];
-    if (index == 8 || index == 13 || index == 18 || index == 23) {
-      if (c != '-') return false;
-    } else if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') ||
-                 (c >= 'A' && c <= 'F'))) {
-      return false;
-    }
-  }
-  return true;
-}
-
-struct QoderGrant {
-  std::string state, region;
-  std::chrono::steady_clock::time_point expires;
-};
-std::map<std::string, QoderGrant> qoder_grants;
-
-Json NewQoderGrant(FileOwner& file, const std::string& region) {
-  const auto now = std::chrono::steady_clock::now();
-  for (auto item = qoder_grants.begin(); item != qoder_grants.end();) {
-    if (item->second.expires <= now) item = qoder_grants.erase(item);
-    else ++item;
-  }
-  Require(qoder_grants.size() < 64);
-  auto installation = file.Read("installation.json");
-  if (installation.is_null()) installation = Json::object();
-  if (!installation.contains("machineId")) {
-    installation["machineId"] = Uuid();
-    file.Write(installation, "installation.json");
-  }
-  Require(IsUuid(installation.at("machineId")));
-  std::vector<unsigned char> entropy(32);
-  Require(BCryptGenRandom(nullptr, entropy.data(),
-                          static_cast<ULONG>(entropy.size()),
-                          BCRYPT_USE_SYSTEM_PREFERRED_RNG) >= 0);
-  const auto verifier = Base64Url(entropy);
-  SecureZeroMemory(entropy.data(), entropy.size());
-  const auto challenge = Base64Url(Sha256(verifier));
-  const auto nonce = Uuid();
-  qoder_grants.emplace(nonce, QoderGrant{
-      "waiting", region, now + std::chrono::minutes(5)});
-  return {{"verifier", verifier}, {"challenge", challenge}, {"nonce", nonce},
-          {"machineId", installation.at("machineId")}};
-}
-
-Json QoderOperation(FileOwner& file, const std::string& method,
-                    const Json& args) {
-  const auto region = Text(args.at("region"));
-  Require(region == "cn" || region == "global");
-  if (method == "newGrant") return NewQoderGrant(file, region);
-  if (method == "cancelGrant") {
-    const auto nonce = Text(args.at("nonce"));
-    const auto found = qoder_grants.find(nonce);
-    if (found == qoder_grants.end()) return {{"status", "cancelled"}};
-    auto& grant = found->second;
-    Require(grant.region == region);
-    if (grant.state != "completed" && grant.state != "unknown")
-      grant.state = "cancelled";
-    return {{"status", grant.state}};
-  }
-  Require(method == "read" || method == "compareAndSet" ||
-          method == "commitGrant");
-  QoderGrant* grant = nullptr;
-  if (method == "commitGrant") {
-    const auto found = qoder_grants.find(Text(args.at("nonce")));
-    Require(found != qoder_grants.end());
-    grant = &found->second;
-    Require(grant->state == "waiting" && grant->region == region &&
-            grant->expires > std::chrono::steady_clock::now());
-  }
-  const auto current = ReadEnvelope(file, kVaultLimit);
-  const auto revision = Integer(current.at("revision"), 0,
-      (std::numeric_limits<int64_t>::max)() - 1);
-  if (method == "read")
-    return {{"revision", revision}, {"payload", current.at("payload")}};
-  const auto expected = Integer(args.at("expectedRevision"));
-  Require(expected == revision &&
-          expected < (std::numeric_limits<int64_t>::max)() - 1);
-  const auto payload = Text(args.at("payload"));
-  Require(payload.size() <= kVaultLimit && Json::parse(payload).is_object());
-  const Json replacement = {{"revision", expected + 1}, {"payload", payload}};
-  Require(replacement.dump().size() <= kVaultLimit);
-  if (grant) grant->state = "unknown";
-  file.Write(replacement, "accounts.json", kVaultLimit);
-  const auto saved = ReadEnvelope(file, kVaultLimit);
-  Require(saved.at("revision") == expected + 1 && saved.at("payload") == payload);
-  if (grant) grant->state = "completed";
-  return {{"revision", expected + 1}};
-}
-
 const std::set<std::string> kDocumentScopes = {
     "MiniMax-cn", "MiniMax-global", "TRAE-cn", "ZCode", "RewardChannels",
     "ModelService", "PluginRuntime", "PluginAccounts", "PluginMigration"};
@@ -508,7 +370,6 @@ bool workbuddy_journal_prepared = false;
 FileOwner& Store(const std::string& scope) {
   static std::map<std::string, std::unique_ptr<FileOwner>> files;
   Require(kDocumentScopes.count(scope) != 0 ||
-          scope == "Qoder-cn" || scope == "Qoder-global" ||
           scope == "WorkBuddy" || scope == "WorkBuddy-switch");
   auto found = files.find(scope);
   if (found == files.end())
@@ -638,7 +499,7 @@ std::filesystem::path ApplicationDataRoot() {
   return application.root();
 }
 
-bool HandleStorageCall(const std::string& channel, const Call& call,
+bool HandleStorageCall(const Call& call,
                        std::unique_ptr<Result>& result) {
   const auto& method = call.method_name();
   static const std::set<std::string> documents = {
@@ -646,14 +507,10 @@ bool HandleStorageCall(const std::string& channel, const Call& call,
   static const std::set<std::string> vault = {
       "listWorkBuddyVaultKeys", "readWorkBuddyVault",
       "compareExchangeWorkBuddyVault"};
-  static const std::set<std::string> qoder = {
-      "newGrant", "cancelGrant", "read", "compareAndSet", "commitGrant"};
-  const bool is_vault = channel == "files" && vault.count(method) != 0;
-  const bool is_journal = channel == "files" &&
-      (method == "prepareWorkBuddyJournal" || method == "syncWorkBuddyJournal");
-  const bool is_document = channel == "files" && documents.count(method) != 0;
-  const bool is_qoder = channel == "qoder-accounts" && qoder.count(method) != 0;
-  if (!is_vault && !is_journal && !is_document && !is_qoder) return false;
+  const bool is_vault = vault.count(method) != 0;
+  const bool is_journal = method == "prepareWorkBuddyJournal" || method == "syncWorkBuddyJournal";
+  const bool is_document = documents.count(method) != 0;
+  if (!is_vault && !is_journal && !is_document) return false;
   try {
     std::lock_guard<std::mutex> guard(storage_mutex);
     auto args = Decode(call.arguments());
@@ -672,10 +529,6 @@ bool HandleStorageCall(const std::string& channel, const Call& call,
         return true;
       }
       reply = VaultOperation(Store("WorkBuddy"), method, args);
-    } else if (is_qoder) {
-      const auto region = Text(args.at("region"));
-      Require(region == "cn" || region == "global");
-      reply = QoderOperation(Store("Qoder-" + region), method, args);
     } else if (method == "prepareWorkBuddyJournal") {
       auto& file = Store("WorkBuddy");
       file.PrepareJournal();

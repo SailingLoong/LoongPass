@@ -111,7 +111,6 @@ class _Harness {
     bool checkinStatus = true,
     bool interactive = false,
     String provider = 'fixture',
-    bool nativeQoder = false,
     List<String> additionalProviders = const [],
   }) async {
     final directory = await Directory.systemTemp.createTemp(
@@ -162,15 +161,9 @@ class _Harness {
         for (final id in [provider, ...additionalProviders])
           {
             'spec': 'synthetic',
-            'target': nativeQoder
-                ? File('test/fixtures/qoder_campaign_journal.mjs').absolute.path
-                : plugin.path,
+            'target': plugin.path,
             'options': {
               'provider': id,
-              if (nativeQoder)
-                'qoderPlugin': File(
-                  '${Platform.environment['LOONGPASS_CHECKIN_RUNTIME'] ?? 'runtime'}/vendor/plugins/qoder/index.mjs',
-                ).absolute.path,
               'checkin': checkin,
               'checkinStatus': checkinStatus,
               'interactive': interactive,
@@ -243,7 +236,6 @@ void main() {
     bool checkinStatus = true,
     bool interactive = false,
     String provider = 'fixture',
-    bool nativeQoder = false,
     List<String> additionalProviders = const [],
   }) async {
     final h = await _Harness.open(
@@ -252,7 +244,6 @@ void main() {
       checkinStatus: checkinStatus,
       interactive: interactive,
       provider: provider,
-      nativeQoder: nativeQoder,
       additionalProviders: additionalProviders,
     );
     opened.add(h);
@@ -269,7 +260,7 @@ void main() {
   test(
     'starting with a legacy enabled account only observes the claim window',
     () async {
-      final harness = await open(provider: 'qoder-cn');
+      final harness = await open(provider: 'minimax-code');
       await harness.accounts.edit((data) {
         data['accounts'][harness.key]['automatic'] = true;
       });
@@ -291,21 +282,21 @@ void main() {
   );
 
   testDesktopWidgets(
-    'overview and sidebar share an explicitly started Qoder batch',
+    'overview and sidebar share an explicitly started regional batch',
     (tester) async {
       final harness = (await tester.runAsync(
-        () => open(provider: 'qoder-cn', additionalProviders: ['qoder']),
+        () => open(provider: 'minimax-code', additionalProviders: ['minimax-code-global']),
       ))!;
       final domestic = harness.key;
       final global = (await tester.runAsync(
-        () => harness.addSlot('global', providerId: 'qoder'),
+        () => harness.addSlot('global', providerId: 'minimax-code-global'),
       ))!;
       final registry = AccountWorkspaceRegistry();
       final navigation = GlobalKey<AppWorkspaceState>();
       addTearDown(registry.dispose);
       for (final (app, key) in [
-        (ManagedApp.qoderCn, domestic),
-        (ManagedApp.qoder, global),
+        (ManagedApp.minimaxCn, domestic),
+        (ManagedApp.minimax, global),
       ]) {
         registry.publish(app, harness, [
           AccountTableEntry(
@@ -344,8 +335,8 @@ void main() {
       await tester.tap(find.byKey(const Key('nav-activity')));
       await tester.pumpAndSettle();
       expect(find.text('一键辅助签到（2）'), findsOneWidget);
-      expect(find.text('Demo Qoder CN'), findsOneWidget);
-      expect(find.text('Demo Qoder'), findsOneWidget);
+      expect(find.text('Demo MiniMax CN'), findsOneWidget);
+      expect(find.text('Demo MiniMax'), findsOneWidget);
       await tester.tap(find.byKey(const Key('nav-overview')));
       await tester.pumpAndSettle();
       expect(harness.hooks, isEmpty);
@@ -451,8 +442,8 @@ void main() {
     expect(h.reward.containsKey('credit'), false);
   });
 
-  test('Qoder receipt keeps the awarded credit expiry separate from the next campaign', () async {
-    final h = await open(provider: 'qoder-cn');
+  test('An account receipt keeps the awarded credit expiry separate from the next campaign', () async {
+    final h = await open(provider: 'minimax-code');
     await h.control({
       'reply': {
         'outcome': 'claimed',
@@ -469,162 +460,6 @@ void main() {
     expect(h.reward['creditExpiresAt'], '2026-12-20T06:30:00.125314Z');
     expect(h.reward.containsKey('buckets'), false);
   });
-
-  Map<String, dynamic> qoderCampaign(String id) {
-    final start = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000 - 3600;
-    return {
-      'campaignId': id,
-      'actionType': 'CLAIM_BENEFIT',
-      'claimStatus': 'CLAIMABLE',
-      'startAt': start,
-      'endAt': start + 7200,
-      'benefit': {'kind': 'CREDITS', 'amount': 125},
-      'expiresAt': '2027-01-01T00:00:00Z',
-    };
-  }
-
-  const qoderGrant = {
-    'status': 'CLAIMED',
-    'benefit': {'kind': 'CREDITS', 'amount': 3.125},
-    'expiresAt': '2026-12-20T06:30:00.125314Z',
-  };
-
-  test('Qoder reconciles a lost POST as held without recording the offer as a grant', () async {
-    final h = await open(provider: 'qoder-cn', nativeQoder: true);
-    final campaign = qoderCampaign('campaign-a');
-    await h.control({
-      'campaigns': [campaign],
-    });
-    await h.rewards.claim(h.key);
-    expect(h.reward['status'], 'pending');
-    final intent = h.reward['attemptId'];
-    final scope = h.reward['scope'];
-    expect(scope, isNotNull);
-
-    await h.control({
-      'campaigns': [
-        {...campaign, 'claimStatus': 'CLAIMED'},
-      ],
-    });
-    await h.rewards.refresh(h.key);
-    expect(h.hooks, hasLength(1));
-    expect(h.reward['status'], 'done');
-    expect(h.reward['scope'], scope);
-    expect(h.reward['attemptId'], intent);
-    for (final field in ['credit', 'unit', 'creditExpiresAt']) {
-      expect(h.reward.containsKey(field), false, reason: field);
-    }
-  });
-
-  test('Qoder keeps a prior POST amount and expiry when observing the same held campaign', () async {
-    final h = await open(provider: 'qoder-cn', nativeQoder: true);
-    final campaign = qoderCampaign('campaign-a');
-    await h.control({
-      'campaigns': [campaign],
-      'receipt': qoderGrant,
-    });
-    await h.rewards.claim(h.key);
-    final intent = h.reward['attemptId'];
-    h.now = DateTime.parse(h.reward['until']).add(const Duration(seconds: 1));
-
-    await h.control({
-      'campaigns': [
-        {...campaign, 'claimStatus': 'CLAIMED'},
-      ],
-    });
-    await h.rewards.refresh(h.key);
-    expect(h.hooks, hasLength(1));
-    expect(h.reward['attemptId'], intent);
-    expect(h.reward['status'], 'claimed');
-    expect(h.reward['credit'], 3.125);
-    expect(h.reward['unit'], 'credits');
-    expect(h.reward['creditExpiresAt'], '2026-12-20T06:30:00.125314Z');
-  });
-
-  for (final issued in [true, false]) {
-    test(
-      'Qoder ignores a stale offer after a confirmed ${issued ? 'issue' : 'hold'} and admits a distinct campaign',
-      () async {
-        final h = await open(provider: 'qoder-cn', nativeQoder: true);
-        final a = qoderCampaign('campaign-a');
-        final b = {...a, 'campaignId': 'campaign-b'};
-        await h.control({
-          'campaigns': [
-            {...a, 'claimStatus': issued ? 'CLAIMABLE' : 'CLAIMED'},
-          ],
-          'receipt': qoderGrant,
-        });
-        if (issued) {
-          await h.rewards.claim(h.key);
-        } else {
-          await h.rewards.refresh(h.key);
-        }
-        final confirmed = Map.of(h.reward);
-        h.now = DateTime.parse(h.reward['until'])
-            .add(const Duration(seconds: 1));
-        await h.control({
-          'campaigns': [a],
-          'receipt': qoderGrant,
-        });
-        await h.rewards.claim(h.key);
-        expect(h.hooks, hasLength(issued ? 1 : 0));
-        expect(h.reward, confirmed);
-
-        await h.control({
-          'campaigns': [b],
-          'receipt': qoderGrant,
-        });
-        await h.rewards.claim(h.key);
-        expect(h.hooks, hasLength(issued ? 2 : 1));
-        expect(h.hooks.last['path'], endsWith('/campaign-b/claim'));
-        expect(h.reward['credit'], 3.125);
-        expect(
-          (h.reward['history'] as List).single['scope'],
-          confirmed['scope'],
-        );
-        h.now = DateTime.parse(h.reward['until'])
-            .add(const Duration(seconds: 1));
-        await h.control({
-          'campaigns': [a],
-          'receipt': qoderGrant,
-        });
-        await h.rewards.claim(h.key);
-        expect(h.hooks, hasLength(issued ? 2 : 1));
-        expect(h.reward['scope'], confirmed['scope']);
-        expect(h.reward['credit'], issued ? 3.125 : null);
-      },
-    );
-  }
-
-  test(
-    'an unverified Qoder POST cannot authorize a replacement campaign',
-    () async {
-      for (final receipt in [
-        {'status': 'BLOCKED', 'failureCode': 'UNKNOWN'},
-        {...qoderGrant, 'campaignId': 'other'},
-      ]) {
-        final h = await open(provider: 'qoder-cn', nativeQoder: true);
-        final a = qoderCampaign('campaign-a');
-        await h.control({
-          'campaigns': [a],
-          'receipt': receipt,
-        });
-        await h.rewards.claim(h.key);
-        expect(h.reward['status'], 'pending');
-        expect(h.reward.containsKey('credit'), false);
-        await h.control({
-          'campaigns': [
-            {...a, 'campaignId': 'campaign-b'},
-          ],
-          'receipt': qoderGrant,
-        });
-        await h.rewards.claim(h.key);
-        expect(h.hooks, hasLength(1));
-        expect(h.reward['status'], 'pending');
-        expect(h.reward['scope'], contains('campaign-a'));
-      }
-    },
-  );
 
   test('a read-only inactive observation can become claimable within the same scope', () async {
     final h = await open();
@@ -644,85 +479,6 @@ void main() {
     expect(h.reward['status'], 'claimed');
     expect(h.hooks, hasLength(1));
   });
-
-  for (final changedBeforePost in [false, true]) {
-    test(
-      'Qoder settles ${changedBeforePost ? 'a campaign change before POST' : 'an explicitly inactive campaign'} and permits the next campaign',
-      () async {
-        final h = await open(provider: 'qoder-cn', nativeQoder: true);
-        final a = qoderCampaign('campaign-a');
-        final b = {...a, 'campaignId': 'campaign-b'};
-        final postCount = changedBeforePost ? 0 : 1;
-        await h.control({
-          'campaigns': [a],
-          if (changedBeforePost) 'dispatchCampaigns': [b],
-          'receipt': {
-            ...qoderGrant,
-            'status': 'BLOCKED',
-            'failureCode': 'CAMPAIGN_NOT_ACTIVE',
-            'campaignId': 'campaign-a',
-          },
-        });
-        await h.rewards.claim(h.key);
-        expect(h.hooks, hasLength(postCount));
-        expect(h.reward['status'], 'inactive');
-        final closedScope = h.reward['scope'];
-        expect(closedScope, contains('campaign-a'));
-        expect(h.reward['dispatched'], changedBeforePost ? false : null);
-        expect(h.reward.containsKey('credit'), false);
-        expect(h.reward.containsKey('creditExpiresAt'), false);
-
-        h.now = DateTime.now().toUtc().add(const Duration(seconds: 1));
-        await h.control({
-          'campaigns': [a],
-          'receipt': qoderGrant,
-        });
-        await h.rewards.claim(h.key);
-        expect(h.hooks, hasLength(1));
-        expect(h.reward['status'], changedBeforePost ? 'claimed' : 'inactive');
-        if (changedBeforePost) {
-          expect((h.reward['history'] as List).single['dispatched'], false);
-          h.now = DateTime.parse(h.reward['until'])
-              .add(const Duration(seconds: 1));
-        }
-
-        await h.control({
-          'campaigns': [b],
-          'receipt': qoderGrant,
-        });
-        await h.rewards.claim(h.key);
-        expect(h.hooks, hasLength(2));
-        expect(h.hooks.last['path'], endsWith('/campaign-b/claim'));
-        expect(h.reward['scope'], contains('campaign-b'));
-        expect(h.reward['status'], 'claimed');
-        expect(h.reward['credit'], 3.125);
-        expect(
-          (h.reward['history'] as List).every((r) => r['scope'] == closedScope),
-          true,
-        );
-
-        h.now = DateTime.parse(h.reward['until'])
-            .add(const Duration(seconds: 1));
-        await h.control({
-          'campaigns': [a],
-          'receipt': qoderGrant,
-        });
-        await h.rewards.claim(h.key);
-        expect(h.hooks, hasLength(2));
-        expect(h.reward['scope'], closedScope);
-        expect(h.reward['status'], changedBeforePost ? 'claimed' : 'inactive');
-        await h.control({
-          'campaigns': [
-            {...b, 'claimStatus': 'CLAIMED'},
-          ],
-        });
-        await h.rewards.refresh(h.key);
-        expect(h.reward['status'], 'claimed');
-        expect(h.reward['credit'], 3.125);
-        expect(h.reward['creditExpiresAt'], qoderGrant['expiresAt']);
-      },
-    );
-  }
 
   for (final amount in [null, 0, 12.5]) {
     test(

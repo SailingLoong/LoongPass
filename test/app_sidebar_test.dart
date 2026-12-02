@@ -44,7 +44,7 @@ void main() {
             },
             pages: const {
               ManagedApp.zcode: Text('ZCode content'),
-              ManagedApp.qoder: TextField(key: Key('draft')),
+              ManagedApp.minimax: TextField(key: Key('draft')),
             },
           ),
         ),
@@ -171,7 +171,7 @@ void main() {
       addTearDown(prefs.dispose);
       await prefs.load();
       await mount(tester, preferences: prefs);
-      await tester.tap(find.byKey(const Key('app-qoder')));
+      await tester.tap(find.byKey(const Key('app-minimax')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('draft')), 'keep draft');
       await tester.tap(find.byKey(const Key('nav-models')));
@@ -180,7 +180,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('nav-accounts')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('app-qoder')));
+      await tester.tap(find.byKey(const Key('app-minimax')));
       await tester.pumpAndSettle();
       expect(find.text('keep draft'), findsOneWidget);
       expect(find.byKey(const Key('toggle-sidebar')), findsNothing);
@@ -199,7 +199,7 @@ void main() {
       final source = tester.getCenter(
         find.descendant(
           of: find.byKey(const Key('app-order')),
-          matching: find.byKey(const Key('app-qoder')),
+          matching: find.byKey(const Key('app-minimax')),
         ),
       );
       final target = tester.getCenter(
@@ -219,11 +219,11 @@ void main() {
       await gesture.up();
       await tester.pumpAndSettle();
       await prefs.saved;
-      expect(prefs.appOrder.first, ManagedApp.qoder);
+      expect(prefs.appOrder.first, ManagedApp.minimax);
       final restored = UiPreferences(read: () async => stored);
       addTearDown(restored.dispose);
       await restored.load();
-      expect(restored.appOrder.first, ManagedApp.qoder);
+      expect(restored.appOrder.first, ManagedApp.minimax);
       await tester.ensureVisible(find.text('恢复默认应用顺序'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('恢复默认应用顺序'));
@@ -238,7 +238,7 @@ void main() {
     await order(tester);
     final item = find.descendant(
       of: find.byKey(const Key('app-order')),
-      matching: find.byKey(const Key('app-qoder')),
+      matching: find.byKey(const Key('app-minimax')),
     );
     await tester.tap(item);
     await tester.pumpAndSettle();
@@ -256,7 +256,7 @@ void main() {
     final item = find.descendant(
       of: find.descendant(
         of: find.byKey(const Key('app-order')),
-        matching: find.byKey(const Key('app-qoder')),
+        matching: find.byKey(const Key('app-minimax')),
       ),
       matching: find.byType(Text),
     );
@@ -266,7 +266,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
     await tester.pumpAndSettle();
-    expect(prefs.appOrder[1], ManagedApp.qoder);
+    expect(prefs.appOrder[1], ManagedApp.minimax);
     expect(find.text('应用排序'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -277,26 +277,26 @@ void main() {
       final preferences = UiPreferences();
       addTearDown(preferences.dispose);
       await mount(tester, preferences: preferences);
-      await tester.tap(find.byKey(const Key('app-qoder')));
+      await tester.tap(find.byKey(const Key('app-minimax')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('draft')), 'keep draft');
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(
-        location: tester.getCenter(find.byKey(const Key('app-qoder'))),
+        location: tester.getCenter(find.byKey(const Key('app-minimax'))),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('hide-qoder')));
+      await tester.tap(find.byKey(const Key('hide-minimax')));
       await tester.pumpAndSettle();
       expect(find.text('All accounts'), findsOneWidget);
-      expect(find.byKey(const Key('app-qoder')), findsNothing);
-      expect(preferences.isAppVisible(ManagedApp.qoder), isFalse);
+      expect(find.byKey(const Key('app-minimax')), findsNothing);
+      expect(preferences.isAppVisible(ManagedApp.minimax), isFalse);
       await tester.tap(find.byKey(const Key('show-apps')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('show-qoder')));
+      await tester.tap(find.byKey(const Key('show-minimax')));
       await tester.pumpAndSettle();
-      expect(preferences.isAppVisible(ManagedApp.qoder), isTrue);
+      expect(preferences.isAppVisible(ManagedApp.minimax), isTrue);
       expect(find.text('All accounts'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('app-qoder')));
+      await tester.tap(find.byKey(const Key('app-minimax')));
       await tester.pumpAndSettle();
       expect(find.text('keep draft'), findsOneWidget);
       await mouse.removePointer();
@@ -309,9 +309,9 @@ void main() {
       String? stored;
       final preferences = UiPreferences(write: (value) async => stored = value);
       addTearDown(preferences.dispose);
-      preferences.setAppVisible(ManagedApp.qoderCn, false);
+      preferences.setAppVisible(ManagedApp.minimaxCn, false);
       await mount(tester, preferences: preferences);
-      await tester.tap(find.byKey(const Key('app-qoder')));
+      await tester.tap(find.byKey(const Key('app-minimax')));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const Key('draft')),
@@ -319,10 +319,10 @@ void main() {
       );
       final hover = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await hover.addPointer(
-        location: tester.getCenter(find.byKey(const Key('app-qoder'))),
+        location: tester.getCenter(find.byKey(const Key('app-minimax'))),
       );
       await tester.pumpAndSettle();
-      final source = tester.getCenter(find.byKey(const Key('drag-qoder')));
+      final source = tester.getCenter(find.byKey(const Key('drag-minimax')));
       final target = tester.getCenter(find.byKey(const Key('app-zcode')));
       final gesture = await tester.startGesture(
         source,
@@ -334,14 +334,14 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       await gesture.up();
       await tester.pumpAndSettle();
-      expect(preferences.appOrder.first, ManagedApp.qoder);
+      expect(preferences.appOrder.first, ManagedApp.minimax);
       expect(find.text('persist through drag'), findsOneWidget);
       await preferences.saved;
       final restored = UiPreferences(read: () async => stored);
       addTearDown(restored.dispose);
       await restored.load();
-      expect(restored.appOrder.first, ManagedApp.qoder);
-      expect(restored.isAppVisible(ManagedApp.qoderCn), isFalse);
+      expect(restored.appOrder.first, ManagedApp.minimax);
+      expect(restored.isAppVisible(ManagedApp.minimaxCn), isFalse);
     },
     variant: TargetPlatformVariant({TargetPlatform.macOS}),
   );

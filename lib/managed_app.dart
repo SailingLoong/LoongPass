@@ -18,22 +18,6 @@ class ManagedApp {
     'CN',
     nativeProviders: {'zcode'},
   );
-  static const qoderCn = ManagedApp._(
-    'qoderCn',
-    'Qoder CN',
-    '国内版',
-    'CN',
-    iconName: 'qoder',
-    navigationLabel: 'Qoder',
-    nativeProviders: {'qoder-cn'},
-  );
-  static const qoder = ManagedApp._(
-    'qoder',
-    'Qoder',
-    '海外版',
-    'GL',
-    nativeProviders: {'qoder'},
-  );
   static const minimaxCn = ManagedApp._(
     'minimaxCn',
     'MiniMax CN',
@@ -149,8 +133,6 @@ class ManagedApp {
   );
   static final values = List<ManagedApp>.unmodifiable([
     zcode,
-    qoderCn,
-    qoder,
     minimaxCn,
     minimax,
     workbuddy,

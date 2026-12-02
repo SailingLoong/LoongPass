@@ -90,7 +90,7 @@ void main() {
       await tester.tap(find.text('全部账号').hitTestable());
       await tester.pumpAndSettle();
       Finder warning(String key) => find.descendant(
-        of: find.byKey(ValueKey('row-qoderCn/$key')),
+        of: find.byKey(ValueKey('row-minimaxCn/$key')),
         matching: find.text('模型尚未启用'),
       );
       expect(warning('saved-0'), findsOneWidget);
@@ -304,8 +304,8 @@ void main() {
       expect(find.textContaining('60 credits'), findsWidgets);
       expect(find.textContaining('48 credits'), findsWidgets);
       for (final (label, balance, region) in [
-        ('日常账号 14', '60 credits', 'Qoder CN · cn'),
-        ('海外账号', '48 credits', 'Qoder · global'),
+        ('日常账号 14', '60 credits', 'MiniMax CN · cn'),
+        ('海外账号', '48 credits', 'MiniMax · global'),
       ]) {
         await tester.ensureVisible(find.text(label));
         await tester.tap(find.text(label).hitTestable());

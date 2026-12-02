@@ -2,11 +2,9 @@
   "schema": 1,
   "localFiles": [
     "launcher.mjs",
-    "migrate.mjs",
     "bridge/package.json",
     "bridge/index.mjs",
     "bridge/routing.mjs",
-    "patches/qoder.patch",
     "patches/plugin-identity.patch",
     "patches/usage-precision.patch",
     "patches/host-usage.patch",
@@ -20,7 +18,7 @@
     "patches/workbuddy-usage.patch",
     "patches/loomy-models.patch",
     "patches/model-quota-expiry.patch",
-    "patches/qoder-claim-receipt.patch",
+    "patches/host-claim-receipt.patch",
     "patches/zcode-account-limit.patch",
     "patches/trae-enterprise-billing.patch",
     "patches/workbuddy-renewal.patch",
@@ -71,11 +69,6 @@
       "name": "workbuddy",
       "spec": "@magpie-community/opencode-workbuddy-auth@0.2.50",
       "target": "vendor/plugins/workbuddy"
-    },
-    {
-      "name": "qoder",
-      "spec": "@magpie-community/opencode-qoder-auth@0.2.86",
-      "target": "vendor/plugins/qoder"
     },
     {
       "name": "minimax",
@@ -158,49 +151,6 @@
       "source": "plugins",
       "path": "LICENSE",
       "target": "vendor/plugins/workbuddy/LICENSE",
-      "sha256": "5e8730b694ba31696dd68d693f8bf5e2c75f7e40fd5f6fbc3f067cf9490b24fb"
-    },
-    {
-      "source": "plugins",
-      "path": "packages/qoder/LICENSE-CLIProxyAPI",
-      "target": "vendor/plugins/qoder/LICENSE-CLIProxyAPI",
-      "sha256": "879792e89cf1bdd6a8d446033ec87e30496f97dcafc4656dc53f641509b346a6"
-    },
-    {
-      "source": "plugins",
-      "path": "packages/qoder/README.md",
-      "target": "vendor/plugins/qoder/README.md",
-      "sha256": "9eda1f5684b216eebe01ad1228015ad13fa79774f604365fc2a14aa887bb848e"
-    },
-    {
-      "source": "plugins",
-      "path": "packages/qoder/index.mjs",
-      "target": "vendor/plugins/qoder/index.mjs",
-      "sha256": "c49c8fdecb6d5d2c6a88f0d304b0f38e72cea6051d446f06b79087ed34250807",
-      "upstreamSha256": "996c8d40970564b507fece4a0875182e0e8ff61208904dbf972768304e39be77"
-    },
-    {
-      "source": "plugins",
-      "path": "packages/qoder/opencode.mjs",
-      "target": "vendor/plugins/qoder/opencode.mjs",
-      "sha256": "56b757ca6f603867172f1270a3e21f180b5530c56438f522e13400c70b5310cd"
-    },
-    {
-      "source": "plugins",
-      "path": "packages/qoder/opencode2.mjs",
-      "target": "vendor/plugins/qoder/opencode2.mjs",
-      "sha256": "e2cd50b76efa234e5176523ad191d222ad92ef98acbf7f7add7261f5d4794459"
-    },
-    {
-      "source": "plugins",
-      "path": "packages/qoder/package.json",
-      "target": "vendor/plugins/qoder/package.json",
-      "sha256": "c3230c099ffaa122d00b656d181ad54da4100b76836526f1a7af035160530007"
-    },
-    {
-      "source": "plugins",
-      "path": "LICENSE",
-      "target": "vendor/plugins/qoder/LICENSE",
       "sha256": "5e8730b694ba31696dd68d693f8bf5e2c75f7e40fd5f6fbc3f067cf9490b24fb"
     },
     {
@@ -391,7 +341,6 @@
     }
   ],
   "patches": [
-    "patches/qoder.patch",
     "patches/plugin-identity.patch",
     "patches/usage-precision.patch",
     "patches/host-usage.patch",
@@ -405,7 +354,7 @@
     "patches/workbuddy-usage.patch",
     "patches/loomy-models.patch",
     "patches/model-quota-expiry.patch",
-    "patches/qoder-claim-receipt.patch",
+    "patches/host-claim-receipt.patch",
     "patches/zcode-account-limit.patch",
     "patches/trae-enterprise-billing.patch",
     "patches/workbuddy-renewal.patch",

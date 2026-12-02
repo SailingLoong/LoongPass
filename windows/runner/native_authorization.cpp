@@ -418,11 +418,6 @@ void OpenAuthorization(HWND parent, const std::string& method, const Json& args)
         : std::vector<std::wstring>{};
     allowed = std::find(hosts.begin(), hosts.end(), url.host) != hosts.end() &&
               !token && !verifier && !device_code;
-  } else if (method == "openQoderAuthorization") {
-    const auto region = args.at("region").get<std::string>();
-    allowed = url.path == L"/device/selectAccounts" &&
-        ((region == "cn" && url.host == L"qoder.cn") ||
-         (region == "global" && url.host == L"qoder.com"));
   } else if (method == "openTraeAuthorization") {
     allowed = url.host == L"www.trae.cn" && url.path == L"/authorization" &&
               !token && !verifier;
@@ -978,7 +973,7 @@ bool NativeAuthorization::Handle(const Call& call,
   const std::array<const char*, 7> methods = {
       "openExternalHTTPS",
       "openWorkBuddyAuthorization", "openWorkBuddyIdentityAuthorization",
-      "openMiniMaxAuthorization", "openQoderAuthorization",
+      "openMiniMaxAuthorization",
       "openTraeAuthorization", "openZcodeAuthorization"};
   if (std::find(methods.begin(), methods.end(), method) == methods.end()) return false;
   try {

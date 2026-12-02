@@ -1,6 +1,6 @@
 name: loongpass
 description: A desktop tool for AI accounts, reward collection and credit expiry.
-version: 1.0.3+71
+version: 1.0.4-beta.72+72
 publish_to: none
 environment:
   sdk: '>=3.14.0 <4.0.0'
@@ -28,12 +28,10 @@ flutter:
     - assets/branding/loongpass.png
     - runtime/upstream.lock.json
     - runtime/launcher.mjs
-    - runtime/migrate.mjs
     - runtime/patches/
     - runtime/bridge/
     - runtime/vendor/magpie/
     - runtime/vendor/plugins/workbuddy/
-    - runtime/vendor/plugins/qoder/
     - runtime/vendor/plugins/minimax/
     - runtime/vendor/plugins/loomy/
     - runtime/vendor/plugins/trae/
