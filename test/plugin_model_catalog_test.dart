@@ -29,6 +29,21 @@ PluginModelGrant grant(
 );
 
 void main() {
+  test('marketplace models group by publisher ID while native bindings keep their wire IDs', () {
+    expect(officialModelId('bailucode', {'id': 'bailu-2.8'}), 'bailu-2.8');
+    expect(officialModelId('bailucode', {'id': 'yuyu-2.9'}), 'yuyu-2.9');
+    expect(officialModelId('other', {'id': 'bailu-2.8'}), isNull);
+    expect(officialModelId('bailucode', {'id': 'auto'}), isNull);
+    expect(
+      officialModelId('astudio', {'id': 'vendor-slot', 'name': 'Spark X2.5'}),
+      'spark-x2.5',
+    );
+    expect(
+      officialModelId('codearts', {'id': 'deepseek-v4.1-flash-1017'}),
+      'deepseek-flash',
+    );
+  });
+
   test('expiring batch shows only matching published, available, paid models of its account', () {
     final later = now.add(const Duration(days: 2)),
         earlier = now.add(const Duration(days: 1));

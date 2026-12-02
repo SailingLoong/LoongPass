@@ -33,6 +33,8 @@ orders each group's members by model priority and exact account-credit expiry;
 the connection owner schedules changes at expiry/reset boundaries even without a
 new usage response. Native session affinity, recovery and failover remain Magpie's.
 
+The AStudio, mainland CodeArts and BAILU model methods verify a separate provider-issued credential against its account catalog. Their reviewed model parsing, image metadata and CodeArts request signing come from the upstream source sections recorded in the lock. During an upstream update, verify each complete source digest and review the selected sections before applying the export patch. Browser reward grants retain their original scope.
+
 ## Updating
 
 Review upstream changes first, choose explicit commits, update the lock, then run:

@@ -10,6 +10,25 @@ import shutil
 import tempfile
 
 
+def selected_source(entry, source):
+    """Select reviewed protocol code from a pinned upstream file."""
+    if 'sourceLines' not in entry:
+        return source
+    if hashlib.sha256(source).hexdigest() != entry.get('sourceSha256'):
+        raise ValueError('Source changed before extracting protocol: ' + entry['path'])
+    lines = source.splitlines(keepends=True)
+    selected = []
+    previous = 0
+    for start, end in entry['sourceLines']:
+        if not previous < start <= end <= len(lines):
+            raise ValueError('Invalid source lines: ' + entry['path'])
+        selected.extend(lines[start - 1:end])
+        previous = end
+    if not selected:
+        raise ValueError('Empty protocol source: ' + entry['path'])
+    return b''.join(selected)
+
+
 def verify(root):
     runtime = root / 'runtime'
     manifest = json.loads((runtime / 'upstream.lock.json').read_text(encoding='utf-8'))
@@ -80,7 +99,8 @@ def main():
             repo = getattr(args, entry['source'])
             if repo is None:
                 parser.error('--sync requires --magpie and --plugins checkouts')
-            data = subprocess.check_output(['git', '-C', str(repo), 'show', source['commit'] + ':' + entry['path']])
+            data = selected_source(entry, subprocess.check_output([
+                'git', '-C', str(repo), 'show', source['commit'] + ':' + entry['path']]))
             if hashlib.sha256(data).hexdigest() != entry.get('upstreamSha256', entry['sha256']):
                 raise ValueError('Pinned source hash differs: ' + entry['path'])
             path = root / 'runtime' / entry['target']

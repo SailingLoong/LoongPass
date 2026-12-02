@@ -14,6 +14,17 @@ spec.loader.exec_module(sources)
 
 
 class SourceIntegrity(unittest.TestCase):
+    def test_pinned_source_sections_preserve_bytes_and_reject_mismatched_source(self):
+        import hashlib
+        original = b"one\r\ntwo\r\nthree\nfour"
+        entry = {'path': 'provider.mjs', 'sourceLines': [[1, 1], [3, 4]],
+                 'sourceSha256': hashlib.sha256(original).hexdigest()}
+        self.assertEqual(sources.selected_source(entry, original), b"one\r\nthree\nfour")
+        with self.assertRaises(ValueError):
+            sources.selected_source(entry, original + b'!')
+        with self.assertRaises(ValueError):
+            sources.selected_source(dict(entry, sourceLines=[[2, 3], [3, 4]]), original)
+
     def test_rejects_declared_package_file_without_a_source_hash(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

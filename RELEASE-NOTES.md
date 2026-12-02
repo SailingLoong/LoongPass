@@ -1,6 +1,8 @@
-LoongPass 1.0.4-beta.72
+LoongPass 1.0.4-beta.73
 
-- Qoder 国内版和海外版已从应用目录和添加账号列表移除。升级后，LoongPass 停止为这两个来源登录、辅助签到和转发模型请求。此前保存的本地记录会保留，剩余 Credits 可在对应地区的 Qoder 官方客户端查看和使用。
+- 在「应用 → 添加账号」选择讯飞 AStudio、华为云码道或白鹿编码，可用模型凭据读取该账号的实际模型目录，并在模型页选择供 Magpie 使用的来源。已有网页账号继续用于积分和辅助签到。
+- 对齐 WorkBuddy、MiniMax、Loomy、TRAE 和 ZCode 市场插件的图片处理与模型目录，补齐七牛 Conatus Free 的图片能力标记。Loomy 的三个 Flash 模型在本次线上盲测中未识别图片，同图经 WorkBuddy 可读。
+- 修复模型凭据已经填完仍重复询问 Key 的问题。Magpie 桥接保留上游的模型标签和搜索工具声明。
 
 安装与升级
 

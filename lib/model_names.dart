@@ -258,6 +258,11 @@ String? officialModelId(String provider, Map<String, dynamic> model) {
       _officialName(id.replaceFirst(RegExp(r'-trial$'), '')) ??
           _officialName(name),
     'loomy' => _officialName(id) ?? _officialName(name.split(' (').first),
+    // BAILU publishes its own bailu-* and yuyu-* IDs in the authenticated API catalog.
+    'bailucode'
+        when RegExp(r'^(?:bailu|yuyu)-[a-z0-9]+(?:[.-][a-z0-9]+)*$')
+            .hasMatch(id) =>
+      id,
     _ => _officialName(id) ?? _officialName(name),
   };
 }

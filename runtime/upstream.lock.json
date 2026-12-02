@@ -39,6 +39,7 @@
     "providers/community/dumate.mjs",
     "providers/community/index.mjs",
     "providers/community/lingxi.mjs",
+    "providers/community/model-access.mjs",
     "providers/community/monkeycode.mjs",
     "providers/community/package.json",
     "providers/community/page.mjs",
@@ -92,7 +93,7 @@
     },
     {
       "name": "community-accounts",
-      "spec": "@loongpass/community-accounts@1.0.0",
+      "spec": "@loongpass/community-accounts@1.1.0",
       "target": "providers/community",
       "source": "local",
       "upstreamPackages": [
@@ -338,6 +339,114 @@
       "path": "packages/minimax/native.mjs",
       "target": "vendor/plugins/minimax/native.mjs",
       "sha256": "f4cd190a3dd825b120952f30ae6d81ad7ddcafcc81ab220b5e678f2bbb5f3120"
+    },
+    {
+      "source": "plugins",
+      "path": "packages/astudio/index.mjs",
+      "target": "vendor/community-models/astudio.mjs",
+      "sourceLines": [
+        [
+          40,
+          41
+        ],
+        [
+          135,
+          165
+        ],
+        [
+          386,
+          392
+        ]
+      ],
+      "sourceSha256": "37df6a493ab410b3098ee42e1895dbf91c467717a7bc959aa1f9122729b44866",
+      "upstreamSha256": "c3ee44f863bc7fdf7d0bd4d5be7eeb9207ff5c80330dee7a0657af991c05098d",
+      "sha256": "34cf6f2d3228ae8d16ddd50fb6b7550b3c7c6e82db7024f94b338c7122f2d215"
+    },
+    {
+      "source": "plugins",
+      "path": "packages/bailucode/index.mjs",
+      "target": "vendor/community-models/bailucode.mjs",
+      "sourceLines": [
+        [
+          30,
+          30
+        ],
+        [
+          95,
+          120
+        ]
+      ],
+      "sourceSha256": "c0f562098eeaa57629146f17959c10c955e7484622c3aa4f93a7b2466abf3cfb",
+      "upstreamSha256": "a82220dc79d6aeabc53b8faa526cae972ae9c2885d69b5a5d50f83eee6bca968",
+      "sha256": "5d129896b2c433db740fef8a2332ce3cc54b68b282db6e69ce5c91b5e6154082"
+    },
+    {
+      "source": "plugins",
+      "path": "packages/codearts/index.mjs",
+      "target": "vendor/community-models/codearts.mjs",
+      "sourceLines": [
+        [
+          57,
+          62
+        ],
+        [
+          224,
+          225
+        ],
+        [
+          313,
+          321
+        ],
+        [
+          346,
+          353
+        ],
+        [
+          370,
+          377
+        ],
+        [
+          381,
+          388
+        ],
+        [
+          390,
+          401
+        ],
+        [
+          445,
+          451
+        ],
+        [
+          459,
+          459
+        ],
+        [
+          471,
+          484
+        ],
+        [
+          524,
+          578
+        ],
+        [
+          2518,
+          2538
+        ],
+        [
+          3293,
+          3305
+        ]
+      ],
+      "sourceSha256": "2e9d1dd72c7751c0b77736333b4e1f616639e6b0a33eab8a046379533a6c8947",
+      "upstreamSha256": "4d5e897c3f7fd9809ed838ce9c20b68a9f032c6d6576205aea426023c178fd04",
+      "sha256": "d7a5b1d758d930b30b266a4f71f4ad5a8a2f01cbd8283a5887a3d525af4ab349"
+    },
+    {
+      "source": "plugins",
+      "path": "LICENSE",
+      "target": "vendor/community-models/LICENSE",
+      "sha256": "5e8730b694ba31696dd68d693f8bf5e2c75f7e40fd5f6fbc3f067cf9490b24fb"
     }
   ],
   "patches": [
@@ -366,6 +475,7 @@
     "patches/plan-wallet-scope.patch",
     "patches/credit-ledger.patch",
     "patches/community-rewards.patch",
-    "source-patches/zcode-browser-authorization.patch"
+    "source-patches/zcode-browser-authorization.patch",
+    "source-patches/community-model-protocols.patch"
   ]
 }
