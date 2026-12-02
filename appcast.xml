@@ -5,14 +5,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>LoongPass</title>
         <item>
             <title>1.0.4</title>
-            <pubDate>Wed, 02 Dec 2026 15:04:03 +0000</pubDate>
-            <link>https://github.com/SailingLoong/LoongPass/releases/tag/v1.0.4-beta.72</link>
-            <sparkle:version>72</sparkle:version>
-            <sparkle:shortVersionString>1.0.4-beta.72</sparkle:shortVersionString>
+            <pubDate>Wed, 02 Dec 2026 16:37:22 +0000</pubDate>
+            <link>https://github.com/SailingLoong/LoongPass/releases/tag/v1.0.4-beta.73</link>
+            <sparkle:version>73</sparkle:version>
+            <sparkle:shortVersionString>1.0.4-beta.73</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>12.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown">LoongPass 1.0.4-beta.72
+            <description sparkle:format="markdown">LoongPass 1.0.4-beta.73
 
-- Qoder 国内版和海外版已从应用目录和添加账号列表移除。升级后，LoongPass 停止为这两个来源登录、辅助签到和转发模型请求。此前保存的本地记录会保留，剩余 Credits 可在对应地区的 Qoder 官方客户端查看和使用。
+- 在「应用 → 添加账号」选择讯飞 AStudio、华为云码道或白鹿编码，可用模型凭据读取该账号的实际模型目录，并在模型页选择供 Magpie 使用的来源。已有网页账号继续用于积分和辅助签到。
+- 对齐 WorkBuddy、MiniMax、Loomy、TRAE 和 ZCode 市场插件的图片处理与模型目录，补齐七牛 Conatus Free 的图片能力标记。Loomy 的三个 Flash 模型在本次线上盲测中未识别图片，同图经 WorkBuddy 可读。
+- 修复模型凭据已经填完仍重复询问 Key 的问题。Magpie 桥接保留上游的模型标签和搜索工具声明。
 
 安装与升级
 
@@ -20,10 +22,10 @@ macOS 通用安装包支持 Apple Silicon 和 Intel。Windows x64 提供安装�
 
 macOS 应用使用本地签名。macOS 和 Windows 的更新器均使用 Ed25519 验证更新包。安装包校验值见 SHA256SUMS，构建所用源码提交见 SOURCE_COMMIT。
 </description>
-            <enclosure url="https://loongpass.com/api/download/v1.0.4-beta.72/LoongPass-macOS-universal.zip" length="49987297" type="application/octet-stream" sparkle:edSignature="tqU9+q4gk3TcSqum6kZsYwFCSwidjLn2FykqtYGuLnY27fdn38k/p4wZizg917BMYsMr3Y9LIeOMRIL8nj8LBw=="></enclosure>
+            <enclosure url="https://loongpass.com/api/download/v1.0.4-beta.73/LoongPass-macOS-universal.zip" length="50021906" type="application/octet-stream" sparkle:edSignature="FghGAi/4w06Nuzfn0lDb3uWp7Il7V2gSTyITb40dF9Kvyt0rzE251SdqUHGBxJhSiPZsH9M45I8b4wfg9kacCQ=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: b4PywANONj1NCpOe5UiJmaGJN1BAp5mGycK7tV9Jk3TRdJBM5rH+/ML2po2PxSxua+TGBt46gtXzlPWxlNHLBg==
-length: 1936
+edSignature: RyULIPJCcmkvVp9P+megcvnhtdS3pnNwwDyaDIzzggdLTpYvV81yEzPekU2wcL2AfWyLImEhcdAcSQ5heDE+DA==
+length: 2282
 -->

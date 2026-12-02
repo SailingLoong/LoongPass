@@ -1,15 +1,17 @@
 <?xml version="1.0" encoding="utf-8" standalone="yes"?><!-- sparkle-sign-warning:
 IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
---><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0"><channel><title>LoongPass Windows</title><link>https://loongpass.com</link><description>Signed Windows x64 updates</description><item><title>LoongPass 1.0.4-beta.72</title><sparkle:version>72</sparkle:version><sparkle:shortVersionString>1.0.4-beta.72</sparkle:shortVersionString><description>LoongPass 1.0.4-beta.72
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0"><channel><title>LoongPass Windows</title><link>https://loongpass.com</link><description>Signed Windows x64 updates</description><item><title>LoongPass 1.0.4-beta.73</title><sparkle:version>73</sparkle:version><sparkle:shortVersionString>1.0.4-beta.73</sparkle:shortVersionString><description>LoongPass 1.0.4-beta.73
 
-- Qoder 国内版和海外版已从应用目录和添加账号列表移除。升级后，LoongPass 停止为这两个来源登录、辅助签到和转发模型请求。此前保存的本地记录会保留，剩余 Credits 可在对应地区的 Qoder 官方客户端查看和使用。
+- 在「应用 → 添加账号」选择讯飞 AStudio、华为云码道或白鹿编码，可用模型凭据读取该账号的实际模型目录，并在模型页选择供 Magpie 使用的来源。已有网页账号继续用于积分和辅助签到。
+- 对齐 WorkBuddy、MiniMax、Loomy、TRAE 和 ZCode 市场插件的图片处理与模型目录，补齐七牛 Conatus Free 的图片能力标记。Loomy 的三个 Flash 模型在本次线上盲测中未识别图片，同图经 WorkBuddy 可读。
+- 修复模型凭据已经填完仍重复询问 Key 的问题。Magpie 桥接保留上游的模型标签和搜索工具声明。
 
 安装与升级
 
 macOS 通用安装包支持 Apple Silicon 和 Intel。Windows x64 提供安装版和便携 ZIP。已安装用户可在「设置」中开启「接收 Beta 版更新」，再选择「检查更新」。
 
 macOS 应用使用本地签名。macOS 和 Windows 的更新器均使用 Ed25519 验证更新包。安装包校验值见 SHA256SUMS，构建所用源码提交见 SOURCE_COMMIT。
-</description><enclosure url="https://loongpass.com/api/download/v1.0.4-beta.72/LoongPass-Windows-x64-Setup.exe" length="29640229" type="application/octet-stream" sparkle:os="windows-x64" sparkle:edSignature="mXEONs6j344k1DbX5VT5Kn0VqlrHEX1m3+PUTDN6sLQjaDunvQ8bOZeiFdp1MU3Xv6fQc6ZxPbs8WUmsYGO0Dw==" sparkle:installerArguments="/SILENT /CLOSEAPPLICATIONS /RELAUNCH=1"></enclosure></item></channel></rss><!-- sparkle-signatures:
-edSignature: bAmAGjm6BqRZOCGlIcigAW0ZNaBk0He+8Mf2y6kd5v1PTFTyOm/FGFf0E+469olnFZaiGjEx75N1GaEPekWGCw==
-length: 1779
+</description><enclosure url="https://loongpass.com/api/download/v1.0.4-beta.73/LoongPass-Windows-x64-Setup.exe" length="29668265" type="application/octet-stream" sparkle:os="windows-x64" sparkle:edSignature="N8cC2LtVL3lQ/JSr+vUD2Ue4NysQzxErDn3Xxn624yGczuKipF6/XKwPOWxwg+S23O+/cj5LvQFHLthIdS8+AQ==" sparkle:installerArguments="/SILENT /CLOSEAPPLICATIONS /RELAUNCH=1"></enclosure></item></channel></rss><!-- sparkle-signatures:
+edSignature: pGnF9JJorp/TozIlnKzK91qdYCvNuDteruvi2MknS9Ug2rmf0JIIkBBBzWkCRfg3EZXHdbFErPpfkIMkAzWKAQ==
+length: 2125
 -->
