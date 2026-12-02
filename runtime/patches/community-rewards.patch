@@ -1,13 +1,15 @@
+diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
+index ea5f29b..b9bb446 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -1311,7 +1311,20 @@
+@@ -1312,15 +1312,29 @@ async function setAuth(key, info, { expected, add = false, dedup = false } = {})
    }
    forgetAccount(key)
    send({ event: "auth", provider, account: key })
 +  await retainBrowserProfiles(provider)
    return key
-+}
-+
+ }
+ 
 +async function retainBrowserProfiles(provider) {
 +  const retain = auths().get(provider)?.auth?.retainBrowserProfiles
 +  if (!retain) return
@@ -18,10 +20,11 @@
 +    .map(([, auth]) => auth.browserProfile)
 +  // Auth is already committed. A locked browser file is retried on startup.
 +  await retain(profiles).catch(() => {})
- }
- 
++}
++
  async function removeAuth(key) {
-@@ -1320,6 +1333,7 @@
+   await changeAuth((all) => {
+     delete all[key]
    })
    forgetAccount(key)
    send({ event: "auth", provider: providerOf(key), account: key })
@@ -29,15 +32,15 @@
  }
  
  // ---- accounts ----------------------------------------------------------------
-@@ -2742,6 +2756,7 @@
+@@ -2831,6 +2845,7 @@ function rowOf(id, a, keys, stored, p, own) {
      icon: iconOf(a),
      usage: typeof a.auth.usage === "function",
      checkin: typeof a.auth.checkin === "function",
 +    ...(a.auth.checkinInteractive === true ? { checkinInteractive: true } : {}),
      calls: typeof a.auth.calls === "function",
+     actions: typeof a.auth.action === "function",
      reauthorize: typeof a.auth.reauthorize === "function",
-     rewardContext: typeof a.auth.rewardContext === "function",
-@@ -3519,7 +3534,8 @@
+@@ -3631,7 +3646,8 @@ async function usageOf(provider, account, signal, printOnly = false) {
      plan: text(u.plan),
      until: when(u.until),
      renew: u.renew === "auto" || u.renew === "off" ? u.renew : "",
@@ -47,7 +50,7 @@
      error: text(u.error),
      user: text(u.user),
      signIn: ["expired", "kept", "renewed"].includes(u.signIn) ? u.signIn : "",
-@@ -3601,7 +3617,7 @@
+@@ -3771,7 +3787,7 @@ async function checkinStatus({ provider, account, proxy }) {
        const quantity = v => typeof v === "number" && Number.isFinite(v) && v >= 0
        return {
          outcome,
@@ -56,7 +59,7 @@
          ...(quantity(r.streak) ? { streak: r.streak } : {}),
          ...(typeof r.message === "string" ? { message: r.message } : {}),
          ...(typeof r.scope === "string" && r.scope.trim() ? { scope: r.scope } : {}),
-@@ -3633,6 +3649,7 @@
+@@ -3803,6 +3819,7 @@ async function checkinOf(provider, account, expectedScope) {
    const num = (v) => (typeof v === "number" && isFinite(v) ? Math.max(0, v) : 0)
    // An absent or invalid receipt amount is unknown, never zero credits.
    const credit = typeof r.credit === "number" && Number.isFinite(r.credit) && r.credit >= 0 ? { credit: r.credit } : {}
@@ -64,7 +67,7 @@
    if (r.outcome === "claimed" && credit.credit > 0 && typeof r.creditExpiresAt === "string" && Number.isFinite(Date.parse(r.creditExpiresAt)))
      credit.creditExpiresAt = r.creditExpiresAt
    const message = typeof r.message === "string" ? r.message : ""
-@@ -3903,6 +3920,7 @@
+@@ -4080,6 +4097,7 @@ const handlers = {
      if (p.listMillis > 0) listWait = p.listMillis
      if (Number.isSafeInteger(p.lineMax) && p.lineMax > 0) wireLineMax = p.lineMax
      await loadPlugins(p.plugins ?? [])

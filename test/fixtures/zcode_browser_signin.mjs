@@ -36,7 +36,10 @@ async function zcodeSignIn(site, { user = { user_id: 'shared-uid', email: 'same@
     throw new Error('Unexpected network request in test');
   };
   const hooks = await ZCodeAuthPlugin();
-  const method = hooks.auth.methods[team ? 2 : site === 'bigmodel' ? 1 : 0];
+  const label = team ? "ZCode: a team's GLM Coding Plan"
+    : site === 'bigmodel' ? 'ZCode: BigModel (智谱) GLM Coding Plan' : 'ZCode: Z.ai GLM Coding Plan';
+  const method = hooks.auth.methods.find(method => method.type === 'oauth' && method.label === label);
+  assert.ok(method, label);
   return (await method.authorize({ site })).callback();
 }
 

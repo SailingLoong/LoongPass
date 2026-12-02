@@ -29,7 +29,6 @@
     "patches/zcode-device-ownership.patch",
     "patches/plan-wallet-scope.patch",
     "patches/credit-ledger.patch",
-    "patches/trae-settled-usage.patch",
     "patches/community-rewards.patch",
     "providers/community/account-plugin.mjs",
     "providers/community/astudio.mjs",
@@ -49,11 +48,11 @@
   "sources": {
     "magpie": {
       "url": "https://github.com/yetone/magpie",
-      "commit": "5fd855eb753543f3c2bfd690877ee2407b783195"
+      "commit": "c81a3639ff447a6f2bf2c831983d221c25ec3366"
     },
     "plugins": {
       "url": "https://github.com/magpie-community/plugins",
-      "commit": "605789637ab26497f17e89d6a9ca34c0ac4307ce"
+      "commit": "e5618ebb6b66e36532be41baa61283fe764e242c"
     }
   },
   "bun": {
@@ -68,27 +67,27 @@
   "packages": [
     {
       "name": "workbuddy",
-      "spec": "@magpie-community/opencode-workbuddy-auth@0.2.41",
+      "spec": "@magpie-community/opencode-workbuddy-auth@0.2.50",
       "target": "vendor/plugins/workbuddy"
     },
     {
       "name": "minimax",
-      "spec": "@magpie-community/opencode-minimax-auth@0.2.10",
+      "spec": "@magpie-community/opencode-minimax-auth@0.2.11",
       "target": "vendor/plugins/minimax"
     },
     {
       "name": "loomy",
-      "spec": "@magpie-community/opencode-loomy-auth@0.1.12",
+      "spec": "@magpie-community/opencode-loomy-auth@0.1.13",
       "target": "vendor/plugins/loomy"
     },
     {
       "name": "trae",
-      "spec": "@magpie-community/opencode-trae-auth@0.2.57",
+      "spec": "@magpie-community/opencode-trae-auth@0.2.61",
       "target": "vendor/plugins/trae"
     },
     {
       "name": "zcode",
-      "spec": "@magpie-community/opencode-zcode-auth@0.1.70",
+      "spec": "@magpie-community/opencode-zcode-auth@0.1.76",
       "target": "vendor/plugins/zcode"
     },
     {
@@ -108,8 +107,8 @@
       "source": "magpie",
       "path": "internal/plugin/host.js",
       "target": "vendor/magpie/host.js",
-      "sha256": "8a0dbb26cf054fde7b7fc12b09847b12db156193098b9ce9c62cb4d4a9d52964",
-      "upstreamSha256": "223444becd7e9ceb44e8dd617aed9d7bbd0f56e6fda5a2fa89e5978e97955a29"
+      "sha256": "610fe990c205950ce4ed4842aa4d6db386b919229b2fe7965a1a3e285ce5c703",
+      "upstreamSha256": "1b7c2ffe2931ea0b2425ab24bcc79da4a8ba3cd84818d7c1fda6cb962e7b4c43"
     },
     {
       "source": "magpie",
@@ -121,14 +120,14 @@
       "source": "plugins",
       "path": "packages/workbuddy/README.md",
       "target": "vendor/plugins/workbuddy/README.md",
-      "sha256": "b741829f0810e1716694a46968650580fd048534e49cb3c9b060653bd2fc1813"
+      "sha256": "abb9c576ccd814a12a6bedd08a2eaff7f189a9613ba2dc7c804dc129a5f73a9c"
     },
     {
       "source": "plugins",
       "path": "packages/workbuddy/index.mjs",
       "target": "vendor/plugins/workbuddy/index.mjs",
-      "sha256": "252208235bf3d74a6fce5e67eab0fcf7b7304df2dfb951d60779250602f8ce7b",
-      "upstreamSha256": "84d8a4e17f463096b217b3f78303a0584ac566ead078f8ea23583501317eb13b"
+      "sha256": "c31b8c972bbc3f1cc1e14a84123940629aeab547cfd447e1ccc6c64196afddf9",
+      "upstreamSha256": "ecf75682a46020f65ba9f6278ac0d1be5c0ef9d8e5e353657db8bd29b0b5afd4"
     },
     {
       "source": "plugins",
@@ -140,13 +139,13 @@
       "source": "plugins",
       "path": "packages/workbuddy/opencode2.mjs",
       "target": "vendor/plugins/workbuddy/opencode2.mjs",
-      "sha256": "062365696c3d64a6526f6514093a315ecb4d14be738ab779ffaf2394c4ead900"
+      "sha256": "e2cd50b76efa234e5176523ad191d222ad92ef98acbf7f7add7261f5d4794459"
     },
     {
       "source": "plugins",
       "path": "packages/workbuddy/package.json",
       "target": "vendor/plugins/workbuddy/package.json",
-      "sha256": "05083cb3596c18eb549f33d9f9e57f6b347ccd11b6a2d1c2acca7e7f43120f92"
+      "sha256": "a2a5ab07020ecd71ab7a4da08b28f598576e69c8d70385a80f30897eecf711f2"
     },
     {
       "source": "plugins",
@@ -195,13 +194,13 @@
       "source": "plugins",
       "path": "packages/minimax/opencode2.mjs",
       "target": "vendor/plugins/minimax/opencode2.mjs",
-      "sha256": "062365696c3d64a6526f6514093a315ecb4d14be738ab779ffaf2394c4ead900"
+      "sha256": "e2cd50b76efa234e5176523ad191d222ad92ef98acbf7f7add7261f5d4794459"
     },
     {
       "source": "plugins",
       "path": "packages/minimax/package.json",
       "target": "vendor/plugins/minimax/package.json",
-      "sha256": "b2004489bd12f6b19d22b0c46f689738d28bc6e5d8b6426e41719b101c57156b"
+      "sha256": "36d923f1152b130e6913d221657ef7e3edd224acfdc67975631ab8a9fa24772e"
     },
     {
       "source": "plugins",
@@ -238,13 +237,13 @@
       "source": "plugins",
       "path": "packages/loomy/opencode2.mjs",
       "target": "vendor/plugins/loomy/opencode2.mjs",
-      "sha256": "062365696c3d64a6526f6514093a315ecb4d14be738ab779ffaf2394c4ead900"
+      "sha256": "e2cd50b76efa234e5176523ad191d222ad92ef98acbf7f7add7261f5d4794459"
     },
     {
       "source": "plugins",
       "path": "packages/loomy/package.json",
       "target": "vendor/plugins/loomy/package.json",
-      "sha256": "d8f9da83b3d91d5d6c5d7c28fcb877963c94e55e5caf6b9fc81494bffc4419b6"
+      "sha256": "d62ffdeaf007277c511c361c7f2b3453cb559c3cf6a6887d08916a3cf75d6460"
     },
     {
       "source": "plugins",
@@ -256,14 +255,14 @@
       "source": "plugins",
       "path": "packages/trae/README.md",
       "target": "vendor/plugins/trae/README.md",
-      "sha256": "9143780ec19f665a56ce7e76b156c0a996de04b27961b3f4a8eda17a6c1c9b16"
+      "sha256": "28de0b7f283def9fb96d3b2b87b0e9ed1f6ac5032f3c7c80f4d170bdcb4d472e"
     },
     {
       "source": "plugins",
       "path": "packages/trae/index.mjs",
       "target": "vendor/plugins/trae/index.mjs",
-      "sha256": "70c910af5e0d69a4dcbd7c6b76d7247bc2289270e3b3829e6a999f2986d33d6f",
-      "upstreamSha256": "769adfbde56769c853526af2c673dcfee7f754b5e9be8f4bc77d59217ea50126"
+      "sha256": "c1ea659b28b7ab98ff798d853eac2c51a7da2e9667dec8c514cd08c6e1e07722",
+      "upstreamSha256": "c79b0792cbb9235f96ae4a40bb42f112c6112c3448d5373b86314a492887017c"
     },
     {
       "source": "plugins",
@@ -275,13 +274,13 @@
       "source": "plugins",
       "path": "packages/trae/opencode2.mjs",
       "target": "vendor/plugins/trae/opencode2.mjs",
-      "sha256": "062365696c3d64a6526f6514093a315ecb4d14be738ab779ffaf2394c4ead900"
+      "sha256": "e2cd50b76efa234e5176523ad191d222ad92ef98acbf7f7add7261f5d4794459"
     },
     {
       "source": "plugins",
       "path": "packages/trae/package.json",
       "target": "vendor/plugins/trae/package.json",
-      "sha256": "2ff27952803b0e52c91ab244ca07f5f74955a3d640b0b98433034465d7d17fb1"
+      "sha256": "fa06bf1cf6aacfab294e047965e28cc5a414b69ee6cecf0fc98c95d514b3a390"
     },
     {
       "source": "plugins",
@@ -293,14 +292,15 @@
       "source": "plugins",
       "path": "packages/zcode/README.md",
       "target": "vendor/plugins/zcode/README.md",
-      "sha256": "b167d6d8e1caf204db1b4045dace1de11c03e0b8d28d72185abd66bcd1c9c5d9"
+      "sha256": "cdaf7969bb24d4e6d375c8a1c60d4f586824631cc9ca8e6daf7b8fae8fbafc01",
+      "upstreamSha256": "58d6bb370aa8f98b531915ceb529e147fc0ff56fc5ef2a6029f79196fbaf6e32"
     },
     {
       "source": "plugins",
       "path": "packages/zcode/index.mjs",
       "target": "vendor/plugins/zcode/index.mjs",
-      "sha256": "21f655c8d10dff2f37afcc495907dd3c6d94de7e8a6ea306cf7fcdb864719b77",
-      "upstreamSha256": "af361ed54c29416f39827c183feac009c140940c941c0cc92b9bca2445d683a8"
+      "sha256": "23dac75976d6edf0f226cc4d2ca3017a24f9c219b44e7c4f8612a9524260b128",
+      "upstreamSha256": "5ab1e7095e6c6cc3f7665ad066f2f8be5dc8accfe434626dba7601bdf19bab36"
     },
     {
       "source": "plugins",
@@ -312,20 +312,20 @@
       "source": "plugins",
       "path": "packages/zcode/opencode2.mjs",
       "target": "vendor/plugins/zcode/opencode2.mjs",
-      "sha256": "062365696c3d64a6526f6514093a315ecb4d14be738ab779ffaf2394c4ead900"
+      "sha256": "e2cd50b76efa234e5176523ad191d222ad92ef98acbf7f7add7261f5d4794459"
     },
     {
       "source": "plugins",
       "path": "packages/zcode/package.json",
       "target": "vendor/plugins/zcode/package.json",
-      "sha256": "65f0ca1afe4cec6734dafed5226e528ff23db1bc67276c1b699d3126889afb0c",
-      "upstreamSha256": "80de9d1d7a3fd7320686aae69a8ea414369fd6af8ef9f1b3961282341d6791cb"
+      "sha256": "8f222fac4651387d493efbf876c5d84607654d395e02f076c096efbf946b39f7",
+      "upstreamSha256": "261238a863ea3386ee3a43d8d48291a7223dcd7eddf83fe87559c28731bc2117"
     },
     {
       "source": "plugins",
       "path": "packages/zcode/prompt.mjs",
       "target": "vendor/plugins/zcode/prompt.mjs",
-      "sha256": "d0032db8a3560bfba3ecce34ed8513268dc6d3ad9192f50775285da1fc26b527"
+      "sha256": "3cd930b71c0361530c73f209a43d655ecb95aea59bc30405d263d71922815a85"
     },
     {
       "source": "plugins",
@@ -365,7 +365,7 @@
     "patches/zcode-device-ownership.patch",
     "patches/plan-wallet-scope.patch",
     "patches/credit-ledger.patch",
-    "patches/trae-settled-usage.patch",
-    "patches/community-rewards.patch"
+    "patches/community-rewards.patch",
+    "source-patches/zcode-browser-authorization.patch"
   ]
 }

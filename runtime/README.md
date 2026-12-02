@@ -62,7 +62,6 @@ component; they are not duplicated as client or Dart protocol workarounds.
 | `plugin-identity.patch` | Persist verified Loomy UID and region/profile-qualified ZCode identity and region-scoped Start Plan slots shared by the same regional UID across profiles/devices. Remove when upstream preserves those identities under same-name accounts. |
 | `plan-wallet-scope.patch` | Preserve plan names on ZCode gift windows and carry the provider's verified wallet scope for WorkBuddy personal balances, Loomy and ZCode Coding Plan windows. Shared or unverified balances cannot establish a cross-login total. Retire when upstream exposes these facts. |
 | `usage-precision.patch` | Preserve exact MiniMax/TRAE quantities and Loomy explicit balances. TRAE enterprise currency/credit quantities and ambiguous seat ownership remain native usage facts; Loomy spent/percentage calculation is now entirely upstream. Remove when native outputs pass the absolute-value corpus. |
-| `trae-settled-usage.patch` | Backport upstream TRAE session billing from magpie-community/plugins commit 44db729. Native responses can report a measured per-turn charge and cache read. Retire after advancing the package to include that commit. |
 | `credit-ledger.patch` | Retain dated native credit batches, date precision and Loomy read-only debit history. Use reconciled MiniMax balances and closed Loomy funding cycles for settlement. Remove when upstream publishes equivalent batch and ledger evidence. |
 | `community-rewards.patch` | Expose interactive verification, preserve native units, and release orphaned browser profiles after a known auth-store commit. Remove the individual changes when upstream provides equivalent hooks and receipt metadata. |
 | `host-usage.patch` | Keep unknown quantity fields distinct from zero. Remove when upstream normalizes those fields without fabricating numbers. |
@@ -91,6 +90,8 @@ infer receipt from balance alone. Only a matching official, bound campaign scope
 can reconcile an uncertain generic claim. ZCode has one activity journal per
 official region/UID across personal/team profiles and devices. Its richer
 activity/captcha transaction remains a LoongPass feature.
+
+The TRAE package now supplies settled per-turn billing directly. The build-only ZCode browser-authorization patch keeps encrypted desktop accounts on the official browser path. It is excluded from the installed runtime.
 
 ## Official desktop credential formats
 

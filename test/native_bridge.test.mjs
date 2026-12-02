@@ -13,14 +13,14 @@ const anthropic = {
   inputs: ['text', 'image', 'pdf'], inputsSaid: true, outputs: ['text'], outputsSaid: true,
   cost: { input: 3, output: 15, cache: { read: 0.3, write: 3.75 } }, variants: ['low', 'high'],
   free: false, rate: 0.8, rateWas: 1.6, temperature: false, released: '2026-10-01',
-  fast: true, serviceTiers: ['priority', 'ultrafast'], decides: false, searches: true,
+  fast: true, serviceTiers: ['priority', 'ultrafast'], decides: false, searches: true, searchTool: true, tag: 'Preview',
 }
 const chat = {
   also: [], id: 'chat/native', name: 'Native Chat', apiId: 'chat-api', npm: '@ai-sdk/openai-compatible', url: 'https://native.invalid/v1',
   context: 65536, input: 60000, output: 4096, reasoning: false, image: false, imageSaid: false,
   inputs: ['text'], inputsSaid: false, outputs: ['text'], outputsSaid: true,
   cost: { input: 0, output: 0, cache: { read: 0, write: 0 } }, variants: [], free: true, rate: 1, rateWas: 0,
-  released: '', fast: false, serviceTiers: [], decides: true, searches: false,
+  released: '', fast: false, serviceTiers: [], decides: true, searches: false, searchTool: false, tag: '',
 }
 const snapshot = (provider = 'workbuddy', models = [anthropic, chat]) => ({
   account: { id: 'native-account-a', provider, label: 'Account A' }, models,
@@ -94,6 +94,8 @@ test('catalogue preserves mixed native protocol, capability, cost and routing me
     expect(a.fast).toBe(true)
     expect(a.serviceTiers).toEqual(['priority', 'ultrafast'])
     expect(a.searches).toBe(true)
+    expect(a.searchTool).toBe(true)
+    expect(a.tag).toBe('Preview')
     expect(b.decides).toBe(true)
     expect(hooks.auth.maxConcurrency).toBeUndefined()
     expect(hooks.auth.maxAccounts).toBeUndefined()

@@ -10,6 +10,35 @@ import { LoomyAuthPlugin, _internal } from '../runtime/vendor/plugins/loomy/inde
 const original = globalThis.fetch;
 afterEach(() => { globalThis.fetch = original; });
 
+test('Loomy passes image parts to current Flash models and marks inline images only for the legacy DeepSeek wire format', async () => {
+  const image = 'data:image/png;base64,AAEC/w==';
+  const url = 'https://example.invalid/card.png';
+  const messages = [{role:'user', content:[
+    {type:'text', text:'Read both images.'}, {type:'image_url', image_url:{url:image}},
+    {type:'image_url', image_url:{url}},
+  ]}];
+  const sent = [];
+  globalThis.fetch = async (endpoint, init) => {
+    expect(String(endpoint)).toBe('https://loomyad.xunfei.cn/api/v1/chat/completions');
+    sent.push(JSON.parse(init.body));
+    return Response.json({choices:[{message:{content:'fixture'}}]});
+  };
+  const hooks = await LoomyAuthPlugin();
+  const loader = await hooks.auth.loader(async () => ({type:'oauth', access:'fixture'}));
+  const request = model => loader.fetch('https://fixture.invalid/chat/completions', {
+    method:'POST', body:JSON.stringify({model, messages}),
+  });
+  for (const model of ['GLM-5.3-Flash', 'Hy4-Flash', 'DeepSeek-V4.1-Flash', 'deepseek-v4.1-flash-1017']) {
+    await request(model);
+    expect(sent.at(-1).messages).toEqual(messages);
+  }
+  await request('deepseek-v4-flash-0731');
+  expect(sent.at(-1).messages[0].content).toEqual([
+    {type:'text', text:`Read both images.\n<image_base64>${image}</image_base64>`},
+    {type:'image_url', image_url:{url}},
+  ]);
+});
+
 test('Loomy marks the authenticated points wallet as individual and retains its absolute balance', async () => {
   globalThis.fetch = async (input) => {
     const url = new URL(input instanceof Request ? input.url : String(input));

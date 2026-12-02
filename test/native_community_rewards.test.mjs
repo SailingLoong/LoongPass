@@ -158,6 +158,8 @@ test('Qiniu admits only Conatus Free and reports used tokens for this key', asyn
   const catalog = await p.provider.models({}, { auth: { key: 'fixture' } })
   expect(Object.keys(catalog)).toEqual(['qiniu/conatus-free'])
   expect(catalog['qiniu/conatus-free'].limit).toEqual({ context: 1_000_000, output: 128_000 })
+  expect(catalog['qiniu/conatus-free'].capabilities.input).toEqual({ text: true, image: true })
+  expect(catalog['qiniu/conatus-free'].capabilities.output).toEqual({ text: true })
   const usage = await p.auth.usage(async () => ({ key: 'fixture' }))
   expect(usage.balance).toBeUndefined()
   expect(usage.windows[0]).toMatchObject({ unit: 'tokens', display: '今日已用 1,250 Tokens' })
@@ -165,7 +167,8 @@ test('Qiniu admits only Conatus Free and reports used tokens for this key', asyn
 })
 
 test('Qiniu forwards only the selected free chat request, preserving its bytes and stream', async () => {
-  const body = JSON.stringify({ model: 'qiniu/conatus-free', stream: true, messages: [{ role: 'user', content: 'fixture' }] })
+  const content = [{ type: 'text', text: 'Describe the image.' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,AAEC/w==' } }]
+  const body = JSON.stringify({ model: 'qiniu/conatus-free', stream: true, messages: [{ role: 'user', content }] })
   const endpoint = 'https://api.qnaigc.com/v1/chat/completions'
   let calls = 0
   const plugin = qiniuPlugin({}, { fetch: async request => {

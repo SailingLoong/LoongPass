@@ -16,7 +16,7 @@ test('native auth keeps access-only OAuth, refuses empty success and excludes ty
       {type:'oauth',label:'access only',authorize:async()=>({method:'auto',callback:async()=>({type:'success',access:'synthetic-access',uid:'official-access'})})},
       {type:'oauth',label:'empty',authorize:async()=>({method:'auto',callback:async()=>({type:'success'})})},
       {type:'api',label:'typed key',prompts:[
-        {type:'text',key:'secret',message:'Key'},
+        {type:'password',key:'secret',message:'Key'},
         {type:'select',key:'site',message:'Site',options:[{label:'CN',value:'cn'}]}
       ],authorize:async inputs=>({type:'success',key:inputs.secret,metadata:{official:'account-a'}})}
     ]

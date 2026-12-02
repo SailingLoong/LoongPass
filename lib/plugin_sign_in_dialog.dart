@@ -244,7 +244,7 @@ class _PluginSignInDialogState extends State<PluginSignInDialog> {
       return;
     }
     if (_chosen['type'] == 'api') {
-      if (_chosen['keyless'] == true) {
+      if (_chosen['keyless'] == true || _chosen['keyAsked'] == true) {
         _complete(await _signIn.apiKey(_provider!, _method!, _inputs, ''));
       } else {
         setState(() {

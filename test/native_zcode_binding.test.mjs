@@ -143,7 +143,7 @@ test('stale expected identity, realm and malformed selected device fail before a
 test('reward context is native client metadata bound to the verified saved grant', async () => {
   const hooks = await ZCodeAuthPlugin();
   expect(await hooks.auth.rewardContext(async () => grant())).toEqual({
-    version: '3.17.2', platform: `${process.platform}-${process.arch}`, deviceMid: device,
+    version: expect.stringMatching(/^\d+\.\d+\.\d+$/), platform: `${process.platform}-${process.arch}`, deviceMid: device,
     language: /^zh\b/i.test(Intl.DateTimeFormat().resolvedOptions().locale) ? 'zh-CN' : 'en-US',
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   });
