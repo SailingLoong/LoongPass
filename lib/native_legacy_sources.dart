@@ -1,9 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-
 import 'operation_channel.dart';
-import 'account_document_store.dart';
 import 'legacy_account_sources.dart';
 import 'native_account_document_store.dart';
 import 'workbuddy_attempt_journal.dart';
@@ -23,8 +21,6 @@ LegacyAccountSources nativeLegacySources() {
         'ModelService',
       ])
         scope: NativeAccountDocumentStore(scope),
-      for (final region in ['cn', 'global'])
-        'Qoder-$region': _QoderDocument(region),
     },
     readVault: () async => {
       for (final key in await vault.savedKeys()) key: await vault.read(key),
@@ -87,40 +83,3 @@ Map<String, dynamic>? _attempt(WorkBuddyAttempt? value) => value == null
         'settled': value.settled.name,
         'credited': value.credited,
       };
-
-class _QoderDocument implements AccountDocumentStore {
-  _QoderDocument(this.region);
-  final String region;
-  static const _channel = OperationMethodChannel(
-    'com.sailingloong.loongpass/qoder-accounts',
-  );
-  Future<Map<String, dynamic>> _call(
-    String method,
-    Map<String, dynamic> arguments,
-  ) async {
-    final value = await _channel.invokeMapMethod<String, dynamic>(method, {
-      'region': region,
-      ...arguments,
-    });
-    if (value == null) throw StateError('Legacy Qoder storage unavailable');
-    return value;
-  }
-
-  @override
-  String get identity => 'Qoder-$region';
-  @override
-  Future<AccountDocument> read() async {
-    final value = await _call('read', {});
-    return AccountDocument(value['revision'], jsonDecode(value['payload']));
-  }
-
-  @override
-  Future<void> write(int expectedRevision, Map<String, dynamic> data) async {
-    final value = await _call('compareAndSet', {
-      'expectedRevision': expectedRevision,
-      'payload': jsonEncode(data),
-    });
-    if (value['revision'] != expectedRevision + 1)
-      throw StateError('Legacy Qoder retirement failed');
-  }
-}

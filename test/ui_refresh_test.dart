@@ -106,10 +106,10 @@ void main() {
         attention: AccountAttention.awaitingVerification,
         details: Text(detail),
       );
-      registry.publish(ManagedApp.qoderCn, source, [
+      registry.publish(ManagedApp.minimaxCn, source, [
         entry('same', 'CN detail'),
       ]);
-      registry.publish(ManagedApp.qoder, Object(), [
+      registry.publish(ManagedApp.minimax, Object(), [
         entry('same', 'Global detail'),
       ]);
       var navigations = 0;
@@ -123,8 +123,8 @@ void main() {
           ),
         ),
       );
-      final cnAccount = find.byKey(const Key('home-task-qoderCn/same'));
-      final globalAccount = find.byKey(const Key('home-task-qoder/same'));
+      final cnAccount = find.byKey(const Key('home-task-minimaxCn/same'));
+      final globalAccount = find.byKey(const Key('home-task-minimax/same'));
       expect(cnAccount, findsOneWidget);
       expect(globalAccount, findsOneWidget);
       await tester.tap(
@@ -136,12 +136,12 @@ void main() {
       expect(find.text('CN detail'), findsOneWidget);
       expect(find.text('Global detail'), findsNothing);
       expect(navigations, 0);
-      registry.publish(ManagedApp.qoderCn, source, [
+      registry.publish(ManagedApp.minimaxCn, source, [
         entry('same', 'Updated CN detail'),
       ]);
       await tester.pumpAndSettle();
       expect(find.text('Updated CN detail'), findsOneWidget);
-      registry.remove(ManagedApp.qoderCn, source);
+      registry.remove(ManagedApp.minimaxCn, source);
       await tester.pumpAndSettle();
       expect(find.text('账号已移除'), findsOneWidget);
       await tester.tap(find.byKey(const Key('account-back')));
@@ -173,7 +173,7 @@ void main() {
           home: Scaffold(
             body: AppWorkspace(
               key: workspace,
-              pages: const {ManagedApp.qoder: TextField(key: Key('draft'))},
+              pages: const {ManagedApp.minimax: TextField(key: Key('draft'))},
               sections: const {
                 WorkspaceSection.accounts: Text('All accounts'),
                 WorkspaceSection.models: Text('Models'),
@@ -185,7 +185,7 @@ void main() {
       expect(find.byKey(const Key('app-order')), findsNothing);
       expect(find.byKey(const Key('account-apps')), findsNothing);
       expect(find.byKey(const Key('platform-filter')), findsNothing);
-      workspace.currentState!.selectApp(ManagedApp.qoder);
+      workspace.currentState!.selectApp(ManagedApp.minimax);
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('draft')), 'keep this');
       await tester.ensureVisible(find.byKey(const Key('nav-models')));
@@ -196,7 +196,7 @@ void main() {
       await tester.tap(find.byKey(const Key('nav-accounts')));
       await tester.pumpAndSettle();
       expect(find.text('All accounts'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('app-qoder')));
+      await tester.tap(find.byKey(const Key('app-minimax')));
       await tester.pumpAndSettle();
       expect(find.text('keep this'), findsOneWidget);
       expect(tester.takeException(), isNull);

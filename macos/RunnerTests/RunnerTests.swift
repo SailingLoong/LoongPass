@@ -78,46 +78,27 @@ class RunnerTests: XCTestCase {
     XCTAssertEqual(info.st_mode & mode_t(0o7777), mode_t(0o2700))
   }
 
-  func testQoderJournalUsesSeparatePrivateScopeAndSyncsDirectories() throws {
-    let root = try NativeQoderFolders.prepare(in: temporary)
-    XCTAssertEqual(root.lastPathComponent, "Qoder")
-    try NativeBackupFolders.validate(root)
-    try NativeQoderFolders.sync(root)
-    XCTAssertFalse(FileManager.default.fileExists(atPath: root.deletingLastPathComponent().appendingPathComponent("Backups").path))
-  }
-
-  func testQoderSyncRejectsBackupScopeAndPublicDirectories() throws {
+  func testJournalSyncRejectsBackupScopeAndPublicDirectories() throws {
     let backup = try NativeBackupFolders.prepare(in: temporary)
-    XCTAssertThrowsError(try NativeQoderFolders.sync(backup))
-    let root = try NativeQoderFolders.prepare(in: temporary)
+    XCTAssertThrowsError(try WorkBuddyJournalFolders.sync(backup))
+    let root = try WorkBuddyJournalFolders.prepare(in: temporary)
     XCTAssertEqual(root.path.withCString { chmod($0, mode_t(0o755)) }, 0)
-    XCTAssertThrowsError(try NativeQoderFolders.sync(root))
+    XCTAssertThrowsError(try WorkBuddyJournalFolders.sync(root))
   }
 
-  func testQoderRequiresExistingApplicationSupportWithoutCreatingAncestors() throws {
+  func testJournalRequiresExistingApplicationSupportWithoutCreatingAncestors() throws {
     let absent = temporary.appendingPathComponent("not-yet-created", isDirectory: true)
-    XCTAssertThrowsError(try NativeQoderFolders.prepare(in: absent))
+    XCTAssertThrowsError(try WorkBuddyJournalFolders.prepare(in: absent))
     XCTAssertFalse(FileManager.default.fileExists(atPath: absent.path))
   }
 
   func testWorkBuddyReusesPrivateJournalFoldersWithoutCreatingQoderOrBackupState() throws {
-    let root = try NativeQoderFolders.prepare(in: temporary, child: "WorkBuddy")
+    let root = try WorkBuddyJournalFolders.prepare(in: temporary)
     XCTAssertEqual(root.lastPathComponent, "WorkBuddy")
     try NativeBackupFolders.validate(root)
-    try NativeQoderFolders.sync(root, child: "WorkBuddy")
-    XCTAssertThrowsError(try NativeQoderFolders.sync(root))
+    try WorkBuddyJournalFolders.sync(root)
     XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("workbuddy-intents.jsonl").path))
     XCTAssertFalse(FileManager.default.fileExists(atPath: root.deletingLastPathComponent().appendingPathComponent("Qoder").path))
     XCTAssertFalse(FileManager.default.fileExists(atPath: root.deletingLastPathComponent().appendingPathComponent("Backups").path))
   }
-
-  func testJournalFolderReuseRejectsArbitraryChildAndMismatchedScope() throws {
-    XCTAssertThrowsError(try NativeQoderFolders.prepare(in: temporary, child: "../outside"))
-    let qoder = try NativeQoderFolders.prepare(in: temporary)
-    XCTAssertThrowsError(try NativeQoderFolders.sync(qoder, child: "WorkBuddy"))
-    let workbuddy = try NativeQoderFolders.prepare(in: temporary, child: "WorkBuddy")
-    XCTAssertEqual(workbuddy.path.withCString { chmod($0, mode_t(0o755)) }, 0)
-    XCTAssertThrowsError(try NativeQoderFolders.sync(workbuddy, child: "WorkBuddy"))
-  }
-
 }

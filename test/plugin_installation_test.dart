@@ -23,6 +23,10 @@ void main() {
         orderedEquals(packages.map((package) => package['spec'])),
       );
       expect(
+        await Directory('${installation.codePath}/vendor/plugins/qoder').exists(),
+        isFalse,
+      );
+      expect(
         await File(
           '${installation.codePath}/vendor/plugins/minimax/connector-tools.mjs',
         ).exists(),

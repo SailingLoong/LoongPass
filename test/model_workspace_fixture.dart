@@ -50,7 +50,7 @@ class WorkspaceFixtureAccounts extends ChangeNotifier
   @override
   final providers = <String, Map<String, dynamic>>{};
   @override
-  Set<String> get enabledProviders => {'qoder-cn', 'qoder'};
+  Set<String> get enabledProviders => {'minimax-code', 'minimax-code-global'};
   @override
   String? get error => null;
   int refreshes = 0;
@@ -63,7 +63,7 @@ class WorkspaceFixtureAccounts extends ChangeNotifier
       PluginAccount(
         key: 'saved-$i',
         facts: {
-          'provider': 'qoder-cn',
+          'provider': 'minimax-code',
           'uid': 'user-$i',
           'label': '日常账号 ${i + 1}',
           'realm': 'cn',
@@ -90,7 +90,7 @@ class WorkspaceFixtureAccounts extends ChangeNotifier
     PluginAccount(
       key: 'global-13',
       facts: {
-        'provider': 'qoder',
+        'provider': 'minimax-code-global',
         'uid': 'user-13',
         'label': '海外账号',
         'realm': 'global',

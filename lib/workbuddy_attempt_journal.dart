@@ -1,8 +1,7 @@
-// Noncredential receipt persistence using the existing Qoder journal approach.
+// Noncredential receipt persistence for WorkBuddy.
 // No tokens, credential store, database, background service, or reset operation.
 import 'dart:convert';
 import 'dart:io';
-import 'qoder_claim.dart' show decodeQoderObject;
 import 'workbuddy_claim.dart';
 
 const _maxJournal = 16 * 1024 * 1024;
@@ -15,7 +14,7 @@ const _fields = {
 /// Single owning isolate only. The guard serializes this isolate and OS file
 /// locks serialize cooperating processes. Native preparation validates private
 /// permissions. Native acknowledgment supplies the platform's durability flush.
-/// Missing/empty files are first setup, as for Qoder. Any malformed/partial
+/// Missing/empty files are first setup. Any malformed/partial
 /// existing log fails closed and is never trimmed, replaced, or reset.
 ///
 /// This protects ordinary exceptions and process restart, not malicious
@@ -215,8 +214,7 @@ Map<String, Object?> _encode(WorkBuddyAttempt r) => {
 
 WorkBuddyAttempt _decode(String line) {
   if (utf8.encode(line).length > _maxRow) _invalid();
-  // Reuse the existing decoder, including rejection of duplicate/escaped keys.
-  final d = decodeQoderObject(line);
+  final d = _decodeJournalObject(line);
   if (d == null || d.length != _fields.length ||
       d.keys.any((key) => !_fields.contains(key)) ||
       d['revision'] is! int || d['domain'] is! String || d['uid'] is! String ||
@@ -248,4 +246,58 @@ Map<String, WorkBuddyAttempt> _history(String text, {bool successesOnly = false}
     if (row.settled == WorkBuddyState.claimed) successes[row.subject.key] = row;
   }
   return successesOnly ? successes : rows;
+}
+
+// Strict decoder retained from the LoongPort qoder_daily protocol port (MIT).
+// Copyright (c) 2025 Jason Young; Copyright (c) 2026 SailingLoong.
+void _rejectDuplicateKeys(String text) {
+  final stack = <Set<String>?>[];
+  var offset = 0;
+  while (offset < text.length) {
+    final char = text[offset];
+    if (char == '"') {
+      final start = offset++;
+      var closed = false;
+      while (offset < text.length) {
+        final unit = text[offset++];
+        if (unit == r'\') {
+          offset++;
+        } else if (unit == '"') {
+          closed = true;
+          break;
+        }
+      }
+      if (!closed) throw const FormatException();
+      var next = offset;
+      while (next < text.length && ' \t\r\n'.contains(text[next])) {
+        next++;
+      }
+      if (next < text.length && text[next] == ':') {
+        final key = jsonDecode(text.substring(start, offset)) as String;
+        if (stack.isEmpty || stack.last == null || !stack.last!.add(key)) {
+          throw const FormatException();
+        }
+      }
+      continue;
+    }
+    if (char == '{' || char == '[') {
+      if (stack.length >= 128) throw const FormatException();
+      stack.add(char == '{' ? <String>{} : null);
+    } else if (char == '}' || char == ']') {
+      if (stack.isEmpty) throw const FormatException();
+      stack.removeLast();
+    }
+    offset++;
+  }
+  if (stack.isNotEmpty) throw const FormatException();
+}
+
+Map<String, dynamic>? _decodeJournalObject(String body) {
+  try {
+    _rejectDuplicateKeys(body);
+    final value = jsonDecode(body);
+    return value is Map<String, dynamic> ? value : null;
+  } on FormatException {
+    return null;
+  }
 }

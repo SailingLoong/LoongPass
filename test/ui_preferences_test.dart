@@ -41,11 +41,11 @@ void main() {
     () async {
       String? stored;
       final preferences = UiPreferences(write: (value) async => stored = value);
-      preferences.reorder(5, 0);
-      preferences.toggleFavorite('qoderCn/same-id');
+      preferences.reorder(ManagedApp.workbuddy.index, 0);
+      preferences.toggleFavorite('minimaxCn/same-id');
       preferences.setPageSize('workbuddy', 5);
       preferences.setTheme(ThemeMode.dark);
-      preferences.setAppVisible(ManagedApp.qoder, false);
+      preferences.setAppVisible(ManagedApp.minimax, false);
       preferences.setAppsExpanded(false);
       await preferences.saved;
       final restored = UiPreferences(read: () async => stored);
@@ -53,8 +53,6 @@ void main() {
       expect(restored.appOrder.map((a) => a.name), [
         'workbuddy',
         'zcode',
-        'qoderCn',
-        'qoder',
         'minimaxCn',
         'minimax',
         'traeCn',
@@ -65,16 +63,16 @@ void main() {
             .skip(1)
             .map((app) => app.name),
       ]);
-      expect(restored.isFavorite('qoderCn/same-id'), isTrue);
-      expect(restored.isFavorite('qoder/same-id'), isFalse);
+      expect(restored.isFavorite('minimaxCn/same-id'), isTrue);
+      expect(restored.isFavorite('minimax/same-id'), isFalse);
       expect(restored.pageSize('workbuddy'), 5);
       expect(restored.pageSize('qoder'), 10);
       expect(restored.themeMode, ThemeMode.dark);
-      expect(restored.isAppVisible(ManagedApp.qoder), isFalse);
-      expect(restored.isAppVisible(ManagedApp.qoderCn), isTrue);
+      expect(restored.isAppVisible(ManagedApp.minimax), isFalse);
+      expect(restored.isAppVisible(ManagedApp.minimaxCn), isTrue);
       expect(restored.appsExpanded, isFalse);
-      restored.setAppVisible(ManagedApp.qoder, true);
-      expect(restored.appOrder.indexOf(ManagedApp.qoder), 3);
+      restored.setAppVisible(ManagedApp.minimax, true);
+      expect(restored.appOrder.indexOf(ManagedApp.minimax), 3);
     },
   );
   test(
@@ -82,7 +80,7 @@ void main() {
     () async {
       final preferences = UiPreferences(
         read: () async => jsonEncode({
-          'appOrder': ['qoder', 'lobsterai', 'qoder', null, 'zcode'],
+          'appOrder': ['qoder', 'qoderCn', 'lobsterai', 'zcode', null, 'zcode'],
           'pageSizes': {'qoder': 999},
           'theme': 'invalid',
           'collapsed': true,
@@ -90,9 +88,7 @@ void main() {
       );
       await preferences.load();
       expect(preferences.appOrder.map((a) => a.name), [
-        'qoder',
         'zcode',
-        'qoderCn',
         'minimaxCn',
         'minimax',
         'workbuddy',
@@ -138,7 +134,7 @@ void main() {
           stored = value;
         },
       );
-      preferences.reorder(5, 0);
+      preferences.reorder(ManagedApp.workbuddy.index, 0);
       preferences.reorder(0, 2);
       await Future<void>.delayed(Duration.zero);
       expect(writes, 1);
@@ -146,10 +142,8 @@ void main() {
       await preferences.saved;
       expect((jsonDecode(stored!) as Map)['appOrder'], [
         'zcode',
-        'qoderCn',
-        'workbuddy',
-        'qoder',
         'minimaxCn',
+        'workbuddy',
         'minimax',
         'traeCn',
         'loomy',

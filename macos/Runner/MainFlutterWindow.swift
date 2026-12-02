@@ -6,13 +6,11 @@ class MainFlutterWindow: NSWindow {
   private let appUpdater = AppUpdater()
   private let zcodeSwitchBridge = ZcodeSwitchBridge()
   private let zcodeCaptcha = ZcodeCaptchaWindow()
-  private let qoderFileStore = QoderFileStore()
   private let workBuddyDesktop = WorkBuddyDesktopBridge()
   private var codexAccounts: CodexBridge? { (NSApp.delegate as? AppDelegate)?.codexAccounts }
   private var selectedURL: URL?
   private var pickerOpen = false
   private var backupRoot: URL?
-  private var qoderRoot: URL?
   private var workBuddyRoot: URL?
   private var workBuddySavedVault:WorkBuddyVault?
 
@@ -49,7 +47,6 @@ class MainFlutterWindow: NSWindow {
 
     // Register only: no production owner, discovery, configuration or launch.
     zcodeSwitchBridge.register(with: flutterViewController.engine.binaryMessenger, window: self)
-    qoderFileStore.register(with: flutterViewController.engine.binaryMessenger)
     let channel = FlutterMethodChannel(
       name: "com.sailingloong.loongpass/files",
       binaryMessenger: flutterViewController.engine.binaryMessenger)
@@ -170,23 +167,7 @@ class MainFlutterWindow: NSWindow {
         }
         if NSWorkspace.shared.open(url) { result(nil) }
         else { result(FlutterError(code: "BrowserUnavailable", message: nil, details: nil)) }
-      case "openQoderAuthorization":
-        guard let args = call.arguments as? [String: Any],
-              let raw = args["url"] as? String,
-              let url = URL(string: raw),
-              let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              parts.scheme == "https",
-              let region = args["region"] as? String,
-              parts.host == (region == "cn" ? "qoder.cn" : region == "global" ? "qoder.com" : ""),
-              parts.port == nil || parts.port == 443,
-              parts.user == nil, parts.password == nil, parts.fragment == nil,
-              parts.path == "/device/selectAccounts" else {
-          result(FlutterError(code: "InvalidAuthorizationURL", message: nil, details: nil)); return
-        }
-        if NSWorkspace.shared.open(url) { result(nil) }
-        else { result(FlutterError(code: "BrowserUnavailable", message: nil, details: nil)) }
-      case "chooseBackupSource": self.chooseSource(result, backup: true)
-      case "chooseQoderImportSource": self.chooseSource(result, backup: false)
+      case "chooseBackupSource": self.chooseBackupSource(result)
       case "releaseBackupSource", "releaseSelectedSource":
         self.releaseBackupSource()
         result(nil)
@@ -194,7 +175,7 @@ class MainFlutterWindow: NSWindow {
       case "prepareWorkBuddyJournal":
         do {
           let support = try AppDataDirectory.applicationSupport()
-          let root = try NativeQoderFolders.prepare(in: support.resolvingSymlinksInPath(), child: "WorkBuddy")
+          let root = try WorkBuddyJournalFolders.prepare(in: support.resolvingSymlinksInPath())
           self.workBuddyRoot = root
           result(root.path)
         } catch {
@@ -203,24 +184,7 @@ class MainFlutterWindow: NSWindow {
       case "syncWorkBuddyJournal":
         do {
           guard let root = self.workBuddyRoot else { throw NativeBackupFolders.Failure.privateDirectoryRequired }
-          try NativeQoderFolders.sync(root, child: "WorkBuddy")
-          result(nil)
-        } catch {
-          result(FlutterError(code: "NativeJournalUnavailable", message: nil, details: nil))
-        }
-      case "prepareQoderJournal":
-        do {
-          let support = try AppDataDirectory.applicationSupport()
-          let root = try NativeQoderFolders.prepare(in: support.resolvingSymlinksInPath())
-          self.qoderRoot = root
-          result(root.path)
-        } catch {
-          result(FlutterError(code: "NativeJournalUnavailable", message: nil, details: nil))
-        }
-      case "syncQoderJournal":
-        do {
-          guard let root = self.qoderRoot else { throw NativeBackupFolders.Failure.privateDirectoryRequired }
-          try NativeQoderFolders.sync(root)
+          try WorkBuddyJournalFolders.sync(root)
           result(nil)
         } catch {
           result(FlutterError(code: "NativeJournalUnavailable", message: nil, details: nil))
@@ -256,18 +220,16 @@ class MainFlutterWindow: NSWindow {
     }
   }
 
-  private func chooseSource(_ result: @escaping FlutterResult, backup: Bool) {
+  private func chooseBackupSource(_ result: @escaping FlutterResult) {
     guard !pickerOpen && selectedURL == nil else {
       result(FlutterError(code: "BackupBusy", message: nil, details: nil))
       return
     }
     pickerOpen = true
     let panel = NSOpenPanel()
-    panel.title = backup ? "选择 ZCode 认证 JSON" : "选择已有 Qoder 账号配置 JSON"
-    panel.message = backup
-      ? "只在本机保存原样备份，不修改源文件，不上传或切换账号。"
-      : "只读取所选 Qoder 配置，临时保留在本机内存。不会上传、登录或领取，不改原文件。"
-    panel.prompt = backup ? "选择并备份" : "选择并导入"
+    panel.title = "选择 ZCode 认证 JSON"
+    panel.message = "只在本机保存原样备份，不修改源文件，不上传或切换账号。"
+    panel.prompt = "选择并备份"
     panel.canChooseFiles = true
     panel.canChooseDirectories = false
     panel.allowsMultipleSelection = false
@@ -283,7 +245,6 @@ class MainFlutterWindow: NSWindow {
       // NSOpenPanel supplies an implicit security-scoped grant. Keep its URL
       // until Dart finishes; balance it with exactly one stop, not another start.
       self.selectedURL = url
-      if !backup { result(url.path); return }
       do {
         let support = try AppDataDirectory.applicationSupport()
         let root = try NativeBackupFolders.prepare(in: support)
@@ -324,7 +285,7 @@ class MainFlutterWindow: NSWindow {
     guard WorkBuddyNativeAccess.enabled,WorkBuddyVault.persistentAccessValidated else{throw WorkBuddyVault.Failure.unavailable}
     if let current=workBuddySavedVault{return current}
     let support=try AppDataDirectory.applicationSupport()
-    let root=try NativeQoderFolders.prepare(in:support.resolvingSymlinksInPath(),child:"WorkBuddy")
+    let root=try WorkBuddyJournalFolders.prepare(in:support.resolvingSymlinksInPath())
     let ownership=try WorkBuddyVaultOwnership(privateRoot:root)
     let vault=try WorkBuddyVault(ownership:ownership)
     workBuddySavedVault=vault;return vault
@@ -354,7 +315,7 @@ enum NativeBackupFolders {
   enum Failure: Error { case privateDirectoryRequired }
 
   static func prepare(in applicationSupport: URL, child: String = "Backups") throws -> URL {
-    guard child == "Backups" || child == "Qoder" || child == "WorkBuddy" else { throw Failure.privateDirectoryRequired }
+    guard child == "Backups" || child == "WorkBuddy" else { throw Failure.privateDirectoryRequired }
     let base = applicationSupport.resolvingSymlinksInPath()
     let app = base.appendingPathComponent("LoongPass", isDirectory: true)
     let backups = app.appendingPathComponent(child, isDirectory: true)
@@ -411,12 +372,8 @@ enum NativeBackupFolders {
 
 // This bridge does not open the intent file. Closing another descriptor for that
 // same inode would release Dart's process-wide POSIX advisory record lock.
-enum NativeQoderFolders {
-  static func prepare(in applicationSupport: URL, child: String = "Qoder") throws -> URL {
-    // Same existing directory owner for the two separate non-secret journals.
-    guard child == "Qoder" || child == "WorkBuddy" else {
-      throw NativeBackupFolders.Failure.privateDirectoryRequired
-    }
+enum WorkBuddyJournalFolders {
+  static func prepare(in applicationSupport: URL) throws -> URL {
     var info = stat()
     guard applicationSupport.path.withCString({ lstat($0, &info) }) == 0,
           info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR),
@@ -424,13 +381,12 @@ enum NativeQoderFolders {
           applicationSupport.resolvingSymlinksInPath().path == applicationSupport.path else {
       throw NativeBackupFolders.Failure.privateDirectoryRequired
     }
-    return try NativeBackupFolders.prepare(in: applicationSupport, child: child)
+    return try NativeBackupFolders.prepare(in: applicationSupport, child: "WorkBuddy")
   }
 
-  static func sync(_ root: URL, child: String = "Qoder") throws {
+  static func sync(_ root: URL) throws {
     let app = root.deletingLastPathComponent()
-    guard (child == "Qoder" || child == "WorkBuddy"),
-          root.lastPathComponent == child, app.lastPathComponent == "LoongPass" else {
+    guard root.lastPathComponent == "WorkBuddy", app.lastPathComponent == "LoongPass" else {
       throw NativeBackupFolders.Failure.privateDirectoryRequired
     }
     try NativeBackupFolders.validate(root)

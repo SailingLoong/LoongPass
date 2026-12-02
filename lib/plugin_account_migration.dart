@@ -27,8 +27,6 @@ List<MigratedPluginAccount> convertPluginAccounts(
     if (!const {
       'MiniMax-cn',
       'MiniMax-global',
-      'Qoder-cn',
-      'Qoder-global',
       'TRAE-cn',
       'WorkBuddy',
       'ZCode',
@@ -56,17 +54,6 @@ List<MigratedPluginAccount> convertPluginAccounts(
           row['refreshToken'],
           row['expiresAtMs'],
         )..addAll({'realUserID': uid, 'name': row['label'] ?? uid});
-      } else if (scope.startsWith('Qoder-')) {
-        realm = scope.substring('Qoder-'.length);
-        provider = realm == 'cn' ? 'qoder-cn' : 'qoder';
-        uid = _text(oldId);
-        auth = _oauth(uid, row['token'], row['refreshToken'], row['expiresAt'])
-          ..addAll({
-            'deviceChat': true,
-            'deviceToken': row['token'],
-            'deviceRefresh': row['refreshToken'] ?? '',
-            'machineId': _text(row['machineId']),
-          });
       } else if (scope == 'TRAE-cn') {
         realm = 'cn';
         provider = 'trae-cn';
@@ -141,13 +128,6 @@ List<MigratedPluginAccount> convertPluginAccounts(
       if (out.any((a) => a.key == key))
         throw const FormatException('Duplicate source identity');
       final legacy = Map<String, dynamic>.from(_withoutCredentials(row) as Map);
-      if (scope.startsWith('Qoder-')) {
-        legacy['claims'] = {
-          for (final c in (document['claims'] as Map? ?? {}).entries)
-            if ((jsonDecode(c.key as String) as List).first == uid)
-              c.key: c.value,
-        };
-      }
       if (scope == 'RewardChannels') {
         legacy['journals'] = (document['journals'] as Map?)?[oldId] ?? {};
       }

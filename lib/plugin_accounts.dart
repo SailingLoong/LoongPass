@@ -287,7 +287,8 @@ class PluginAccounts extends ChangeNotifier {
       Map.unmodifiable(_providers);
   List<PluginAccount> get accounts => List.unmodifiable([
     for (final entry in (_data['accounts'] as Map? ?? {}).entries)
-      if (entry.value['removed'] != true)
+      if (entry.value['removed'] != true &&
+          _ownsSlot(entry.key))
         PluginAccount(
           key: entry.key,
           facts: _accountFacts(entry.value),
@@ -441,9 +442,11 @@ class PluginAccounts extends ChangeNotifier {
   Future<Map<String, Map<String, dynamic>>> _reconcile() async {
     final native = await _readCredentials();
     for (final entry in (_data['accounts'] as Map? ?? {}).entries) {
-      if (entry.value['removed'] == true && native.containsKey(entry.key)) {
+      if (entry.value['removed'] == true &&
+          _ownsSlot(entry.key) &&
+          native.containsKey(entry.key)) {
         await runtime.call('signOut', {
-          'provider': entry.value['provider'],
+          'provider': entry.key.split('#').first,
           'account': entry.key,
         });
         native.remove(entry.key);
@@ -838,6 +841,8 @@ class PluginAccounts extends ChangeNotifier {
 
   Map? _row(String key) => (_data['accounts'] as Map?)?[key] as Map?;
 
+  bool _ownsSlot(String key) => enabledProviders.contains(key.split('#').first);
+
   bool _active(String key, Map? row) =>
       !_closed &&
       row != null &&
@@ -886,17 +891,6 @@ class PluginAccounts extends ChangeNotifier {
   }
 
   static String? _realm(String provider, Map<String, dynamic> auth) {
-    // These fields select Qoder's actual enterprise endpoint before its public
-    // provider default. Keep the kind as well as its value in the identity.
-    if (provider == 'qoder' || provider == 'qoder-cn') {
-      for (final field in ['enterpriseHost', 'dedicated', 'vpc']) {
-        final value = auth[field];
-        if (value == null || value == '') continue;
-        return value is String && value.trim().isNotEmpty
-            ? '$field:$value'
-            : null;
-      }
-    }
     Object? site;
     try {
       final state = jsonDecode(auth['refresh'] as String);
@@ -912,8 +906,8 @@ class PluginAccounts extends ChangeNotifier {
       return domain is String && domain.trim().isNotEmpty ? domain : null;
     }
     final fixed = switch (provider) {
-      'minimax-code' || 'qoder-cn' || 'trae-cn' || 'loomy' => 'cn',
-      'minimax-code-global' || 'qoder' || 'trae-global' => 'global',
+      'minimax-code' || 'trae-cn' || 'loomy' => 'cn',
+      'minimax-code-global' || 'trae-global' => 'global',
       _ => null,
     };
     if (fixed != null) return fixed;
@@ -945,7 +939,7 @@ class PluginAccounts extends ChangeNotifier {
       final rows =
           data.putIfAbsent('accounts', () => <String, dynamic>{}) as Map;
       for (final entry in native.entries) {
-        if (!enabledProviders.contains(entry.key.split('#').first)) continue;
+        if (!_ownsSlot(entry.key)) continue;
         final row = rows.putIfAbsent(
           entry.key,
           () => _adopted(entry.key, entry.value),

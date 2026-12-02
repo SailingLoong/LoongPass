@@ -1,6 +1,6 @@
 # Native Magpie runtime
 
-`upstream.lock.json` is the source/version owner. It pins the Magpie host, six complete upstream community packages, the locally maintained account plugin and Bun archives together. `PluginInstallation`
+`upstream.lock.json` is the source/version owner. It pins the Magpie host, the bundled upstream community packages, the locally maintained account plugin and Bun archives together. `PluginInstallation`
 verifies the packaged files and installs an immutable tree; `launcher.mjs` owns
 the exclusive OS lease for native plugin-auth. Credentials are never written by
 the Dart UI, the model bridge, or a second supplier adapter.
@@ -59,10 +59,9 @@ component; they are not duplicated as client or Dart protocol workarounds.
 
 | Patch | Purpose and removal condition |
 | --- | --- |
-| `qoder.patch` | Reuse native device-to-job-token exchange for migration, keep Markdown examples out of executable tool calls and preserve unknown credit-pool data during exhaustion classification. Remove once upstream exposes the exchange and passes the tool and quota corpora. |
 | `plugin-identity.patch` | Persist verified Loomy UID and region/profile-qualified ZCode identity and region-scoped Start Plan slots shared by the same regional UID across profiles/devices. Remove when upstream preserves those identities under same-name accounts. |
 | `plan-wallet-scope.patch` | Preserve plan names on ZCode gift windows and carry the provider's verified wallet scope for WorkBuddy personal balances, Loomy and ZCode Coding Plan windows. Shared or unverified balances cannot establish a cross-login total. Retire when upstream exposes these facts. |
-| `usage-precision.patch` | Preserve exact MiniMax/TRAE quantities, Loomy explicit balances and Qoder package expiry and unavailable shared-pool admission. TRAE enterprise currency/credit quantities and ambiguous seat ownership remain native usage facts; Loomy spent/percentage calculation is now entirely upstream. Remove when native outputs pass the absolute-value corpus. |
+| `usage-precision.patch` | Preserve exact MiniMax/TRAE quantities and Loomy explicit balances. TRAE enterprise currency/credit quantities and ambiguous seat ownership remain native usage facts; Loomy spent/percentage calculation is now entirely upstream. Remove when native outputs pass the absolute-value corpus. |
 | `trae-settled-usage.patch` | Backport upstream TRAE session billing from magpie-community/plugins commit 44db729. Native responses can report a measured per-turn charge and cache read. Retire after advancing the package to include that commit. |
 | `credit-ledger.patch` | Retain dated native credit batches, date precision and Loomy read-only debit history. Use reconciled MiniMax balances and closed Loomy funding cycles for settlement. Remove when upstream publishes equivalent batch and ledger evidence. |
 | `community-rewards.patch` | Expose interactive verification, preserve native units, and release orphaned browser profiles after a known auth-store commit. Remove the individual changes when upstream provides equivalent hooks and receipt metadata. |
@@ -77,7 +76,7 @@ component; they are not duplicated as client or Dart protocol workarounds.
 | `workbuddy-usage.patch` | Give admitted routing refusals the exact requested account identity. Remove when upstream composes case-insensitive trace matching with free-window accounting. |
 | `workbuddy-desktop-identity.patch` | Bind desktop reads and recovery to the saved UID/domain, while allowing same-account rotation. Remove when upstream enforces the same account boundary. |
 | `model-quota-expiry.patch` | Preserve the expiring daily wallet amount and model-specific remaining quota. Remove when the provider returns both for all supported windows. |
-| `qoder-claim-receipt.patch` | Bind fresh credit and finite expiry to the official campaign receipt. Remove when native check-in distinguishes replay, rejection, and fresh grants and the host retains receipt expiry. |
+| `host-claim-receipt.patch` | Preserve the provider’s confirmed credit expiry and whether a closed campaign dispatched a claim. Remove when the upstream host carries those receipt fields. |
 | `trae-enterprise-billing.patch` | Keep TRAE CN enterprise seat traffic on the enterprise billing gateway. Remove when a seat refusal reliably stays within that entitlement. |
 | `workbuddy-renewal.patch` | Schedule renewal of browser-owned grants through the native host before an idle refresh grant is revoked. Remove when the provider and host expose the same renewal deadline. |
 | `zcode-desktop-owner.patch` | Admit a desktop paid key only when its official regional account ID matches the selected user. Older unbound grants require confirmation through official sign-in. Remove when upstream proves the same account ownership across cached profiles. |

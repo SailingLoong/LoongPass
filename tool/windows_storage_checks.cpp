@@ -183,54 +183,6 @@ int wmain(int argc, wchar_t** argv) {
     }
     std::cout << "PASS vault CAS, rotation, revocation and flush with journal locked\n";
 
-    TemporaryStore qoder_fixture;
-    {
-      FileOwner qoder(qoder_fixture.root);
-      const Json args = {{"region", "cn"}};
-      const auto grant = QoderOperation(qoder, "newGrant", args);
-      Check(grant["verifier"].get<std::string>().size() == 43);
-      Check(grant["challenge"].get<std::string>().size() == 43);
-      Check(Base64Url(Sha256("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")) ==
-            "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
-      const auto other = QoderOperation(qoder, "newGrant", args);
-      Check(other["machineId"] == grant["machineId"]);
-      Check(other["nonce"] != grant["nonce"]);
-      Refuses([&] {
-        QoderOperation(qoder, "cancelGrant",
-                       {{"region", "global"}, {"nonce", grant["nonce"]}});
-      });
-      const auto committed = QoderOperation(
-          qoder, "commitGrant", {{"region", "cn"}, {"nonce", grant["nonce"]},
-                                  {"expectedRevision", 0}, {"payload", payload}});
-      Check(committed["revision"] == 1);
-      Check(QoderOperation(qoder, "cancelGrant", {{"region", "cn"}, {"nonce", grant["nonce"]}})
-                ["status"] == "completed");
-      Check(QoderOperation(qoder, "cancelGrant", {{"region", "cn"}, {"nonce", other["nonce"]}})
-                ["status"] == "cancelled");
-      Refuses([&] {
-        QoderOperation(qoder, "commitGrant", {{"region", "cn"}, {"nonce", other["nonce"]},
-                                              {"expectedRevision", 1}, {"payload", "{}"}});
-      });
-      Check(QoderOperation(qoder, "read", args)["payload"] == payload);
-      const auto uncertain = QoderOperation(qoder, "newGrant", args);
-      Handle block_replacement(CreateFileW(
-          (qoder_fixture.root / L"accounts.json").c_str(), GENERIC_READ,
-          FILE_SHARE_READ, nullptr, OPEN_EXISTING,
-          FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
-      Check(block_replacement.valid());
-      Refuses([&] {
-        QoderOperation(qoder, "commitGrant",
-                       {{"region", "cn"}, {"nonce", uncertain["nonce"]},
-                        {"expectedRevision", 1}, {"payload", "{}"}});
-      });
-      block_replacement.Close();
-      Check(QoderOperation(qoder, "cancelGrant",
-                           {{"region", "cn"}, {"nonce", uncertain["nonce"]}})
-                ["status"] == "unknown");
-      Check(QoderOperation(qoder, "read", args)["revision"] == 1);
-      Check(QoderOperation(qoder, "read", args)["payload"] == payload);
-    }
-    std::cout << "PASS PKCE, installation identity and grant commit/cancel\n";
     return 0;
   } catch (...) {
     std::cerr << "FAIL native storage synthetic checks\n";

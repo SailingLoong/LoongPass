@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/plugin_runtime.dart';
 import '../lib/plugin_accounts.dart';
 import '../lib/plugin_model_service.dart';
+import '../lib/plugin_rewards.dart';
 import '../lib/plugin_sign_in.dart';
 import 'memory_account_store.dart';
 
@@ -264,6 +265,52 @@ void _identityTests() {
     'registrationId': 'original-registration',
     'automatic': true,
   };
+
+  test('retired provider accounts stay on disk and leave the active directory', () async {
+    final h = await open(start: false);
+    final oldRows = {
+      for (final provider in ['qoder-cn', 'qoder'])
+        '$provider#old': row(provider: provider),
+    };
+    h.store.data = {
+      'version': 1,
+      'accounts': {...oldRows},
+      'rewards': {'previous': {'status': 'claimed', 'credit': 100, 'unit': 'credits'}},
+    };
+    await h.accounts.start();
+    await h.accounts.refresh();
+    expect(h.accounts.accounts.map((a) => a.key), [h.key]);
+    final settings = MemoryAccountStore('connections')..data = {
+      'version': 4,
+      'enabled': true,
+      'grants': {
+        for (final key in oldRows.keys)
+          key: {'registrationId': 'original-registration', 'enabled': true, 'token': 'saved-$key'},
+      },
+    };
+    final service = PluginModelService(accounts: h.accounts, store: settings, port: 0);
+    final rewards = PluginRewards(h.accounts, timers: false);
+    final client = HttpClient();
+    try {
+      await service.start();
+      for (final entry in oldRows.entries) {
+        final key = entry.key;
+        expect(h.store.data['accounts'][key], entry.value);
+        expect(await rewards.claimSelection({(key: key, id: 'original-registration')}), isNull);
+        await expectLater(rewards.claim(key), throwsStateError);
+        final request = await client.getUrl(service.endpoint!.resolve('/plugin/catalog'));
+        request.headers.set('authorization', 'Bearer saved-$key');
+        final response = await request.close();
+        await response.drain<void>();
+        expect(response.statusCode, HttpStatus.unauthorized);
+      }
+    } finally {
+      client.close(force: true);
+      await rewards.close();
+      await service.close();
+    }
+    expect(h.store.data['rewards']['previous']['credit'], 100);
+  });
 
   test(
     'ZCode refresh retains the last gift across Coding Plan and failed reads',
@@ -604,8 +651,6 @@ void _identityTests() {
       for (final entry in {
         'minimax-code': 'cn',
         'minimax-code-global': 'global',
-        'qoder-cn': 'cn',
-        'qoder': 'global',
         'trae-cn': 'cn',
         'loomy': 'cn',
       }.entries) {
@@ -620,21 +665,7 @@ void _identityTests() {
     },
   );
 
-  test('dynamic native scopes remain distinct and missing WorkBuddy scope is unavailable', () async {
-    for (final auth in [
-      {'vpc': 'tenant-a'},
-      {'dedicated': 'tenant.example.invalid'},
-      {'enterpriseHost': 'enterprise.example.invalid'},
-    ]) {
-      final h = await open(provider: 'qoder-cn', auth: auth);
-      expect(
-        h.accounts.accounts.single.realm,
-        '${auth.keys.single}:${auth.values.single}',
-      );
-      await h.replace({auth.keys.single: 'different'});
-      await h.accounts.refresh();
-      expect(h.accounts.accounts.single.active, false);
-    }
+  test('missing WorkBuddy scope is unavailable', () async {
     final h = await open(provider: 'workbuddy');
     expect(h.accounts.accounts.single.active, false);
   });

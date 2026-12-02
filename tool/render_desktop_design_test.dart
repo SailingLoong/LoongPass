@@ -107,7 +107,7 @@ void main() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final app = _DesignApplication();
       app.accounts.accounts.removeRange(6, 13);
-      app.accounts.providers['qoder-cn'] = {
+      app.accounts.providers['minimax-code'] = {
         'checkin': true,
         'checkinStatus': true,
       };
