@@ -10,7 +10,10 @@ void main() {
   late Directory directory;
   PluginRuntime? runtime;
 
-  Future<PluginRuntime> open({String? refreshURL}) => PluginRuntime.start(
+  Future<PluginRuntime> open({
+    String? refreshURL,
+    String? callbackURL,
+  }) => PluginRuntime.start(
     executable: Platform.environment['LOONGPASS_BUN'] ?? 'bun',
     hostPath: File('runtime/vendor/magpie/host.js').absolute.path,
     launcherPath: File('runtime/launcher.mjs').absolute.path,
@@ -19,7 +22,7 @@ void main() {
       {
         'spec': 'fixture',
         'target': File('test/fixtures/native_plugin.mjs').absolute.path,
-        'options': {'refreshURL': refreshURL},
+        'options': {'refreshURL': refreshURL, 'callbackURL': callbackURL},
       },
     ],
   );
@@ -65,7 +68,11 @@ void main() {
   test(
     'cancelled native authorization never publishes a late credential',
     () async {
-      runtime = await open();
+      final vendor = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => vendor.close(force: true));
+      runtime = await open(
+        callbackURL: 'http://127.0.0.1:${vendor.port}/callback',
+      );
       final started = await runtime!.call('authorize', {
         'provider': 'fixture',
         'method': 0,
@@ -76,10 +83,22 @@ void main() {
       }, cancellation: cancel.future);
       final rejected = expectLater(
         result,
-        throwsA(isA<PluginRuntimeFailure>()),
+        throwsA(
+          isA<PluginRuntimeFailure>().having(
+            (error) => error.code, 'code', 'request_cancelled',
+          ),
+        ),
       );
-      cancel.complete();
-      await rejected;
+      final pendingCallback = await vendor.first;
+      try {
+        cancel.complete();
+        await rejected;
+        // The host processes stdin in order. Wait until it has received the abort
+        // before letting the vendor return its successful authorization.
+        await runtime!.call('providers', {});
+      } finally {
+        await pendingCallback.response.close();
+      }
       await runtime!.close();
       final file = File('${directory.path}/plugin-auth.json');
       expect(
