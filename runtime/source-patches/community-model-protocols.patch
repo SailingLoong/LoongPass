@@ -1,0 +1,31 @@
+# Expose the marketplace model contracts for catalog discovery, signed CodeArts requests and image capabilities.
+diff --git a/runtime/vendor/community-models/astudio.mjs b/runtime/vendor/community-models/astudio.mjs
+index 4dab676..f8d2030 100644
+--- a/runtime/vendor/community-models/astudio.mjs
++++ b/runtime/vendor/community-models/astudio.mjs
+@@ -38,3 +38,5 @@ async function fetchCatalog(key, fetchImpl) {
+     redirect: "error",
+   })
+ }
++
++export { MODEL_GATEWAY_BASE, fetchCatalog, rowFromCatalogEntry };
+diff --git a/runtime/vendor/community-models/bailucode.mjs b/runtime/vendor/community-models/bailucode.mjs
+index 480526e..3efcd5f 100644
+--- a/runtime/vendor/community-models/bailucode.mjs
++++ b/runtime/vendor/community-models/bailucode.mjs
+@@ -25,3 +25,5 @@ function modelEntry(model, base, npm) {
+     },
+   ]
+ }
++
++export { BASE, modelEntry };
+diff --git a/runtime/vendor/community-models/codearts.mjs b/runtime/vendor/community-models/codearts.mjs
+index 15451df..a2a529e 100644
+--- a/runtime/vendor/community-models/codearts.mjs
++++ b/runtime/vendor/community-models/codearts.mjs
+@@ -162,3 +162,5 @@ function parseModelInfo(m, seen) {
+       modalities: { input: sees ? ["text", "image"] : ["text"], output: ["text"] },
+     }
+   }
++
++export { CHAT_API_BASE, SNAP_MODEL_BUILTIN_URL, signRequestHuawei, parseModelInfo, configModel };

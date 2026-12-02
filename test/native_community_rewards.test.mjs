@@ -18,19 +18,21 @@ const amount = v => v == null || v === '' || !Number.isFinite(Number(v)) ? undef
 const adapter = (factory, request) => factory({ request, amount, today: () => day })
 const noNetwork = () => { throw Error('Unexpected request') }
 
-test('installed package exposes distinct accounts, personal verification and one free API model source', async () => {
+test('installed package exposes distinct accounts, personal verification and their model authorization methods', async () => {
   const ids = []
   for (const factory of Object.values(community)) {
     const p = await factory({ directory: '/unused' }), config = {}
     await p.config(config)
     expect(Object.keys(config.provider)).toEqual([p.auth.provider])
-    expect(p.auth.methods.length).toBe(1)
+    const hasModelGrant = ['astudio', 'bailucode', 'codearts'].includes(p.auth.provider)
+    expect(p.auth.methods.map(m => m.type)).toEqual(hasModelGrant ? ['oauth', 'api'] : [p.auth.methods[0].type])
     expect(p.auth.usage).toBeFunction()
     if (p.auth.provider !== 'qiniu') {
       expect(p.auth.checkin).toBeFunction()
       expect(p.auth.checkinStatus).toBeFunction()
       expect(config.provider[p.auth.provider].models).toEqual({})
-      expect(p.auth.loader).toBeUndefined()
+      if (hasModelGrant) expect(p.auth.loader).toBeFunction()
+      else expect(p.auth.loader).toBeUndefined()
     }
     if (['monkeycode', 'monkeycode-global', 'bailucode', 'codearts'].includes(p.auth.provider)) expect(p.auth.checkinInteractive).toBe(true)
     ids.push(p.auth.provider)

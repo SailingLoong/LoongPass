@@ -6,12 +6,13 @@ import { monkeycode } from './monkeycode.mjs'
 import { bailu } from './bailu.mjs'
 import { quwork } from './quwork.mjs'
 import { lingxi } from './lingxi.mjs'
+import { withModelAccess } from './model-access.mjs'
 export { codelyPlugin } from './codely.mjs'
 export { qiniuPlugin } from './qiniu.mjs'
 
-export const AStudio = host => accountPlugin({ id: 'astudio', name: '讯飞 AStudio',
+export const AStudio = host => withModelAccess(accountPlugin({ id: 'astudio', name: '讯飞 AStudio',
   login: 'https://agent.xfyun.cn/studio-credits', origins: ['https://agent.xfyun.cn'],
-  readPath: '/xingchen-studio/membership/me', adapter: astudio }, host)
+  readPath: '/xingchen-studio/membership/me', adapter: astudio }, host), 'astudio')
 export const DuMate = host => accountPlugin({ id: 'dumate', name: '百度搭子',
   login: 'https://login.bce.baidu.com/?from=oa_dumate&redirect=https%3A%2F%2Fconsole.bce.baidu.com%2F',
   origins: ['https://console.bce.baidu.com'], readPath: '/api/dumate/user/info', adapter: dumate }, host)
@@ -27,14 +28,14 @@ function monkeyAccount(host, id, origin) {
 }
 export const MonkeyCode = host => monkeyAccount(host, 'monkeycode', 'https://monkeycode-ai.com')
 export const MonkeyCodeGlobal = host => monkeyAccount(host, 'monkeycode-global', 'https://monkeycode-ai.net')
-export const Bailu = host => accountPlugin({ id: 'bailucode', name: '白鹿编码',
+export const Bailu = host => withModelAccess(accountPlugin({ id: 'bailucode', name: '白鹿编码',
   login: 'https://bailucode.com/auth/', origins: ['https://bailucode.com'], readPath: '/auth/',
-  verificationPage: '/auth/', adapter: bailu }, host)
+  verificationPage: '/auth/', adapter: bailu }, host), 'bailucode')
 
 export const QuWork = host => accountPlugin({ id: 'quwork', name: 'QuWork',
   login: 'https://llm.rrzu.com/login', origins: ['https://llm.rrzu.com'], readPath: '/api/user/self', adapter: quwork }, host)
 
-export const CodeArts = host => accountPlugin({ id: 'codearts', name: '华为云码道',
+export const CodeArts = host => withModelAccess(accountPlugin({ id: 'codearts', name: '华为云码道',
   login: 'https://devcloud.cn-north-4.huaweicloud.com/chat/login?service=https%3A%2F%2Fdevcloud.cn-north-4.huaweicloud.com%2Fchat%2Frest%2Fme',
   origins: ['https://devcloud.cn-north-4.huaweicloud.com'], readPath: '/chat/rest/me', verificationPage: '/chat/',
-  adapter: codearts }, host)
+  adapter: codearts }, host), 'codearts')
