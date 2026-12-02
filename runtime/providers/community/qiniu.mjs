@@ -69,6 +69,7 @@ export function qiniuPlugin(_host, options = {}) {
           (entry.service_status === undefined || entry.service_status === 'available'))
         if (!model) return {}
         return { [modelId]: { id: modelId, name: modelId, free: true,
+          capabilities: { input: { text: true, image: true }, output: { text: true }, attachment: true },
           ...(model.context_length > 0 && model.max_tokens > 0 ? { limit: { context: model.context_length, output: model.max_tokens } } : {}) } }
       },
     },

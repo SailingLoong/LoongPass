@@ -64,7 +64,7 @@ function modelOf(provider, native) {
     free: native.free, rate: native.rate, rateWas: native.rateWas,
     ...(typeof native.temperature === 'boolean' ? { temperature: native.temperature } : {}),
     release_date: native.released, fast: native.fast, serviceTiers: native.serviceTiers,
-    decides: native.decides, searches: native.searches,
+    decides: native.decides, searches: native.searches, searchTool: native.searchTool, tag: native.tag,
   }
 }
 

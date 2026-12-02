@@ -1,17 +1,17 @@
 
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 44fd6d6..7bf35f2 100644
+index 88f4bbd..f1b4385 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -2711,6 +2711,7 @@ function rowOf(id, a, keys, stored, p, own) {
-     usage: typeof a.auth.usage === "function",
+@@ -2801,6 +2801,7 @@ function rowOf(id, a, keys, stored, p, own) {
      checkin: typeof a.auth.checkin === "function",
      calls: typeof a.auth.calls === "function",
+     actions: typeof a.auth.action === "function",
 +    checkinStatus: typeof a.auth.checkinStatus === "function",
      // its sign-ins are renewed in the background as they come due, so
      // long before expires (keepSignedIn)
      renews: keepsAlive(a.auth),
-@@ -3518,30 +3519,66 @@ async function usageOf(provider, account, signal) {
+@@ -3688,30 +3689,66 @@ async function actionOf(provider, account, id, signal) {
  // again later that day after a failure, or at until; a hook that throws is
  // a failure.
  // Run in the account's scope, a token it renews is saved to that account.
@@ -84,10 +84,10 @@ index 44fd6d6..7bf35f2 100644
  }
  
  // ---- calls made outside magpie -------------------------------------------------
-@@ -3817,6 +3854,7 @@ const handlers = {
-   usage,
+@@ -3995,6 +4032,7 @@ const handlers = {
    checkin,
    calls,
+   action,
 +  checkinStatus,
    keepSignedIn,
    // setOptions takes the user's option values over, as init did: the
@@ -193,10 +193,10 @@ index 7d107ea..5234a2b 100644
            {
              type: "oauth",
 diff --git a/runtime/vendor/plugins/qoder/index.mjs b/runtime/vendor/plugins/qoder/index.mjs
-index 3a3bf64..5c28760 100644
+index 7cce2e2..aca2761 100644
 --- a/runtime/vendor/plugins/qoder/index.mjs
 +++ b/runtime/vendor/plugins/qoder/index.mjs
-@@ -3108,6 +3108,15 @@ const nextOpens = (c) => {
+@@ -3479,6 +3479,15 @@ const nextOpens = (c) => {
    return start === undefined ? end : Math.max(end, start + DAY_MS)
  }
  
@@ -212,7 +212,7 @@ index 3a3bf64..5c28760 100644
  // askAgain is a check-in's until: when to ask again, with room.
  const askAgain = (t) => (Number.isFinite(t) ? { until: new Date(t + OPEN_ROOM_MS).toISOString() } : {})
  
-@@ -3812,7 +3821,7 @@ const makePlugin = (site) => async ({ client }) => {
+@@ -4246,7 +4255,7 @@ const makePlugin = (site) => async ({ client }) => {
    // checkin claims the daily credits through the same campaigns page as
    // Qoder's client. A campaign already claimed is done; one not available
    // is inactive, never an error that magpie would retry all day.
@@ -221,7 +221,7 @@ index 3a3bf64..5c28760 100644
      let cred
      try {
        if ((await getAuth())?.lingma) return { outcome: "inactive", message: "a Lingma 1.0 dedicated domain has no daily credits" }
-@@ -3853,13 +3862,14 @@ const makePlugin = (site) => async ({ client }) => {
+@@ -4287,13 +4296,14 @@ const makePlugin = (site) => async ({ client }) => {
        if (listRes.status !== 200) return { outcome: "failed", message: `campaigns: HTTP ${listRes.status}` }
        const now = Date.now()
        const active = (c) => (at(c.startAt) ?? -Infinity) <= now && now < (at(c.endAt) ?? Infinity)
@@ -237,7 +237,7 @@ index 3a3bf64..5c28760 100644
          }
          // the next day's credits open at a time the list says: ask then,
          // not half an hour later
-@@ -3878,6 +3888,13 @@ const makePlugin = (site) => async ({ client }) => {
+@@ -4312,6 +4322,13 @@ const makePlugin = (site) => async ({ client }) => {
          // say that much, and where the credits can still be claimed.
          return { outcome: "inactive", message: noCampaign(site.name) }
        }
@@ -251,7 +251,7 @@ index 3a3bf64..5c28760 100644
        const claimRes = await call(base.replace(/\/$/, "") + "/" + encodeURIComponent(campaign.campaignId) + "/claim", "POST", "{}")
        let claim = {}
        let claimRaw = ""
-@@ -3891,7 +3908,7 @@ const makePlugin = (site) => async ({ client }) => {
+@@ -4325,7 +4342,7 @@ const makePlugin = (site) => async ({ client }) => {
        if (claimRes.status !== 200) return { outcome: "failed", message: `claim: HTTP ${claimRes.status}` }
        if (said === "CLAIMED") {
          const amount = Number(claim?.benefit?.amount ?? claim?.data?.benefit?.amount ?? campaign.benefit?.amount)
@@ -260,7 +260,7 @@ index 3a3bf64..5c28760 100644
        }
        return { outcome: "failed", message: `claim: ${said || "unknown answer"}` }
      } catch (e) {
-@@ -4320,7 +4337,7 @@ const makePlugin = (site) => async ({ client }) => {
+@@ -4804,7 +4821,7 @@ const makePlugin = (site) => async ({ client }) => {
        // the daily check-in reads the vendor's desktop device identity and
        // posts it to the campaign endpoint: a site without one (QwenWork)
        // sets checkin: false and gets none
@@ -270,10 +270,10 @@ index 3a3bf64..5c28760 100644
      async config(config) {
        config.provider ??= {}
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index f2f1f65..1139bde 100644
+index aed2839..fe533d8 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
-@@ -4339,15 +4339,18 @@ const makePlugin = (site) => async ({ client }) => {
+@@ -4690,15 +4690,18 @@ const makePlugin = (site) => async ({ client }) => {
      return { body }
    }
  
@@ -293,7 +293,7 @@ index f2f1f65..1139bde 100644
      const read = async (res) => {
        const text = await res.text()
        let v
-@@ -4789,7 +4792,8 @@ const makePlugin = (site) => async ({ client }) => {
+@@ -5168,7 +5171,8 @@ const makePlugin = (site) => async ({ client }) => {
      auth: {
        provider: site.id,
        usage,
@@ -304,10 +304,10 @@ index f2f1f65..1139bde 100644
        // requests, models and usage ask; the check before each request
        // stays for OpenCode, which doesn't call this
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index 371dcd9..7480061 100644
+index 731dcdf..9e93091 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -2915,7 +2915,7 @@ async function meter(site, a, path, body = {}) {
+@@ -3166,7 +3166,7 @@ async function meter(site, a, path, body = {}) {
  // upstream failures are asked again twice (the bounded retry quota-hub
  // observed on the billing endpoint; callers may shorten the waits for a
  // test).
@@ -316,7 +316,7 @@ index 371dcd9..7480061 100644
    let status
    try {
      status = await meter(site, a, "/v2/billing/meter/checkin-activity-status")
-@@ -2926,13 +2926,16 @@ async function checkinOf(site, a, { waits = [0, 0] } = {}) {
+@@ -3177,13 +3177,16 @@ async function checkinOf(site, a, { waits = [0, 0] } = {}) {
      if (e?.status !== undefined || e?.code !== undefined) return { outcome: "failed", message: e.message }
      throw e
    }
@@ -333,7 +333,7 @@ index 371dcd9..7480061 100644
    const paths = ["/v2/billing/meter/daily-checkin"]
    for (let attempt = 0; ; attempt++) {
      let i = 0
-@@ -4691,6 +4694,15 @@ function makePlugin(site) {
+@@ -5385,6 +5388,15 @@ function makePlugin(site) {
    // account. Bounded as refusedSystems is.
    const commaSystems = new Set()
    return async ({ client, magpie }) => {
@@ -349,7 +349,7 @@ index 371dcd9..7480061 100644
    // each account's list as last read, for FREE_ONLY: {at, list}
    const lists = new Map()
    const listKey = (a) => `${a.uid ?? ""}|${a.enterpriseId ?? ""}|${a.source === "key" ? a.key : ""}`
-@@ -4813,14 +4825,8 @@ function makePlugin(site) {
+@@ -5568,14 +5580,8 @@ function makePlugin(site) {
        // full 30 minutes (magpie-community/plugins#149). checkinOf returns
        // an outcome only for answers it read and classified.
        ...(site.ai ? {} : {

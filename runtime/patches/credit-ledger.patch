@@ -1,9 +1,9 @@
 # Carry native provider batch evidence and dated debit totals into the local usage snapshot.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index f68e235..fe11bc6 100644
+index 6fd4533..ea5f29b 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -3506,7 +3506,16 @@ async function usageOf(provider, account, signal) {
+@@ -3618,7 +3618,16 @@ async function usageOf(provider, account, signal, printOnly = false) {
    const num = (v) => (typeof v === "number" && isFinite(v) ? v : 0)
    const quantity = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null) // null: unknown, not zero
    const ids = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : [])
@@ -20,15 +20,15 @@ index f68e235..fe11bc6 100644
      plan: text(u.plan),
      until: when(u.until),
      renew: u.renew === "auto" || u.renew === "off" ? u.renew : "",
-@@ -3542,7 +3551,7 @@ async function usageOf(provider, account, signal) {
+@@ -3654,7 +3663,7 @@ async function usageOf(provider, account, signal, printOnly = false) {
        family: text(w?.family),
        pool: text(w?.pool),
        aside: !!w?.aside,
 -      runsOutAt: when(w?.runsOutAt),
 +      runsOutAt: deadline(w?.runsOutAt),
        runsOut: quantity(w?.runsOut),
+       outlasts: Math.max(0, num(w?.outlasts)),
        credits: !!w?.credits,
-       balance: typeof w?.balance === "number" && isFinite(w.balance) ? Math.max(0, w.balance) : null, // null: not said
 diff --git a/runtime/vendor/plugins/loomy/index.mjs b/runtime/vendor/plugins/loomy/index.mjs
 index 62e818b..ac667fe 100644
 --- a/runtime/vendor/plugins/loomy/index.mjs
@@ -251,10 +251,10 @@ index 5234a2b..2739362 100644
 -export const _internal = { SITES, MODELS, createToolRequest, postTool, makeTokenRequest, parseToolEnvelope, toolHttpError, signed, md5, parseModels, planWindows, membershipOf, usageOf, credits, creditsWindow, ledgerBatches, variants, renewing, renewed, startDevice, pollDevice, checkinOf }
 +export const _internal = { SITES, MODELS, createToolRequest, postTool, makeTokenRequest, parseToolEnvelope, toolHttpError, signed, md5, parseModels, planWindows, membershipOf, usageOf, credits, creditsWindow, ledgerBatches, expiryLedger, variants, renewing, renewed, startDevice, pollDevice, checkinOf }
 diff --git a/runtime/vendor/plugins/qoder/index.mjs b/runtime/vendor/plugins/qoder/index.mjs
-index 224f431..af95984 100644
+index 691a9d0..28d42c8 100644
 --- a/runtime/vendor/plugins/qoder/index.mjs
 +++ b/runtime/vendor/plugins/qoder/index.mjs
-@@ -3273,10 +3273,14 @@ function parseUsage(env) {
+@@ -3644,10 +3644,14 @@ function parseUsage(env) {
      const total = b.total ?? b.cap
      const remaining = b.remaining ?? (total != null && b.used != null ? Math.max(0, total - b.used) : undefined)
      if (remaining === undefined) continue // A grant alone is no remaining balance.
@@ -271,7 +271,7 @@ index 224f431..af95984 100644
      let w = add(b, "Dedicated credits")
      if (!w) {
        const unit = b.unit || "credits"
-@@ -3286,7 +3290,11 @@ function parseUsage(env) {
+@@ -3657,7 +3661,11 @@ function parseUsage(env) {
      // Packages can overlap the plan/add-on pools. Keep their own remaining
      // amount and expiry beside those pools, never add them to Total credits.
      Object.assign(w, { balance: remaining, aside: true })
@@ -285,10 +285,10 @@ index 224f431..af95984 100644
    // A free account (personal_standard) with no add-on credits has a plan of
    // 0 and nothing else: Qoder's client shows that pool as 0/0 and counts the
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index 8c5b7b7..bc16083 100644
+index b0f9277..e3f4f44 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
-@@ -169,6 +169,7 @@ const SITES = {
+@@ -184,6 +184,7 @@ const SITES = {
            if (q.unlimited) out.balance = "unlimited"
            else if (q.limit >= 0) windows.push(seatUsageWindow(q, seatSpentOf(spent, quota?.user_model_quota?.user_id), entResetOf(core), yuan, "CNY"))
            const c = page ? credits(page) : null
@@ -296,7 +296,7 @@ index 8c5b7b7..bc16083 100644
            if (c && !c.unlimited && c.limit > 0) {
              const w = {
                name: "Credits",
-@@ -180,7 +181,7 @@ const SITES = {
+@@ -195,7 +196,7 @@ const SITES = {
                aside: true,
              }
              if (c.until) w.resetsAt = new Date(c.until).toISOString()
@@ -305,7 +305,7 @@ index 8c5b7b7..bc16083 100644
              windows.push(w)
            }
            if (windows.length) out.windows = windows
-@@ -193,7 +194,7 @@ const SITES = {
+@@ -208,7 +209,7 @@ const SITES = {
        },
        read: (v, a, signIn, { credits, round }) => {
          const c = credits(v)
@@ -314,7 +314,7 @@ index 8c5b7b7..bc16083 100644
          if (c.unlimited) out.balance = "unlimited"
          else if (c.limit > 0) {
            // the count rides on the window (amount of limit, in credits), as
-@@ -202,7 +203,7 @@ const SITES = {
+@@ -217,7 +218,7 @@ const SITES = {
            // English balance line beside it (yetone/magpie#694)
            const w = { name: "Credits", used: Math.max(0, Math.min(100, (c.used / c.limit) * 100)), amount: c.used, limit: c.limit, unit: "credits" }
            if (c.until) w.resetsAt = new Date(c.until).toISOString()
@@ -323,7 +323,7 @@ index 8c5b7b7..bc16083 100644
            out.windows = [w]
          }
          return out
-@@ -3886,6 +3887,20 @@ const effortOf = (levels, effort) => {
+@@ -4175,6 +4176,20 @@ const effortOf = (levels, effort) => {
  // the soonest end of a pack that still has credits left and has not ended:
  // a spent daily pack or one already past its end changes nothing on the
  // account, so it does not name the date the credits turn over (#718, #1157).
@@ -345,10 +345,10 @@ index 8c5b7b7..bc16083 100644
    let limit = 0
    let used = 0
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index 0a39abe..e7b6277 100644
+index 25edb3e..bd433d5 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -4217,6 +4217,30 @@ function endOf(p) {
+@@ -4565,6 +4565,30 @@ function endOf(p) {
    return 0
  }
  
@@ -379,7 +379,7 @@ index 0a39abe..e7b6277 100644
  // runsOutOf is the soonest moment credits left in one of the account's
  // packages are lost, and how many (cdredfox on X): smart routing spends
  // the account whose credits expire first. Only packages the summary
-@@ -5173,6 +5197,7 @@ function makePlugin(site) {
+@@ -5952,6 +5976,7 @@ function makePlugin(site) {
            if (credits) {
              try {
                const packages = await packagesOf(site, a)

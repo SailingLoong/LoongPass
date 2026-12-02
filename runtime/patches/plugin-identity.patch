@@ -71,7 +71,7 @@ index 1660099..b7eede3 100644
  
    return {
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
-index 6090f2b..0710be9 100644
+index 2c5cf04..96d9bca 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
 @@ -14,7 +14,8 @@
@@ -83,30 +83,33 @@ index 6090f2b..0710be9 100644
 +// `name` the account's display label.
  
  import { createDecipheriv, createHash } from "node:crypto"
- import { existsSync, readFileSync, readdirSync } from "node:fs"
-@@ -1532,7 +1533,11 @@ const who = (u) => first(String(u?.email ?? "").replace(/@phone\.local$/, ""), u
+ import { execFileSync, execSync } from "node:child_process"
+@@ -1593,11 +1594,12 @@ const who = (u) =>
+   first(String(u?.email ?? "").replace(/@phone\.local$/, ""), u?.name, u?.user_id, u?.displayName, u?.username, u?.id, "ZCode")
  // uidOf is the account's user id, kept beside its name: magpie tells two
  // accounts of one name apart by it, a name being no one's own (wakkana on
- // Discord, WorkBuddy's)
--const uidOf = (u) => (u?.user_id === undefined || u?.user_id === null ? "" : String(u.user_id).trim())
-+const uidOf = (u) => {
+-// Discord, WorkBuddy's); 3.18's own user_info names it id (patched).
++// Discord, WorkBuddy's)
+ const uidOf = (u) => {
+-  const id = u?.user_id ?? u?.id
+-  return id === undefined || id === null ? "" : String(id).trim()
 +  const uid = u?.user_id ?? u?.id
 +  return typeof uid === "string" ? uid.trim() : Number.isSafeInteger(uid) ? String(uid) : ""
-+}
+ }
 +const accountIdOf = (site, uid) => `${site}:${uid}`
  const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
  
  // authorize opens ZCode's sign-in flow on site; its callback polls it.
-@@ -1578,6 +1583,8 @@ async function authorize(site, log, onTeam = false) {
+@@ -1650,6 +1652,8 @@ async function authorize(login, log, onTeam = false) {
          if (got.status === "pending" || !got.status) continue
-         if (got.status === "failed") return fail(`the sign-in was declined on ${SITES[site].name}`)
-         if (got.status !== "ready" || !token) return fail("ZCode sign-in: unexpected answer " + got.status)
+         if (got.status === "failed") return fail(`the sign-in was declined on ${name}`)
+         if (got.status !== "ready" || (!token && login !== "zai_cn")) return fail("ZCode sign-in: unexpected answer " + got.status)
 +        const uid = uidOf(got.user)
 +        if (!uid) return fail("ZCode sign-in: the account's official user ID is missing; sign in again")
          let s
          try {
-           s = await signedIn(site, token, first(got.token), device, onTeam)
-@@ -1591,8 +1598,9 @@ async function authorize(site, log, onTeam = false) {
+           s = await signedIn(site, token, first(got.token), device, onTeam, login)
+@@ -1663,8 +1667,9 @@ async function authorize(login, log, onTeam = false) {
            access: s.key || s.jwt || "",
            // the key doesn't run out; ZCode's token, when it is all there is, does
            expires: s.key || isTeam(s) ? 0 : jwtExpiry(s.jwt),
@@ -118,7 +121,7 @@ index 6090f2b..0710be9 100644
          }
        }
      },
-@@ -1911,21 +1919,23 @@ function ownSignIn() {
+@@ -2446,21 +2451,23 @@ function ownSignIn() {
    const jwt = first(first(decrypt(key, store.zcodejwttoken)).replace(/^Bearer /, ""))
    const team = ownTeam(store, key)
    if (team) s = { ...team, jwt }
@@ -139,7 +142,7 @@ index 6090f2b..0710be9 100644
 -  const families = [...new Set([active, "zai", "zai_cn", "bigmodel"].filter((x) => ["zai", "zai_cn", "bigmodel"].includes(x)))]
 -  for (const name of families.map((x) => `oauth:${x}:user_info`)) {
 -    const v = decrypt(key, store[name])
--    if (v && !first(info.email, info.name, info.user_id)) {
+-    if (v && !first(info.email, info.name, info.user_id, info.displayName, info.username, info.id)) {
 -      try {
 -        info = JSON.parse(v)
 -      } catch {}
@@ -154,29 +157,35 @@ index 6090f2b..0710be9 100644
    return { ...s, user: who(info), uid: uidOf(info) }
  }
  
-@@ -1939,8 +1949,9 @@ function asZCode() {
-       const own = ownSignIn()
-       if (!own) return { type: "failed", error: ownStoreUnreadable() ? UNREADABLE_SIGN_IN : "ZCode isn't signed in on this computer; sign in to ZCode, or sign in to Z.ai or BigModel here" }
+@@ -2475,9 +2482,9 @@ function asZCode() {
+       const { value: own, refused } = askingStore(() => ownSignIn())
+       if (!own) return { type: "failed", error: refused ? STORE_REFUSED : ownStoreUnreadable() ? UNREADABLE_SIGN_IN : "ZCode isn't signed in on this computer; sign in to ZCode, or sign in to Z.ai or BigModel here" }
        const { user, uid, ...s } = own
-+      if (!uid) return { type: "failed", error: "ZCode's selected account has no official user ID; sign in to Z.ai or BigModel here" }
-       const state = { source: "zcode", device: anyDevice, ...s }
+-      const osKey = osKeyOf(readJSON(join(zcodeDir(), "credentials.json")))
+-      const state = { source: "zcode", device: anyDevice, ...s, ...(osKey ? { osKey } : {}) }
 -      return { type: "success", refresh: JSON.stringify(state), access: s.key || s.jwt || "", expires: 0, accountId: user, ...(uid ? { uid } : {}) }
++      if (!uid) return { type: "failed", error: "ZCode's selected account has no official user ID; sign in to Z.ai or BigModel here" }
++      const state = { source: "zcode", device: anyDevice, ...s }
 +      return { type: "success", refresh: JSON.stringify(state), access: s.key || s.jwt || "", expires: 0, accountId: accountIdOf(s.site, uid), uid, name: user }
      },
    }
  }
-@@ -1959,8 +1970,8 @@ function stateOf(auth) {
+@@ -2499,12 +2506,8 @@ function stateOf(auth) {
        // send this account's requests as that one, and an expired session
        // says sign in again (EXPIRED) rather than borrowing another's.
        const own = ownSignIn()
--      // (by user id where both have one: another account may share the name)
--      if (own && own.user === String(auth.accountId ?? "") && (!own.uid || !auth.uid || own.uid === String(auth.uid))) {
+-      // (by user id where both have one: another account may share the name.
+-      // An entry named by the pre-3.18 reader's fallback "ZCode", with no
+-      // uid, is the app's own sign-in as it could name it then — patched to
+-      // follow the app's account, the only one an entry so named can be.)
+-      const legacyName = String(auth.accountId ?? "") === "ZCode" && !auth.uid
+-      if (own && (own.user === String(auth.accountId ?? "") || legacyName) && (!own.uid || !auth.uid || own.uid === String(auth.uid))) {
 +      // Display names can change and IDs can repeat across regions.
 +      if (own?.uid && own.site === s.site && own.uid === auth.uid && accountIdOf(own.site, own.uid) === auth.accountId) {
          const { user, uid: _uid, ...now } = own
-         s = { source: "zcode", device: s.device, plan: s.plan, ...now }
+         s = { source: "zcode", device: s.device, plan: s.plan, ...(s.osKey ? { osKey: s.osKey } : {}), ...now }
        }
-@@ -3222,9 +3233,9 @@ export async function ZCodeAuthPlugin({ client, magpie } = {}, options = {}) {
+@@ -3803,9 +3806,9 @@ export async function ZCodeAuthPlugin({ client, magpie } = {}, options = {}) {
                throw e
              }
              if (!s) throw new Error("not signed in to ZCode")

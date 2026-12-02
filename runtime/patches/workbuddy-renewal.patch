@@ -1,10 +1,10 @@
 # WorkBuddy CN browser OAuth uses the native host renewal lock and scheduling.
 # Protocol reference: iJetLi/dsh-providers-hub @ 77a0e87a368124c4b926c74d9060459efa7804d5
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index c47a5a7..4c1d560 100644
+index ddea4c3..82af2cb 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -3092,6 +3092,7 @@ async function apiKey({ provider, method, inputs, key, account, accountId, proxy
+@@ -3190,6 +3190,7 @@ async function apiKey({ provider, method, inputs, key, account, accountId, proxy
  //     for good, and the account is marked.
  //   auth.refreshLead: how long (ms) before expires a token is renewed,
  //     5 minutes when not said.
@@ -12,7 +12,7 @@ index c47a5a7..4c1d560 100644
  //   auth.keepAlive: false leaves an account nothing uses to lapse; any
  //     other value has the magpie serving the gateway renew it in the
  //     background as it comes due too (keepSignedIn, #5080).
-@@ -3138,7 +3139,10 @@ function leadOf(a) {
+@@ -3236,7 +3237,10 @@ function leadOf(a) {
  function renewAt(a, stored) {
    if (typeof a?.refresh !== "function" || stored?.type !== "oauth") return 0
    const exp = Number(stored.expires)
@@ -25,10 +25,10 @@ index c47a5a7..4c1d560 100644
  
  // renewal is the renewal of the sign-in at key under way, started now if
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index 5128b45..cc2659f 100644
+index 4b5a943..cd5c83d 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -275,9 +275,10 @@ function moved(site, a, url) {
+@@ -276,9 +276,10 @@ function moved(site, a, url) {
  
  // merge takes a token WorkBuddy gave (sign-in or refresh) into the
  // stored sign-in, times given as at-ms or in-seconds.
@@ -40,7 +40,7 @@ index 5128b45..cc2659f 100644
    if (got.refreshToken) out.refresh = got.refreshToken
    if (got.domain) out.domain = got.domain
    if (got.tokenType) out.tokenType = got.tokenType
-@@ -347,6 +348,24 @@ function refreshable(a) {
+@@ -369,6 +370,24 @@ function refreshable(a) {
    return !!a.refresh && !(a.refreshExpiresAt && Date.now() >= a.refreshExpiresAt)
  }
  
@@ -65,16 +65,16 @@ index 5128b45..cc2659f 100644
  // renew spends a's refresh token, once: those who come while it runs, or
  // within KEEP_RENEWED_MS of it, get what it gave. save keeps the result.
  function renew(site, a, save) {
-@@ -363,7 +382,7 @@ function renew(site, a, save) {
+@@ -385,7 +404,7 @@ function renew(site, a, save) {
          ...enterpriseHeaders(a),
        }, {})
        if (!got?.accessToken) throw Object.assign(new Error("WorkBuddy gave no refreshed token"), { bare: true })
 -      const next = merge(a, got)
 +      const next = merge(site, a, got)
        renewed.set(key, { next, at: Date.now() })
-       await save?.(next)
-       return next
-@@ -379,7 +398,7 @@ function merged(a, next) {
+       // saved only when WorkBuddy gave another token: a refresh that hands
+       // back the same one changes nothing worth a save, and a save in a
+@@ -411,7 +430,7 @@ function merged(a, next) {
    for (const k of TOKEN_FIELDS) if (k in next) out[k] = next[k]
    return out
  }
@@ -83,7 +83,7 @@ index 5128b45..cc2659f 100644
  
  // fresh is the sign-in with an access token that isn't about to end:
  // refreshed (and saved) when it is, or when it comes near the end of a
-@@ -2409,7 +2428,7 @@ async function browserSignIn(site) {
+@@ -2660,7 +2679,7 @@ async function browserSignIn(site) {
          const q = encodeURIComponent(state.state)
          const token = await poll(site, `/v2/plugin/auth/token?state=${q}`, {}, [11217], deadline)
          if (!token.accessToken) return { type: "failed", error: `${site.name} sent back no token` }
@@ -92,7 +92,7 @@ index 5128b45..cc2659f 100644
          const who = await poll(site, `/v2/plugin/login/account?state=${q}`, {
            Authorization: "Bearer " + a.access,
            "X-Domain": domainOf(site, a),
-@@ -2438,6 +2457,7 @@ function success(site, a, name) {
+@@ -2689,6 +2708,7 @@ function success(site, a, name) {
      domain: a.domain ?? "",
      ...(a.enterpriseId ? { enterpriseId: a.enterpriseId } : {}),
      ...(a.refreshExpiresAt ? { refreshExpiresAt: a.refreshExpiresAt } : {}),
@@ -100,7 +100,7 @@ index 5128b45..cc2659f 100644
      ...(a.tokenType ? { tokenType: a.tokenType } : {}),
    }
  }
-@@ -4827,6 +4847,7 @@ function makePlugin(site) {
+@@ -5582,6 +5602,7 @@ function makePlugin(site) {
        // doesn't call this. Desktop's sign-in has no expiry stored and is
        // renewed as before.
        refreshLead: LEAD_MS,

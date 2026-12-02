@@ -1,12 +1,38 @@
 # Verify the owner of a desktop paid entitlement before matching or reusing it.
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
-index 15ccc9c..f9a3693 100644
+index f6daccd..8a10dbb 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
-@@ -1709,114 +1709,6 @@ function readJSON(path) {
+@@ -2214,136 +2214,6 @@ function readJSON(path) {
    }
  }
  
+-// familyToken is the business token ZCode holds for a plan family, and the
+-// account it names: the family's own sign-in's; or, for BigModel while
+-// ZCode is signed in on its China sign-in (zai_cn), the BigModel account
+-// ZCode linked to it, kept in oauth:linked_bigmodel while it is bound to
+-// the signed-in user (oauthCredentialRepo's materialFromSnapshot). The
+-// China sign-in's own token is never a business token.
+-function familyToken(store, key, fam) {
+-  const active = first(decrypt(key, store["oauth:active_provider"]))
+-  if (fam === "bigmodel" && active === "zai_cn") {
+-    let linked, me
+-    try {
+-      linked = JSON.parse(decrypt(key, store["oauth:linked_bigmodel"]) ?? "null")
+-      me = String(JSON.parse(decrypt(key, store["oauth:zai_cn:user_info"]) ?? "{}")?.id ?? "")
+-    } catch {}
+-    const token = first(linked?.accessToken)
+-    if (token && me && String(linked?.userId ?? "") === me) return { token, ids: [first(linked?.customerId), me].filter(Boolean) }
+-    return { token: "", ids: [] }
+-  }
+-  const token = first(decrypt(key, store[`oauth:${fam}:access_token`]))
+-  let me = ""
+-  try {
+-    me = String(JSON.parse(decrypt(key, store[`oauth:${fam}:user_info`]) ?? "{}")?.id ?? "")
+-  } catch {}
+-  return { token, ids: me ? [me] : [] }
+-}
+-
 -// ownTeam is the team plan ZCode switched to, when it did.
 -function ownTeam(store, key) {
 -  const set = readJSON(join(settingDir(), "setting.json"))
@@ -32,7 +58,7 @@ index 15ccc9c..f9a3693 100644
 -      }
 -    }
 -    if (!org || !project) continue
--    const tok = first(decrypt(key, store[`oauth:${fam}:access_token`]))
+-    const tok = familyToken(store, key, fam).token
 -    if (!tok) continue
 -    // a stale token ZCode won't use either
 -    if (fam === "bigmodel" && first(decrypt(key, store.zcodejwttoken)) === tok) continue
@@ -94,13 +120,9 @@ index 15ccc9c..f9a3693 100644
 -    found.push({ site: at[1], origin: typeof at[0] === "string" ? at[0] : "", account: String(at[2] ?? ""), org, project, apiKeyId })
 -  }
 -  for (const site of fams) {
--    const token = first(decrypt(key, store[`oauth:${site}:access_token`]))
+-    const { token, ids } = familyToken(store, key, site)
 -    if (!token) continue
--    let me = ""
--    try {
--      me = String(JSON.parse(decrypt(key, store[`oauth:${site}:user_info`]) ?? "{}")?.id ?? "")
--    } catch {}
--    const mine = found.filter((l) => l.site === site && (!me || l.account === me))
+-    const mine = found.filter((l) => l.site === site && (!ids.length || ids.includes(l.account)))
 -    if (!mine.length) continue
 -    const l = mine[0]
 -    // the origin ZCode asked, when it is the site's own; else the site's API
@@ -118,9 +140,9 @@ index 15ccc9c..f9a3693 100644
  // located gives a sign-in that has only ZCode's key location (ownLocation)
  // its key: the secret of the key it names, read as ZCode lists the
  // project's keys (BigModel's token bare, Z.ai's as a Bearer). Nothing is
-@@ -1923,44 +1815,32 @@ function ownSignIn() {
-   const store = readJSON(join(zcodeDir(), "credentials.json"))
+@@ -2455,44 +2325,32 @@ function ownSignIn() {
    if (!store || typeof store !== "object") return null
+   if (ownStoreLocked(store)) return null
    const key = secret()
 -  let s = { key: "", base: "" }
 -  for (const [name, v] of Object.entries(store)) {
@@ -184,21 +206,26 @@ index 15ccc9c..f9a3693 100644
  // asZCode is the sign-in "as ZCode": what it reads is ZCode's own.
  function asZCode() {
    return {
-@@ -1970,6 +1850,7 @@ function asZCode() {
+@@ -2500,9 +2358,9 @@ function asZCode() {
+     instructions: "Uses the account the ZCode app is signed in to, and follows it while ZCode stays signed in to that account. ZCode 3.18 locks its sign-in with a key in the system's keychain (\"ZCode Credential Encryption\"): it is read once now, and your system may ask you to allow it.",
+     method: "auto",
      async callback() {
-       const own = ownSignIn()
-       if (!own) return { type: "failed", error: ownStoreUnreadable() ? UNREADABLE_SIGN_IN : "ZCode isn't signed in on this computer; sign in to ZCode, or sign in to Z.ai or BigModel here" }
+-      // the one time the keychain is read: the user is adding this sign-in
+-      const { value: own, refused } = askingStore(() => ownSignIn())
+-      if (!own) return { type: "failed", error: refused ? STORE_REFUSED : ownStoreUnreadable() ? UNREADABLE_SIGN_IN : "ZCode isn't signed in on this computer; sign in to ZCode, or sign in to Z.ai or BigModel here" }
++      const own = ownSignIn()
++      if (!own) return { type: "failed", error: ownStoreUnreadable() ? UNREADABLE_SIGN_IN : "ZCode isn't signed in on this computer; sign in to ZCode, or sign in to Z.ai or BigModel here" }
 +      if (own.teamSignIn) return { type: "failed", error: TEAM_SIGN_IN }
        const { user, uid, ...s } = own
        if (!uid) return { type: "failed", error: "ZCode's selected account has no official user ID; sign in to Z.ai or BigModel here" }
        const state = { source: "zcode", device: anyDevice, ...s }
-@@ -1994,8 +1875,11 @@ function stateOf(auth) {
+@@ -2530,8 +2388,11 @@ function stateOf(auth) {
        const own = ownSignIn()
        // Display names can change and IDs can repeat across regions.
        if (own?.uid && own.site === s.site && own.uid === auth.uid && accountIdOf(own.site, own.uid) === auth.accountId) {
 +        if (own.teamSignIn) throw new Error(TEAM_SIGN_IN)
          const { user, uid: _uid, ...now } = own
--        s = { source: "zcode", device: s.device, plan: s.plan, ...now }
+-        s = { source: "zcode", device: s.device, plan: s.plan, ...(s.osKey ? { osKey: s.osKey } : {}), ...now }
 +        s = { source: "zcode", device: s.device, ...now }
 +      } else if (!s.desktopUid || s.desktopUid !== auth.uid || accountIdOf(s.site, s.desktopUid) !== auth.accountId) {
 +        throw new Error("Confirm this desktop account with the official Z.ai or BigModel browser sign-in")

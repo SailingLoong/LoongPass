@@ -21,6 +21,10 @@ beforeAll(async () => {
   for (const name of ['loomy', 'zcode']) {
     await cp(join(runtime, 'vendor/plugins', name), join(packages, name), { recursive: true });
   }
+  // Stop before loading a supplier that could open another application's system store.
+  const desktopSource = await readFile(join(packages, 'zcode/index.mjs'), 'utf8');
+  expect(desktopSource).not.toContain('ZCode Credential Encryption');
+  expect(desktopSource).not.toMatch(/\b(?:osKey|keepOsKey|askingStore)\b/);
   ({ LoomyAuthPlugin } = await import(pathToFileURL(join(packages, 'loomy/index.mjs')).href));
   ({ ZCodeAuthPlugin } = await import(pathToFileURL(join(packages, 'zcode/index.mjs')).href));
   globalThis.fetch = noNetwork;
