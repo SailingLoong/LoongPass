@@ -1,5 +1,6 @@
 """Check distribution ZIP handling with a synthetic notary response."""
 import json
+import os
 from pathlib import Path
 import plistlib
 import subprocess
@@ -58,6 +59,46 @@ class NotarizationChecks(unittest.TestCase):
             with zipfile.ZipFile(output) as archive:
                 self.assertEqual(archive.read("LoongPass.app/ticket"), b"stapled")
                 self.assertEqual(archive.read("LoongPass.app/payload"), b"original")
+
+    def test_ci_signer_can_find_the_imported_chain_and_team_identity(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            previous = "/existing/login keychain-db"
+            fingerprint = "A" * 40
+            search = root / "search"
+            search.write_text(f'"{previous}"\n')
+            security = root / "security"
+            security.write_text("""#!/bin/bash
+case "$1" in
+  list-keychains)
+    if [[ "$4" == "-s" ]]; then shift 4; printf '"%s"\\n' "$@" > "$RUNNER_TEMP/search"
+    else cat "$RUNNER_TEMP/search"; fi ;;
+  find-identity) printf ' 1) %s "Developer ID Application: Fixture (EXAMPLETEA)"\\n' "$FIXTURE_FINGERPRINT" ;;
+esac
+""")
+            security.chmod(0o700)
+            (root / "xcrun").symlink_to("/usr/bin/true")
+            (root / "tool").mkdir()
+            (root / "tool/notarize_macos.py").write_text("""
+import json, os, shlex, sys
+from pathlib import Path
+root = Path(os.environ['RUNNER_TEMP'])
+args = sys.argv[1:]
+values = {k: args[args.index(k) + 1] for k in ('--keychain', '--identity') if k in args}
+values['search'] = shlex.split((root / 'search').read_text())
+(root / 'observed').write_text(json.dumps(values))
+""")
+            env = dict(os.environ, PATH=str(root) + os.pathsep + os.environ["PATH"],
+                       RUNNER_TEMP=scratch, MACOS_DEVELOPER_TEAM_ID="EXAMPLETEA",
+                       MACOS_CERTIFICATE_P12_BASE64="YQ==", MACOS_CERTIFICATE_PASSWORD="fixture",
+                       NOTARY_KEY_P8_BASE64="YQ==", NOTARY_KEY_ID="fixture", NOTARY_ISSUER_ID="fixture",
+                       FIXTURE_FINGERPRINT=fingerprint)
+            script = Path(package.__file__).with_name("notarize_macos_ci.sh")
+            subprocess.run(["bash", script, "input.app", "output.zip"], cwd=root, env=env, check=True)
+            observed = json.loads((root / "observed").read_text())
+            self.assertIn(observed["--keychain"], observed["search"])
+            self.assertIn(previous, observed["search"])
+            self.assertEqual(observed["--identity"], fingerprint)
 
 
 if __name__ == "__main__":
