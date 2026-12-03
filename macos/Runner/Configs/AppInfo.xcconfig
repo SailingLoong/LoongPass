@@ -8,7 +8,7 @@
 PRODUCT_NAME = LoongPass
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = com.sailingloong.loongpass.workbuddy.identityrelease
+PRODUCT_BUNDLE_IDENTIFIER = com.sailingloong.loongpass
 
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = Copyright © 2026 SailingLoong. MIT License.
