@@ -5,23 +5,25 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>LoongPass</title>
         <item>
             <title>1.0.4</title>
-            <pubDate>Thu, 03 Dec 2026 10:36:33 +0000</pubDate>
-            <link>https://github.com/SailingLoong/LoongPass/releases/tag/v1.0.4-beta.77</link>
-            <sparkle:version>77</sparkle:version>
-            <sparkle:shortVersionString>1.0.4-beta.77</sparkle:shortVersionString>
+            <pubDate>Thu, 03 Dec 2026 11:11:18 +0000</pubDate>
+            <link>https://github.com/SailingLoong/LoongPass/releases/tag/v1.0.4-beta.78</link>
+            <sparkle:version>78</sparkle:version>
+            <sparkle:shortVersionString>1.0.4-beta.78</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>12.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown">LoongPass 1.0.4-beta.77
+            <description sparkle:format="markdown">LoongPass 1.0.4-beta.78
 
 在「应用 → 开放模型」选择一次，同一应用和地区的新旧账号都会跟随。升级会清除旧版逐账号的模型清单。每个账号仍可单独开关本机调用，ZCode 的仅赠送额度设置继续生效。
 
-模型详情优先列出提供该型号的应用及各自的可用账号数。TRAE 国内版的 Step 5 正式版和 WorkBuddy 的 Step 5 归到同一型号。平台列出、但当前套餐无法使用的型号也会显示来源，并标出套餐限制。
+模型详情优先列出提供该型号的应用及各自的可用账号数。TRAE 国内版的 Step 5 正式版和 WorkBuddy 的 Step 5 归到同一型号。平台列出、但当前套餐无法使用的型号也会显示来源，并标出套餐限制。Loomy 提供的星火 X2.6 现按官方型号独立列出。
 
 「在 Magpie 中显示」仍由每个型号单独设置。实际调用受账号授权、适用额度和来源的图片输入能力约束。
+
+本版实测中，TRAE 的 Step 5、GLM-5.3-Flash、DeepSeek Flash 和 WorkBuddy 的免费 HY4 Flash 均能经 LoongPass 和 Magpie 识别小图。Loomy 的四个图片来源未通过本轮识别。七牛 Conatus Free 有成功回包，也出现过免费入口限流和上游拒绝图片。
 </description>
-            <enclosure url="https://loongpass.com/api/download/v1.0.4-beta.77/LoongPass-macOS-universal.zip" length="50218922" type="application/octet-stream" sparkle:edSignature="629LB5SPcsceWag5E17QNY5FfopZj4V95mAHUHOddcS/IkvYRTq5etKlVSx1Thh8Sa0kXB9RU5LV9WmUQT0gCw=="></enclosure>
+            <enclosure url="https://loongpass.com/api/download/v1.0.4-beta.78/LoongPass-macOS-universal.zip" length="50219094" type="application/octet-stream" sparkle:edSignature="XWS2VqjMfDSMN0ki/mTRPqP83P9oQG5ZjH5jjIxTBI4jNG+sW86okecix+Y5jTF9IY6BFegeefF3sXLDQD62BQ=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: B+Vv2t2mt8+Y9BY3mshOIRtGo/qOM8IjyARF0l+XRSK3d3SL4bBZY4Fz2qphBvRh6F2q2NBgeh4fzhbmAmFNAg==
-length: 1889
+edSignature: aeA3TvXG2SFr7kw354P5eDd+iA4+/MIxcCRq9KKagB5Hou8J6TaXHhpqBey45c7BQFBFX37jjd8nCRbgULHxCQ==
+length: 2241
 -->

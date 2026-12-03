@@ -1,13 +1,15 @@
 <?xml version="1.0" encoding="utf-8" standalone="yes"?><!-- sparkle-sign-warning:
 IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
---><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0"><channel><title>LoongPass Windows</title><link>https://loongpass.com</link><description>Signed Windows x64 updates</description><item><title>LoongPass 1.0.4-beta.77</title><sparkle:version>77</sparkle:version><sparkle:shortVersionString>1.0.4-beta.77</sparkle:shortVersionString><description>LoongPass 1.0.4-beta.77
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0"><channel><title>LoongPass Windows</title><link>https://loongpass.com</link><description>Signed Windows x64 updates</description><item><title>LoongPass 1.0.4-beta.78</title><sparkle:version>78</sparkle:version><sparkle:shortVersionString>1.0.4-beta.78</sparkle:shortVersionString><description>LoongPass 1.0.4-beta.78
 
 在「应用 → 开放模型」选择一次，同一应用和地区的新旧账号都会跟随。升级会清除旧版逐账号的模型清单。每个账号仍可单独开关本机调用，ZCode 的仅赠送额度设置继续生效。
 
-模型详情优先列出提供该型号的应用及各自的可用账号数。TRAE 国内版的 Step 5 正式版和 WorkBuddy 的 Step 5 归到同一型号。平台列出、但当前套餐无法使用的型号也会显示来源，并标出套餐限制。
+模型详情优先列出提供该型号的应用及各自的可用账号数。TRAE 国内版的 Step 5 正式版和 WorkBuddy 的 Step 5 归到同一型号。平台列出、但当前套餐无法使用的型号也会显示来源，并标出套餐限制。Loomy 提供的星火 X2.6 现按官方型号独立列出。
 
 「在 Magpie 中显示」仍由每个型号单独设置。实际调用受账号授权、适用额度和来源的图片输入能力约束。
-</description><enclosure url="https://loongpass.com/api/download/v1.0.4-beta.77/LoongPass-Windows-x64-Setup.exe" length="29712132" type="application/octet-stream" sparkle:os="windows-x64" sparkle:edSignature="SQBoTHde09YlYC+awv9eVns6mT6o52CFFz4OggFtLuHP2tuMue7fPJncsG3xD4FbXbTPkVMiLT9KJDBRvX0qDw==" sparkle:installerArguments="/SILENT /CLOSEAPPLICATIONS /RELAUNCH=1"></enclosure></item></channel></rss><!-- sparkle-signatures:
-edSignature: apdj1X1pqqPAH+jBNwPQdxTPFxr0uzb+UKNFc3IHE5+khJMuyOkZReYmcRJrpU6ArVKerj1k+MQUyQhLlb7KBg==
-length: 1732
+
+本版实测中，TRAE 的 Step 5、GLM-5.3-Flash、DeepSeek Flash 和 WorkBuddy 的免费 HY4 Flash 均能经 LoongPass 和 Magpie 识别小图。Loomy 的四个图片来源未通过本轮识别。七牛 Conatus Free 有成功回包，也出现过免费入口限流和上游拒绝图片。
+</description><enclosure url="https://loongpass.com/api/download/v1.0.4-beta.78/LoongPass-Windows-x64-Setup.exe" length="29708272" type="application/octet-stream" sparkle:os="windows-x64" sparkle:edSignature="CBbmTN9tE/cwnhLyZinJdY6SvOxhOU6xUyYyc7fVtAiAHB6VVHfmWVhklymgKYjZCW+iNUcVoN5+LHzmQUxoCg==" sparkle:installerArguments="/SILENT /CLOSEAPPLICATIONS /RELAUNCH=1"></enclosure></item></channel></rss><!-- sparkle-signatures:
+edSignature: vD2XoXVnSFZMgB10xVMrtI0p/eKXp5MX2pKilf0ooqhIXYB5WBeAVZvRFQQ1mjVllDTsLwLkhG5UT4Il4YxECg==
+length: 2084
 -->
