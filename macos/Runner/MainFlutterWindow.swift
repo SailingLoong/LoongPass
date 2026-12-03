@@ -24,16 +24,12 @@ class MainFlutterWindow: NSWindow {
       alert.runModal()
       NSApp.terminate(nil); return
     }
-    // Dedicated temporary identity probe. These process-local switches are read
-    // by Flutter 3.47.9's macOS engine before initialization; never modify SDK or
-    // shell configuration. Override inherited debug switches, fail before engine
-    // creation if the no-service setup cannot be installed.
-    if Bundle.main.bundleIdentifier == "com.sailingloong.loongpass.workbuddy.identityrelease" {
-      guard setenv("FLUTTER_ENGINE_SWITCHES", "2", 1) == 0,
-            setenv("FLUTTER_ENGINE_SWITCH_1", "disable-vm-service", 1) == 0,
-            setenv("FLUTTER_ENGINE_SWITCH_2", "disable-vm-service-publication", 1) == 0 else {
-        NSApp.terminate(nil); return
-      }
+    // Flutter reads these process-local switches when the engine starts.
+    guard setenv("FLUTTER_ENGINE_SWITCHES", "2", 1) == 0,
+          setenv("FLUTTER_ENGINE_SWITCH_1", "disable-vm-service", 1) == 0,
+          setenv("FLUTTER_ENGINE_SWITCH_2", "disable-vm-service-publication", 1) == 0 else {
+      NSApp.terminate(nil)
+      return
     }
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
