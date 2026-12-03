@@ -1,9 +1,9 @@
 # Carry native provider batch evidence and dated debit totals into the local usage snapshot.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 6fd4533..ea5f29b 100644
+index 7cd0d2a..fdada92 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -3618,7 +3618,16 @@ async function usageOf(provider, account, signal, printOnly = false) {
+@@ -3702,7 +3702,16 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
    const num = (v) => (typeof v === "number" && isFinite(v) ? v : 0)
    const quantity = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null) // null: unknown, not zero
    const ids = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : [])
@@ -20,7 +20,7 @@ index 6fd4533..ea5f29b 100644
      plan: text(u.plan),
      until: when(u.until),
      renew: u.renew === "auto" || u.renew === "off" ? u.renew : "",
-@@ -3654,7 +3663,7 @@ async function usageOf(provider, account, signal, printOnly = false) {
+@@ -3738,7 +3747,7 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
        family: text(w?.family),
        pool: text(w?.pool),
        aside: !!w?.aside,
@@ -180,7 +180,7 @@ index 62e818b..ac667fe 100644
    businessRefusal,
    ID,
 diff --git a/runtime/vendor/plugins/minimax/index.mjs b/runtime/vendor/plugins/minimax/index.mjs
-index 5234a2b..2739362 100644
+index 90d9568..a95aa7a 100644
 --- a/runtime/vendor/plugins/minimax/index.mjs
 +++ b/runtime/vendor/plugins/minimax/index.mjs
 @@ -778,8 +778,7 @@ function amountOf(v, clampNegative = false) {
@@ -224,7 +224,7 @@ index 5234a2b..2739362 100644
  // creditsWindow is the batches not yet expired as one window: what they
  // granted, what of it is used, and when the soonest of them runs out. None
  // when no batch is live or a batch can't be read.
-@@ -1223,16 +1246,18 @@ function makePlugin(site) {
+@@ -1279,16 +1302,18 @@ function makePlugin(site) {
                  planTitle(site, a.access, m.opGroupId),
                ])
              }
@@ -244,17 +244,17 @@ index 5234a2b..2739362 100644
                ...(error ? { error } : {}),
                user: who.email || who.name || who.realUserID,
                signIn: did ? "renewed" : "kept",
-@@ -1488,4 +1513,4 @@ export const MiniMaxCodeAuthPlugin = makePlugin(SITES["minimax-code"])
+@@ -1544,4 +1569,4 @@ export const MiniMaxCodeAuthPlugin = makePlugin(SITES["minimax-code"])
  export const MiniMaxCodeGlobalAuthPlugin = makePlugin(SITES["minimax-code-global"])
  
  // for tests
--export const _internal = { SITES, MODELS, createToolRequest, postTool, makeTokenRequest, parseToolEnvelope, toolHttpError, signed, md5, parseModels, planWindows, membershipOf, usageOf, credits, creditsWindow, ledgerBatches, variants, renewing, renewed, startDevice, pollDevice, checkinOf }
-+export const _internal = { SITES, MODELS, createToolRequest, postTool, makeTokenRequest, parseToolEnvelope, toolHttpError, signed, md5, parseModels, planWindows, membershipOf, usageOf, credits, creditsWindow, ledgerBatches, expiryLedger, variants, renewing, renewed, startDevice, pollDevice, checkinOf }
+-export const _internal = { settleMs: SETTLE_MS, SITES, MODELS, createToolRequest, postTool, makeTokenRequest, parseToolEnvelope, toolHttpError, signed, md5, parseModels, planWindows, membershipOf, usageOf, credits, creditsWindow, ledgerBatches, variants, renewing, renewed, startDevice, pollDevice, checkinOf }
++export const _internal = { settleMs: SETTLE_MS, SITES, MODELS, createToolRequest, postTool, makeTokenRequest, parseToolEnvelope, toolHttpError, signed, md5, parseModels, planWindows, membershipOf, usageOf, credits, creditsWindow, ledgerBatches, expiryLedger, variants, renewing, renewed, startDevice, pollDevice, checkinOf }
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index b0f9277..e3f4f44 100644
+index 9e7690d..212ac51 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
-@@ -184,6 +184,7 @@ const SITES = {
+@@ -197,6 +197,7 @@ const SITES = {
            if (q.unlimited) out.balance = "unlimited"
            else if (q.limit >= 0) windows.push(seatUsageWindow(q, seatSpentOf(spent, quota?.user_model_quota?.user_id), entResetOf(core), yuan, "CNY"))
            const c = page ? credits(page) : null
@@ -262,7 +262,7 @@ index b0f9277..e3f4f44 100644
            if (c && !c.unlimited && c.limit > 0) {
              const w = {
                name: "Credits",
-@@ -195,7 +196,7 @@ const SITES = {
+@@ -208,7 +209,7 @@ const SITES = {
                aside: true,
              }
              if (c.until) w.resetsAt = new Date(c.until).toISOString()
@@ -271,7 +271,7 @@ index b0f9277..e3f4f44 100644
              windows.push(w)
            }
            if (windows.length) out.windows = windows
-@@ -208,7 +209,7 @@ const SITES = {
+@@ -221,7 +222,7 @@ const SITES = {
        },
        read: (v, a, signIn, { credits, round }) => {
          const c = credits(v)
@@ -280,7 +280,7 @@ index b0f9277..e3f4f44 100644
          if (c.unlimited) out.balance = "unlimited"
          else if (c.limit > 0) {
            // the count rides on the window (amount of limit, in credits), as
-@@ -217,7 +218,7 @@ const SITES = {
+@@ -230,7 +231,7 @@ const SITES = {
            // English balance line beside it (yetone/magpie#694)
            const w = { name: "Credits", used: Math.max(0, Math.min(100, (c.used / c.limit) * 100)), amount: c.used, limit: c.limit, unit: "credits" }
            if (c.until) w.resetsAt = new Date(c.until).toISOString()
@@ -289,7 +289,7 @@ index b0f9277..e3f4f44 100644
            out.windows = [w]
          }
          return out
-@@ -4175,6 +4176,20 @@ const effortOf = (levels, effort) => {
+@@ -4188,6 +4189,20 @@ const effortOf = (levels, effort) => {
  // the soonest end of a pack that still has credits left and has not ended:
  // a spent daily pack or one already past its end changes nothing on the
  // account, so it does not name the date the credits turn over (#718, #1157).
@@ -311,10 +311,10 @@ index b0f9277..e3f4f44 100644
    let limit = 0
    let used = 0
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index 25edb3e..bd433d5 100644
+index 397c0b0..fbed269 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -4565,6 +4565,30 @@ function endOf(p) {
+@@ -4630,6 +4630,30 @@ function endOf(p) {
    return 0
  }
  
@@ -345,7 +345,7 @@ index 25edb3e..bd433d5 100644
  // runsOutOf is the soonest moment credits left in one of the account's
  // packages are lost, and how many (cdredfox on X): smart routing spends
  // the account whose credits expire first. Only packages the summary
-@@ -5952,6 +5976,7 @@ function makePlugin(site) {
+@@ -6023,6 +6047,7 @@ function makePlugin(site) {
            if (credits) {
              try {
                const packages = await packagesOf(site, a)

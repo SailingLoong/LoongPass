@@ -1,7 +1,9 @@
 # Preserve only observed gift quantities and their official unit.
+diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
+index 2210223..3983366 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
-@@ -666,27 +666,32 @@
+@@ -715,27 +715,32 @@ async function giftOf(s) {
      if (!owner) continue
      const exp = startNum(x.expires_at)
      if (exp > 0 && exp <= now) continue // a bucket past its own end is over

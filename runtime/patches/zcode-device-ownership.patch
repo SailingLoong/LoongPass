@@ -1,9 +1,9 @@
 # Validate official device ownership inside the native credential transaction.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 82af2cb..6af34ce 100644
+index 8470a92..f3ea9af 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -1241,10 +1241,23 @@ function changeAuth(change) {
+@@ -1274,10 +1274,23 @@ function changeAuth(change) {
        const { all, known } = await readAuthStateAsync()
        // what another magpie saved since this host's last read
        if (known) noteAuth(all)
@@ -27,7 +27,7 @@ index 82af2cb..6af34ce 100644
          await writeAuth(all)
          noteAuth(all, true)
        }
-@@ -1260,13 +1273,46 @@ function changeAuth(change) {
+@@ -1293,13 +1306,46 @@ function changeAuth(change) {
    return run
  }
  
@@ -76,7 +76,7 @@ index 82af2cb..6af34ce 100644
  }
  
  async function removeAuth(key) {
-@@ -1308,8 +1354,7 @@ function accountKey(provider, account) {
+@@ -1341,8 +1387,7 @@ function accountKey(provider, account) {
  
  // freshKey is where a new sign-in to provider goes: its own id while that
  // is free.
@@ -86,7 +86,7 @@ index 82af2cb..6af34ce 100644
    if (!(provider in all)) return provider
    for (;;) {
      const k = provider + "#" + Math.random().toString(36).slice(2, 8)
-@@ -1363,38 +1408,16 @@ function renamedBy(now, was) {
+@@ -1396,38 +1441,16 @@ function renamedBy(now, was) {
    return !!uid && uidOf(was) === uid && whoOf(now) !== whoOf(was) && (whoOf(now) === uid || whoOf(was) === uid)
  }
  
@@ -134,7 +134,7 @@ index 82af2cb..6af34ce 100644
  }
  
  // ---- the client plugins are given --------------------------------------------
-@@ -2943,18 +2966,19 @@ function validate(provider, index, key, value) {
+@@ -3020,18 +3043,19 @@ function validate(provider, index, key, value) {
  // save keeps a successful sign-in as OpenCode's CLI does, at key (or, for
  // a sign-in the plugin says is another provider's, a new account of
  // that one). It gives the provider and where the account is kept.
@@ -159,7 +159,7 @@ index 82af2cb..6af34ce 100644
  }
  
  // plainAnswers are the answers to an "api" method's questions that the
-@@ -3020,7 +3044,7 @@ async function authorize({ provider, method, inputs, account, proxy, context },
+@@ -3097,7 +3121,7 @@ async function authorize({ provider, method, inputs, account, proxy, context },
    if (a?.type === "failed") return failed(a)
    if (typeof a?.callback !== "function") return { ok: false, error: `${provider}'s sign-in gave nothing to finish it with` }
    const session = String(nextSession++)
@@ -168,7 +168,7 @@ index 82af2cb..6af34ce 100644
    // opened (not OpenCode's) is a page the plugin's own CLI opened already:
    // Grok Build's `grok login` opens it on macOS and Windows, and magpie's
    // opening it too showed it twice (andyfmyth on X)
-@@ -3054,7 +3078,7 @@ async function callback({ session, code }, signal) {
+@@ -3131,7 +3155,7 @@ async function callback({ session, code }, signal) {
    if (!r || r.type !== "success") return failed(r)
    const kept = keptAs(r)
    if (!kept) return { ok: false, error: `${s.provider}'s sign-in gave nothing to keep` }
@@ -177,7 +177,7 @@ index 82af2cb..6af34ce 100644
  }
  
  // keptAs is an OAuth callback's success r as save keeps it. save keeps an
-@@ -3168,15 +3192,15 @@ async function apiKey({ provider, method, inputs, key, account, accountId, proxy
+@@ -3245,15 +3269,15 @@ async function apiKey({ provider, method, inputs, key, account, accountId, proxy
    const at = signInKey(provider, account)
    if (typeof m.authorize !== "function") {
      const md = inputs && Object.keys(inputs).length ? { metadata: inputs } : {}
@@ -196,7 +196,7 @@ index 82af2cb..6af34ce 100644
  }
  
  // ---- renewing a sign-in ------------------------------------------------------
-@@ -3759,6 +3783,11 @@ async function checkinOf(provider, account, expectedScope) {
+@@ -3843,6 +3867,11 @@ async function checkinOf(provider, account, expectedScope) {
    if (!readAuth()[key]) throw new Error("not signed in")
    await fresh(provider, key)
    const p = await infoOf(provider, key)
@@ -208,7 +208,7 @@ index 82af2cb..6af34ce 100644
    const r = (await inScope(provider, key, () => a.checkin(async () => authCopy(key), JSON.parse(JSON.stringify(p)), { expectedScope }))) ?? {}
    const num = (v) => (typeof v === "number" && isFinite(v) ? Math.max(0, v) : 0)
    // An absent or invalid receipt amount is unknown, never zero credits.
-@@ -4115,9 +4144,7 @@ const handlers = {
+@@ -4200,9 +4229,7 @@ const handlers = {
        await setAuth(p.key, p.auth)
        return { account: p.key }
      }

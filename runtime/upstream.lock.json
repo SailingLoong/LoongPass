@@ -51,11 +51,11 @@
   "sources": {
     "magpie": {
       "url": "https://github.com/yetone/magpie",
-      "commit": "c81a3639ff447a6f2bf2c831983d221c25ec3366"
+      "commit": "0fb773a176ee72af8d4dfe981ef1f8289c8fe429"
     },
     "plugins": {
       "url": "https://github.com/magpie-community/plugins",
-      "commit": "e5618ebb6b66e36532be41baa61283fe764e242c"
+      "commit": "5cd8d52e353958ad0491d49b5cbc05a8904fadce"
     }
   },
   "bun": {
@@ -70,12 +70,12 @@
   "packages": [
     {
       "name": "workbuddy",
-      "spec": "@magpie-community/opencode-workbuddy-auth@0.2.50",
+      "spec": "@magpie-community/opencode-workbuddy-auth@0.2.52",
       "target": "vendor/plugins/workbuddy"
     },
     {
       "name": "minimax",
-      "spec": "@magpie-community/opencode-minimax-auth@0.2.11",
+      "spec": "@magpie-community/opencode-minimax-auth@0.2.12",
       "target": "vendor/plugins/minimax"
     },
     {
@@ -85,7 +85,7 @@
     },
     {
       "name": "trae",
-      "spec": "@magpie-community/opencode-trae-auth@0.2.61",
+      "spec": "@magpie-community/opencode-trae-auth@0.2.64",
       "target": "vendor/plugins/trae"
     },
     {
@@ -110,8 +110,8 @@
       "source": "magpie",
       "path": "internal/plugin/host.js",
       "target": "vendor/magpie/host.js",
-      "sha256": "9af40543c253c55e54c2952cb9449d1dc98a6b5d1558da6e71098149ff4bfc43",
-      "upstreamSha256": "1b7c2ffe2931ea0b2425ab24bcc79da4a8ba3cd84818d7c1fda6cb962e7b4c43"
+      "sha256": "336be13ae4c094c81eb776cbe234dd33e70221286b30a26cbbb60e3d490dec75",
+      "upstreamSha256": "bf9d4fa69234fb3a54942a7bbcd97afbb19e2c18eb6019407e7e9cecf7cb6db6"
     },
     {
       "source": "magpie",
@@ -129,8 +129,8 @@
       "source": "plugins",
       "path": "packages/workbuddy/index.mjs",
       "target": "vendor/plugins/workbuddy/index.mjs",
-      "sha256": "721c73d497b950ed8a801e5f76cefe9bad08aa1035b28296b2353377981cdec5",
-      "upstreamSha256": "ecf75682a46020f65ba9f6278ac0d1be5c0ef9d8e5e353657db8bd29b0b5afd4"
+      "sha256": "c6378046d3395a131514c1de98a310f8b108b45e0405441a76edfc07dc901aa3",
+      "upstreamSha256": "4d0e5bf92f24e58a5bbf783d06c31c3f788c3206aaad886c30deedb99ba1aab4"
     },
     {
       "source": "plugins",
@@ -148,7 +148,7 @@
       "source": "plugins",
       "path": "packages/workbuddy/package.json",
       "target": "vendor/plugins/workbuddy/package.json",
-      "sha256": "a2a5ab07020ecd71ab7a4da08b28f598576e69c8d70385a80f30897eecf711f2"
+      "sha256": "cdc85d7b9760c1ec6924318e8398b6ca74d03344a8c2733c9976271b4b8853c3"
     },
     {
       "source": "plugins",
@@ -172,8 +172,8 @@
       "source": "plugins",
       "path": "packages/minimax/index.mjs",
       "target": "vendor/plugins/minimax/index.mjs",
-      "sha256": "a8957b43abef530c0c78897214d18f876657573734c7ed0551fbe1e20c28e30b",
-      "upstreamSha256": "f03c35942e4b0f6b6549e06e0f03a28f05f9cd8f60dbfd5a21e98ca674173a09"
+      "sha256": "069f7b68d0cc99e8a1f3509ac942e9845fe570a10623644de885a8e16a8dec00",
+      "upstreamSha256": "b886fe12eb85d56e0514ab6ffb30145f142c87a2edeae2cf514d9748a5a81e28"
     },
     {
       "source": "plugins",
@@ -203,7 +203,7 @@
       "source": "plugins",
       "path": "packages/minimax/package.json",
       "target": "vendor/plugins/minimax/package.json",
-      "sha256": "36d923f1152b130e6913d221657ef7e3edd224acfdc67975631ab8a9fa24772e"
+      "sha256": "f124e8cec8b3f6f0d2c186f4f4c72fbe2ad90305549e1d474d8a20d5e5023fd0"
     },
     {
       "source": "plugins",
@@ -258,14 +258,14 @@
       "source": "plugins",
       "path": "packages/trae/README.md",
       "target": "vendor/plugins/trae/README.md",
-      "sha256": "28de0b7f283def9fb96d3b2b87b0e9ed1f6ac5032f3c7c80f4d170bdcb4d472e"
+      "sha256": "fd0db69db75e1d4d70e14e066511d1f48c540658d165305e00b17cb911463050"
     },
     {
       "source": "plugins",
       "path": "packages/trae/index.mjs",
       "target": "vendor/plugins/trae/index.mjs",
-      "sha256": "4491f32e5fcc7ffcad182a12b6b43bb6ac0371de911bda309567796c20a086fb",
-      "upstreamSha256": "c79b0792cbb9235f96ae4a40bb42f112c6112c3448d5373b86314a492887017c"
+      "sha256": "4f4b00788dbe6b016e61bc67e3bbecf5af295c6e3e86c5ea76f3ebb9afcdf3a6",
+      "upstreamSha256": "9ba05d1af839c25717701779549b7cb6f71bb03214eaf9b436939f6bdf4d1092"
     },
     {
       "source": "plugins",
@@ -283,7 +283,7 @@
       "source": "plugins",
       "path": "packages/trae/package.json",
       "target": "vendor/plugins/trae/package.json",
-      "sha256": "fa06bf1cf6aacfab294e047965e28cc5a414b69ee6cecf0fc98c95d514b3a390"
+      "sha256": "5300a979d6f9570732850831a7067186162a0f4ff37be6e3a4c842e54e8c074b"
     },
     {
       "source": "plugins",
@@ -392,55 +392,55 @@
           62
         ],
         [
-          224,
-          225
+          237,
+          238
         ],
         [
-          313,
-          321
+          326,
+          334
         ],
         [
-          346,
-          353
+          359,
+          366
         ],
         [
-          370,
-          377
+          383,
+          390
         ],
         [
-          381,
-          388
-        ],
-        [
-          390,
+          394,
           401
         ],
         [
-          445,
-          451
+          403,
+          414
         ],
         [
-          459,
-          459
+          458,
+          464
         ],
         [
-          471,
-          484
+          472,
+          472
         ],
         [
-          524,
-          578
+          484,
+          497
         ],
         [
-          2518,
-          2538
+          537,
+          591
         ],
         [
-          3293,
-          3305
+          2607,
+          2627
+        ],
+        [
+          3693,
+          3705
         ]
       ],
-      "sourceSha256": "2e9d1dd72c7751c0b77736333b4e1f616639e6b0a33eab8a046379533a6c8947",
+      "sourceSha256": "571688c18a72681ec73da7234cda9cc038ceab21e36400bd458d70920f02367d",
       "upstreamSha256": "4d5e897c3f7fd9809ed838ce9c20b68a9f032c6d6576205aea426023c178fd04",
       "sha256": "d7a5b1d758d930b30b266a4f71f4ad5a8a2f01cbd8283a5887a3d525af4ab349"
     },

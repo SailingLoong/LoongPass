@@ -1,9 +1,9 @@
 # Signed-in account profile hooks for the pinned native host and providers.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index b9bb446..e68189a 100644
+index 50635f3..545028f 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -2849,6 +2849,7 @@ function rowOf(id, a, keys, stored, p, own) {
+@@ -2922,6 +2922,7 @@ function rowOf(id, a, keys, stored, p, own) {
      calls: typeof a.auth.calls === "function",
      actions: typeof a.auth.action === "function",
      reauthorize: typeof a.auth.reauthorize === "function",
@@ -11,7 +11,7 @@ index b9bb446..e68189a 100644
      rewardContext: typeof a.auth.rewardContext === "function",
      checkinStatus: typeof a.auth.checkinStatus === "function",
      // its sign-ins are renewed in the background as they come due, so
-@@ -3747,6 +3748,26 @@ async function actionOf(provider, account, id, signal) {
+@@ -3831,6 +3832,26 @@ async function actionOf(provider, account, id, signal) {
  
  // ---- check-in ----------------------------------------------------------------
  
@@ -38,7 +38,7 @@ index b9bb446..e68189a 100644
  // checkin presses the vendor's daily check-in (签到) for the account at key,
  // as the plugin's auth.checkin does it (magpie's own hook, which OpenCode
  // ignores; Lemon on Discord: 签到 belongs in the plugins):
-@@ -4137,6 +4158,7 @@ const handlers = {
+@@ -4221,6 +4242,7 @@ const handlers = {
    calls,
    action,
    checkinStatus,
@@ -47,7 +47,7 @@ index b9bb446..e68189a 100644
    // setOptions takes the user's option values over, as init did: the
    // plugin reads them when it next asks (#2038)
 diff --git a/runtime/vendor/plugins/minimax/index.mjs b/runtime/vendor/plugins/minimax/index.mjs
-index 2739362..b344ed8 100644
+index a95aa7a..d57bd43 100644
 --- a/runtime/vendor/plugins/minimax/index.mjs
 +++ b/runtime/vendor/plugins/minimax/index.mjs
 @@ -572,7 +572,7 @@ async function identity(site, access) {
@@ -59,7 +59,7 @@ index 2739362..b344ed8 100644
  }
  
  // membershipOf reads a membership answer (or a workspace) as mcode does.
-@@ -1131,6 +1131,10 @@ function makePlugin(site) {
+@@ -1187,6 +1187,10 @@ function makePlugin(site) {
        },
        auth: {
          provider: site.id,
@@ -71,10 +71,10 @@ index 2739362..b344ed8 100644
          // account, before its requests, models and usage ask for it; the
          // check before each request below stays for OpenCode, which
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index e3f4f44..9c2941a 100644
+index 212ac51..9a71967 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
-@@ -5153,6 +5153,18 @@ const makePlugin = (site) => async ({ client }) => {
+@@ -5263,6 +5263,18 @@ const makePlugin = (site) => async ({ client }) => {
      },
      auth: {
        provider: site.id,
@@ -94,10 +94,10 @@ index e3f4f44..9c2941a 100644
        checkin: (getAuth) => checkin(getAuth),
        ...(site.checkin ? { checkinStatus: (getAuth) => checkin(getAuth, true) } : {}),
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index bd433d5..6f5714f 100644
+index fbed269..39b1161 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -5616,6 +5616,16 @@ function makePlugin(site) {
+@@ -5687,6 +5687,16 @@ function makePlugin(site) {
      },
      auth: {
        provider: site.id,
