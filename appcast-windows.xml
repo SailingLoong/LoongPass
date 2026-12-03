@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8" standalone="yes"?><!-- sparkle-sign-warning:
 IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
---><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0"><channel><title>LoongPass Windows</title><link>https://loongpass.com</link><description>Signed Windows x64 updates</description><item><title>LoongPass 1.0.4-beta.76</title><sparkle:version>76</sparkle:version><sparkle:shortVersionString>1.0.4-beta.76</sparkle:shortVersionString><description>LoongPass 1.0.4-beta.76
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0"><channel><title>LoongPass Windows</title><link>https://loongpass.com</link><description>Signed Windows x64 updates</description><item><title>LoongPass 1.0.4-beta.77</title><sparkle:version>77</sparkle:version><sparkle:shortVersionString>1.0.4-beta.77</sparkle:shortVersionString><description>LoongPass 1.0.4-beta.77
 
-macOS 安装包首次使用 Developer ID Application 证书签名，并附带 Apple 公证票据。Apple Silicon 和 Intel Mac 使用同一个 Universal ZIP，解压后将 LoongPass.app 拖入「应用程序」即可打开。
+在「应用 → 开放模型」选择一次，同一应用和地区的新旧账号都会跟随。升级会清除旧版逐账号的模型清单。每个账号仍可单独开关本机调用，ZCode 的仅赠送额度设置继续生效。
 
-开放模型现在按应用和地区设置。启用「用于本机模型」的新旧账号都跟随所属应用的清单。升级时会清除旧版逐账号的模型选择和暂停设置。
+模型详情优先列出提供该型号的应用及各自的可用账号数。TRAE 国内版的 Step 5 正式版和 WorkBuddy 的 Step 5 归到同一型号。平台列出、但当前套餐无法使用的型号也会显示来源，并标出套餐限制。
 
-WorkBuddy 账号返回 GLM-5.4 或 Step 5 正式版后，可先在该应用的「开放模型」中启用，再到「模型」发布给 Magpie。Step 5 Preview 单独显示，实际调用取决于账号的授权和剩余额度。官方型号目录仍可独立更新。
-</description><enclosure url="https://loongpass.com/api/download/v1.0.4-beta.76/LoongPass-Windows-x64-Setup.exe" length="29707924" type="application/octet-stream" sparkle:os="windows-x64" sparkle:edSignature="Zyf7TisKY1uxY/BDjPeEBmn3marhrppj4PmRJqhxTac2n4BAPdAuNgVIiToI8N6a0vLLYp1CrFT4R2J9r3FQDg==" sparkle:installerArguments="/SILENT /CLOSEAPPLICATIONS /RELAUNCH=1"></enclosure></item></channel></rss><!-- sparkle-signatures:
-edSignature: rKrDIDjjgO2fbvA/LBP6UTSgQDFZ/GloDVqsJR+ZRZrg68hyPuXYYcEuOhWiXC/1kqtlqZ7Fde5jY6L0BMurAA==
-length: 1784
+「在 Magpie 中显示」仍由每个型号单独设置。实际调用受账号授权、适用额度和来源的图片输入能力约束。
+</description><enclosure url="https://loongpass.com/api/download/v1.0.4-beta.77/LoongPass-Windows-x64-Setup.exe" length="29712132" type="application/octet-stream" sparkle:os="windows-x64" sparkle:edSignature="SQBoTHde09YlYC+awv9eVns6mT6o52CFFz4OggFtLuHP2tuMue7fPJncsG3xD4FbXbTPkVMiLT9KJDBRvX0qDw==" sparkle:installerArguments="/SILENT /CLOSEAPPLICATIONS /RELAUNCH=1"></enclosure></item></channel></rss><!-- sparkle-signatures:
+edSignature: apdj1X1pqqPAH+jBNwPQdxTPFxr0uzb+UKNFc3IHE5+khJMuyOkZReYmcRJrpU6ArVKerj1k+MQUyQhLlb7KBg==
+length: 1732
 -->
