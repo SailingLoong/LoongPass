@@ -29,6 +29,49 @@ PluginModelGrant grant(
 );
 
 void main() {
+  test(
+    'official releases keep WorkBuddy wire IDs and TRAE Preview separate',
+    () {
+      final catalog = pluginModelCatalog(
+        [
+          grant('buddy', 'workbuddy', [
+            {'id': 'glm-5.4', 'name': 'GLM-5.4', 'apiId': 'glm-5.4'},
+            {'id': 'step-5', 'name': 'Step-5', 'apiId': 'step-5'},
+          ]),
+          grant('trae', 'trae-cn', [
+            {
+              'id': 'step-5-preview',
+              'name': 'Step-5',
+              'apiId': 'step-5-preview',
+            },
+            {
+              'id': 'step-5-preview-max',
+              'name': 'Step-5 (Max)',
+              'apiId': 'step-5-preview-max',
+            },
+          ]),
+        ],
+        {
+          'version': 4,
+          'published': {'step-5': true},
+        },
+        now,
+      );
+      expect(
+        {
+          for (final m in catalog.where((m) => m.official))
+            m.id: m.bindings.map((b) => b.native['apiId']).toSet(),
+        },
+        {
+          'glm-5.4': {'glm-5.4'},
+          'step-5': {'step-5'},
+          'step-5-preview': {'step-5-preview', 'step-5-preview-max'},
+        },
+      );
+      expect(catalog.where((m) => m.published).map((m) => m.id), ['step-5']);
+    },
+  );
+
   test('marketplace models group by publisher ID while native bindings keep their wire IDs', () {
     expect(officialModelId('bailucode', {'id': 'bailu-2.8'}), 'bailu-2.8');
     expect(officialModelId('bailucode', {'id': 'yuyu-2.9'}), 'yuyu-2.9');

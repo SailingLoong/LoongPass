@@ -13,6 +13,7 @@ import 'plugin_accounts.dart';
 import 'plugin_installation.dart';
 import 'plugin_migration.dart';
 import 'plugin_model_service.dart';
+import 'model_directory_updates.dart';
 import 'plugin_rewards.dart';
 import 'plugin_runtime.dart';
 import 'plugin_zcode_rewards.dart';
@@ -33,6 +34,7 @@ class PluginApplication {
     this.rewards,
     this.connection,
     this.usage,
+    this.directory,
   );
   final PluginInstallation installation;
   final PluginRuntime runtime;
@@ -41,6 +43,7 @@ class PluginApplication {
   final PluginRewards rewards;
   final ModelConnection connection;
   final MagpieUsage usage;
+  final ModelDirectoryUpdates directory;
   String get bridgePath => installation.bridgePath;
 
   static Future<PluginApplication> start({required String language}) async {
@@ -65,6 +68,9 @@ class PluginApplication {
       directory: root,
       plugins: installation.plugins,
     );
+    final directory = ModelDirectoryUpdates(
+      File('$root/model-directory-v1.json'),
+    );
     PluginAccounts? accounts;
     PluginModelService? models;
     PluginRewards? rewards;
@@ -88,9 +94,11 @@ class PluginApplication {
             .toSet(),
       );
       await accounts.start();
+      await directory.start();
       models = PluginModelService(
         accounts: accounts,
         store: NativeAccountDocumentStore('ModelService'),
+        directory: directory,
       );
       await models.start();
       rewards = PluginRewards(
@@ -118,11 +126,13 @@ class PluginApplication {
         models,
         rewards,
         ModelConnection(models, installation.bridgePath)..start(),
-        MagpieUsage()..start(),
+        MagpieUsage(directory: () => directory.value)..start(),
+        directory,
       );
     } catch (_) {
       await rewards?.close();
       await models?.close();
+      directory.dispose();
       await accounts?.close();
       await runtime.close();
       rethrow;
@@ -137,6 +147,7 @@ class PluginApplication {
     connection.dispose();
     await rewards.close();
     await models.close();
+    directory.dispose();
     await accounts.close();
     await runtime.close();
   }

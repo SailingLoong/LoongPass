@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import 'operation_log.dart';
+import 'official_model_directory.dart';
 import 'plugin_accounts.dart';
 import 'account_document_store.dart';
 import 'plugin_runtime.dart';
@@ -20,11 +21,13 @@ class PluginModelService extends ChangeNotifier {
   PluginModelService({
     required this.accounts,
     required this.store,
+    this.directory,
     this.port = 3426,
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now;
   final PluginAccounts accounts;
   final AccountDocumentStore store;
+  final ValueListenable<OfficialModelDirectory>? directory;
   final int port;
   final DateTime Function() _now;
   List<PluginModel> _catalog = const [];
@@ -57,7 +60,12 @@ class PluginModelService extends ChangeNotifier {
   List<PluginModel> get catalog => _catalog;
 
   List<PluginModel> _catalogAt(DateTime now) => catalogReady
-      ? pluginModelCatalog(grants, _data['routing'] as Map? ?? const {}, now)
+      ? pluginModelCatalog(
+          grants,
+          _data['routing'] as Map? ?? const {},
+          now,
+          directory: directory?.value,
+        )
       : const [];
 
   void _updateCatalog() {
@@ -141,6 +149,7 @@ class PluginModelService extends ChangeNotifier {
       await store.write(saved.revision, _data);
     _updateCatalog();
     accounts.addListener(_changed);
+    directory?.addListener(_changed);
     if (enabled) {
       try {
         await _listen();
@@ -744,6 +753,7 @@ class PluginModelService extends ChangeNotifier {
     _quotaBoundary?.cancel();
     _catalog = const [];
     accounts.removeListener(_changed);
+    directory?.removeListener(_changed);
     await _stop();
     await _writes;
     super.dispose();

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 
 import 'magpie_connection.dart';
 import 'model_names.dart';
+import 'official_model_directory.dart';
 
 DateTime usageDate(DateTime value) {
   final local = value.toLocal();
@@ -73,7 +74,11 @@ class LedgerCall {
     }
   }
 
-  static LedgerCall? parse(Map row, DateTime day) {
+  static LedgerCall? parse(
+    Map row,
+    DateTime day, {
+    OfficialModelDirectory? directory,
+  }) {
     if (row['provider'] != 'loongpass' ||
         row['rejected'] == true ||
         row['source'] == 'log' ||
@@ -97,15 +102,19 @@ class LedgerCall {
     final actual = servedPath?.group(3) ?? served;
     String model = '';
     if (actual.isNotEmpty && !routeAlias(actual)) {
-      model = officialModelId(native?.group(2) ?? '', {'id': actual}) ?? actual;
+      model =
+          officialModelId(native?.group(2) ?? '', {
+            'id': actual,
+          }, directory: directory) ??
+          actual;
     } else if (requestPath != null && served.isEmpty) {
       model =
           officialModelId(requestPath.group(2)!, {
             'id': requestPath.group(3)!,
-          }) ??
+          }, directory: directory) ??
           '';
     } else if (served.isEmpty && !routeAlias(raw)) {
-      model = officialModelId('', {'id': raw}) ?? '';
+      model = officialModelId('', {'id': raw}, directory: directory) ?? '';
     }
     final host = row['host'] as String? ?? '';
     final split = host.lastIndexOf(' as ');
@@ -160,7 +169,12 @@ class UsageDay {
   final List<LedgerCall> calls;
   final bool detailsComplete;
 
-  factory UsageDay.fromLedger(DateTime date, DateTime checkedAt, Map ledger) {
+  factory UsageDay.fromLedger(
+    DateTime date,
+    DateTime checkedAt,
+    Map ledger, {
+    OfficialModelDirectory? directory,
+  }) {
     final day = _isoDay(date);
     if (ledger['period'] != '$day..$day' ||
         ledger['provider'] != 'loongpass' ||
@@ -194,7 +208,7 @@ class UsageDay {
     final recent = <RecentCall>[];
     for (final row in ledger['rows']) {
       if (row is Map) {
-        final call = LedgerCall.parse(row, date);
+        final call = LedgerCall.parse(row, date, directory: directory);
         if (call != null) calls.add(call);
       }
       if (recent.length >= 6 ||
@@ -244,10 +258,14 @@ class UsageDay {
 /// Magpie owns counts, failure semantics and retry folding. Only read this
 /// machine's gateway traffic attributed to the LoongPass provider.
 class MagpieUsage extends ChangeNotifier {
-  MagpieUsage({Future<Uri> Function()? locate, DateTime Function()? clock})
-    : _locate = locate ?? MagpieConnection().localGateway,
-      _clock = clock ?? DateTime.now;
+  MagpieUsage({
+    Future<Uri> Function()? locate,
+    DateTime Function()? clock,
+    this.directory,
+  }) : _locate = locate ?? MagpieConnection().localGateway,
+       _clock = clock ?? DateTime.now;
   final Future<Uri> Function() _locate;
+  final OfficialModelDirectory Function()? directory;
   final DateTime Function() _clock;
   final HttpClient _http = HttpClient();
   final _days = <DateTime, UsageDay>{};
@@ -338,7 +356,12 @@ class MagpieUsage extends ChangeNotifier {
             },
           );
           final ledger = await _ledger(uri);
-          _days[d] = UsageDay.fromLedger(d, _clock(), ledger);
+          _days[d] = UsageDay.fromLedger(
+            d,
+            _clock(),
+            ledger,
+            directory: directory?.call(),
+          );
           _failed.remove(d);
         } catch (_) {
           _failed.add(d);
