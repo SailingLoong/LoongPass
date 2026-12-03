@@ -1,17 +1,13 @@
 <?xml version="1.0" encoding="utf-8" standalone="yes"?><!-- sparkle-sign-warning:
 IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
---><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0"><channel><title>LoongPass Windows</title><link>https://loongpass.com</link><description>Signed Windows x64 updates</description><item><title>LoongPass 1.0.4-beta.73</title><sparkle:version>73</sparkle:version><sparkle:shortVersionString>1.0.4-beta.73</sparkle:shortVersionString><description>LoongPass 1.0.4-beta.73
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0"><channel><title>LoongPass Windows</title><link>https://loongpass.com</link><description>Signed Windows x64 updates</description><item><title>LoongPass 1.0.4-beta.75</title><sparkle:version>75</sparkle:version><sparkle:shortVersionString>1.0.4-beta.75</sparkle:shortVersionString><description>LoongPass 1.0.4-beta.75
 
-- 在「应用 → 添加账号」选择讯飞 AStudio、华为云码道或白鹿编码，可用模型凭据读取该账号的实际模型目录，并在模型页选择供 Magpie 使用的来源。已有网页账号继续用于积分和辅助签到。
-- 对齐 WorkBuddy、MiniMax、Loomy、TRAE 和 ZCode 市场插件的图片处理与模型目录，补齐七牛 Conatus Free 的图片能力标记。Loomy 的三个 Flash 模型在本次线上盲测中未识别图片，同图经 WorkBuddy 可读。
-- 修复模型凭据已经填完仍重复询问 Key 的问题。Magpie 桥接保留上游的模型标签和搜索工具声明。
+模型目录现在可以独立更新。WorkBuddy 账号返回的 GLM-5.4 和 Step 5 正式版会出现在「全部模型」，可按需要发布给 Magpie。Step 5 Preview 保留独立条目。离线时沿用已验证的目录。
 
-安装与升级
+macOS 的 App 标识统一为 `com.sailingloong.loongpass`。
 
-macOS 通用安装包支持 Apple Silicon 和 Intel。Windows x64 提供安装版和便携 ZIP。已安装用户可在「设置」中开启「接收 Beta 版更新」，再选择「检查更新」。
-
-macOS 应用使用本地签名。macOS 和 Windows 的更新器均使用 Ed25519 验证更新包。安装包校验值见 SHA256SUMS，构建所用源码提交见 SOURCE_COMMIT。
-</description><enclosure url="https://loongpass.com/api/download/v1.0.4-beta.73/LoongPass-Windows-x64-Setup.exe" length="29668265" type="application/octet-stream" sparkle:os="windows-x64" sparkle:edSignature="N8cC2LtVL3lQ/JSr+vUD2Ue4NysQzxErDn3Xxn624yGczuKipF6/XKwPOWxwg+S23O+/cj5LvQFHLthIdS8+AQ==" sparkle:installerArguments="/SILENT /CLOSEAPPLICATIONS /RELAUNCH=1"></enclosure></item></channel></rss><!-- sparkle-signatures:
-edSignature: pGnF9JJorp/TozIlnKzK91qdYCvNuDteruvi2MknS9Ug2rmf0JIIkBBBzWkCRfg3EZXHdbFErPpfkIMkAzWKAQ==
-length: 2125
+账号昵称旁显示平台提供的脱敏手机号和邮箱，可用可见部分搜索。登录及已有账号的资料更新会按各自的授权核对身份。ZCode 登录时还会核对关联的智谱客户资料，保留官方返回的手机尾号。两项都未提供时，「账号资料」才显示选填登录备注的入口。
+</description><enclosure url="https://loongpass.com/api/download/v1.0.4-beta.75/LoongPass-Windows-x64-Setup.exe" length="29716586" type="application/octet-stream" sparkle:os="windows-x64" sparkle:edSignature="fqfL0indxypUt5nbuYBmLCRRBU/oZeSdMQDDB/KbRMaapZmKdY5l3yYJZaa291MSJ5xac7IclF3DDl/xv9cQAg==" sparkle:installerArguments="/SILENT /CLOSEAPPLICATIONS /RELAUNCH=1"></enclosure></item></channel></rss><!-- sparkle-signatures:
+edSignature: AWAXllHM8ZASg7y8bm3AEIwSJWX2ma5UfC00gAcWKrLjCMlskT4CFVeiuN7cIgIrSx4ab//Xt56cd9PyZrXXCA==
+length: 1728
 -->
