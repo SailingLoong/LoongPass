@@ -26,6 +26,8 @@ import 'zcode_rewards.dart';
 
 part 'plugin_zcode_quota_view.dart';
 
+enum _PanelAction { refresh, authorize }
+
 class PluginAccountsPanel extends StatefulWidget {
   const PluginAccountsPanel({
     super.key,
@@ -75,16 +77,20 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
     final saved = widget.accounts.accounts
         .where((a) => a.registration == account.registration)
         .firstOrNull;
-    if (saved != null && widget.providerIds.contains(saved.provider) && !_busy)
+    if (saved != null && widget.providerIds.contains(saved.provider))
       await _authorize(saved);
   }
 
   LoginMethod? _lastMethod;
   AccountPlan? _plan;
-  bool _busy = false;
+  final _pendingActions = <Object>{};
+  final _messages = <String?, String>{};
+  bool get _authorizing => _pendingActions.contains(_PanelAction.authorize);
   bool _confirming = false;
-  String? _message;
-  String? _messageAccount;
+
+  void _message(String? accountKey, String text) {
+    if (mounted) setState(() => _messages[accountKey] = text);
+  }
 
   ZcodeBindingOptions _bindingOptions(
     PluginAccount account,
@@ -101,26 +107,33 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
   Future<void> _run(
     Future<void> Function() action, {
     String? accountKey,
+    bool authorize = false,
   }) async {
-    if (_busy) return;
+    final scopes = <Object>[
+      if (accountKey != null) accountKey,
+      if (authorize)
+        _PanelAction.authorize
+      else if (accountKey == null)
+        _PanelAction.refresh,
+    ];
+    if (scopes.any(_pendingActions.contains)) return;
     setState(() {
-      _busy = true;
-      _message = null;
-      _messageAccount = accountKey;
+      _pendingActions.addAll(scopes);
+      _messages.remove(accountKey);
     });
     try {
       await action();
     } on ZcodeFailure catch (e) {
-      if (mounted)
-        setState(
-          () => _message = e.code == 'device_required'
-              ? '未找到可用于绑定的本机设备。'
-              : '操作未完成，请核对授权与网络。待核验的领取记录会保留。',
-        );
+      _message(
+        accountKey,
+        e.code == 'device_required'
+            ? '未找到可用于绑定的本机设备。'
+            : '操作未完成，请核对授权与网络。待核验的领取记录会保留。',
+      );
     } catch (_) {
-      if (mounted) setState(() => _message = '操作未完成，请核对授权与网络。待核验的领取记录会保留。');
+      _message(accountKey, '操作未完成，请核对授权与网络。待核验的领取记录会保留。');
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _pendingActions.removeAll(scopes));
     }
   }
 
@@ -129,75 +142,82 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
     bool switchDevice = false,
     bool repeat = false,
     bool quickStart = false,
-  }) => _run(() async {
-    if (widget.accounts.providers.isEmpty) {
-      await widget.accounts.refresh();
-      if (!mounted) return;
-    }
-    final zcode =
-        account?.provider == 'zcode' ||
-        account == null && widget.providerIds.contains('zcode');
-    final localDevice = zcode
-        ? await widget.accounts.observeLocalZcodeDevice()
-        : null;
-    if (!mounted) return;
-    if (switchDevice &&
-        (account == null ||
-            !_bindingOptions(account, widget.accounts.accounts).canSwitch)) {
-      setState(() => _message = '暂无可切换设备。');
-      return;
-    }
-    final saved = await showFDialog<String>(
-      context: context,
-      barrierDismissible: false,
-      builder: (context, style, animation) => PluginSignInDialog(
-        animation: animation,
-        accounts: widget.accounts,
-        providerIds: account == null ? widget.providerIds : {account.provider},
-        initialProvider: account?.provider,
-        repeatMethod: repeat ? _lastMethod : null,
-        quickStart: quickStart,
-        onMethodSaved: (method) => _lastMethod = method,
-        target: account,
-        localZcodeDevice: localDevice,
-        switchDevice: switchDevice,
-        beforeDeviceChange: account == null
-            ? null
-            : () => widget.rewards.zcode.captureBinding(account.key),
-        registrationUrl: account == null
-            ? widget.registrationUrl?.call()
-            : null,
-        title: switchDevice
-            ? '切换 ${account!.label} 的设备'
-            : account == null
-            ? '添加 ${widget.title} 账号'
-            : '重新授权 ${account.label}',
-      ),
-    );
-    if (saved != null && account == null && widget.loginBatch != null) {
-      final confirmed = widget.accounts.accounts
-          .where((a) => a.key == saved && a.active)
-          .firstOrNull;
-      if (confirmed != null) {
-        widget.loginBatch!.remember(confirmed);
+  }) => _run(
+    () async {
+      final accounts = widget.accounts;
+      final zcode =
+          account?.provider == 'zcode' ||
+          account == null && widget.providerIds.contains('zcode');
+      final localDevice = zcode
+          ? await accounts.observeLocalZcodeDevice()
+          : null;
+      if (!mounted || !identical(accounts, widget.accounts)) return;
+      if (switchDevice &&
+          (account == null ||
+              !_bindingOptions(account, widget.accounts.accounts).canSwitch)) {
+        _message(account?.key, '暂无可切换设备。');
         return;
       }
-    }
-    if (saved != null && account?.provider == 'zcode' && localDevice != null) {
-      try {
-        await widget.rewards.zcode.captureBinding(saved);
-      } on ZcodeFailure {
-        if (mounted) setState(() => _message = '授权已保存，设备记录待下次刷新核验。');
-        return;
-      }
-    }
-    if (saved != null && mounted)
-      setState(
-        () => _message = account != null && saved != account.key
-            ? '已保存新的授权账号，请核对列表中的账号身份。'
-            : '账号授权已保存。',
+      final saved = await showFDialog<String>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context, style, animation) => PluginSignInDialog(
+          animation: animation,
+          accounts: accounts,
+          providerIds: account == null
+              ? widget.providerIds
+              : {account.provider},
+          initialProvider: account?.provider,
+          repeatMethod: repeat ? _lastMethod : null,
+          quickStart: quickStart,
+          onMethodSaved: (method) => _lastMethod = method,
+          target: account,
+          localZcodeDevice: localDevice,
+          switchDevice: switchDevice,
+          beforeDeviceChange: account == null
+              ? null
+              : () => widget.rewards.zcode.captureBinding(account.key),
+          registrationUrl: account == null
+              ? widget.registrationUrl?.call()
+              : null,
+          title: switchDevice
+              ? '切换 ${account!.label} 的设备'
+              : account == null
+              ? '添加 ${widget.title} 账号'
+              : '重新授权 ${account.label}',
+        ),
       );
-  }, accountKey: account?.key);
+      if (!mounted || !identical(accounts, widget.accounts)) return;
+      if (saved != null && account == null && widget.loginBatch != null) {
+        final confirmed = accounts.accounts
+            .where((a) => a.key == saved && a.active)
+            .firstOrNull;
+        if (confirmed != null) {
+          widget.loginBatch!.remember(confirmed);
+          return;
+        }
+      }
+      if (saved != null &&
+          account?.provider == 'zcode' &&
+          localDevice != null) {
+        try {
+          await widget.rewards.zcode.captureBinding(saved);
+        } on ZcodeFailure {
+          _message(account?.key, '授权已保存，设备记录待下次刷新核验。');
+          return;
+        }
+      }
+      if (saved != null)
+        _message(
+          account?.key,
+          account != null && saved != account.key
+              ? '已保存新的授权账号，请核对列表中的账号身份。'
+              : '账号授权已保存。',
+        );
+    },
+    accountKey: account?.key,
+    authorize: true,
+  );
 
   Future<void> _refresh() => _run(() async {
     await widget.accounts.refresh();
@@ -223,10 +243,14 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
   );
 
   Future<void> _activate(PluginAccount account) async {
-    if (!mounted || _busy || _confirming || !_canActivate(account)) return;
+    if (!mounted ||
+        _pendingActions.contains(account.key) ||
+        _confirming ||
+        !_canActivate(account))
+      return;
     final owner = widget.accounts;
     final activate = widget.activate!;
-    _confirming = true;
+    setState(() => _confirming = true);
     try {
       final confirmed = await showFDialog<bool>(
         context: context,
@@ -302,21 +326,19 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
       await _run(() async {
         final result = await activate(account.key);
         if (mounted && identical(owner, widget.accounts))
-          setState(
-            () => _message = switch (result) {
-              'opened' => '已应用授权并打开 WorkBuddy，请在客户端核对当前身份。',
-              'applied' => '授权已应用，请打开 WorkBuddy 核对当前身份。',
-              'cancelled' => '本次客户端切换已取消。',
-              'expired' => '切换准备已超时，请重新操作。',
-              'busy' => '未能确认 WorkBuddy 已完全退出，请保存工作并关闭客户端。',
-              'recoveryRequired' => '客户端文件状态存在冲突，请核对恢复记录后再操作。',
-              'unavailable' => '账号正在处理其他操作或授权需要核验，请稍后重试。',
-              _ => '客户端切换结果待核对，请检查客户端当前身份。',
-            },
-          );
+          _message(account.key, switch (result) {
+            'opened' => '已应用授权并打开 WorkBuddy，请在客户端核对当前身份。',
+            'applied' => '授权已应用，请打开 WorkBuddy 核对当前身份。',
+            'cancelled' => '本次客户端切换已取消。',
+            'expired' => '切换准备已超时，请重新操作。',
+            'busy' => '未能确认 WorkBuddy 已完全退出，请保存工作并关闭客户端。',
+            'recoveryRequired' => '客户端文件状态存在冲突，请核对恢复记录后再操作。',
+            'unavailable' => '账号正在处理其他操作或授权需要核验，请稍后重试。',
+            _ => '客户端切换结果待核对，请检查客户端当前身份。',
+          });
       }, accountKey: account.key);
     } finally {
-      _confirming = false;
+      if (mounted) setState(() => _confirming = false);
     }
   }
 
@@ -397,11 +419,11 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
     PluginAccount a,
     ZcodeBindingOptions binding,
   ) {
-    if (_busy) return null;
-    if (binding.conflict && binding.canSwitch) {
+    if (_pendingActions.contains(a.key)) return null;
+    if (binding.conflict && binding.canSwitch && !_authorizing) {
       return (label: '切换设备', run: () => _authorize(a, switchDevice: true));
     }
-    if (!binding.conflict && _needsAuthorization(a))
+    if (!binding.conflict && _needsAuthorization(a) && !_authorizing)
       return (label: '重新授权', run: () => _authorize(a));
     if (_pending(a) && _canVerifyResult(a))
       return (label: '核验结果', run: () => _verifyResult(a));
@@ -446,6 +468,7 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
   }
 
   Widget _actions(PluginAccount a, ZcodeBindingOptions binding) {
+    final busy = _pendingActions.contains(a.key);
     final pending = _pending(a);
     final verify = pending && _canVerifyResult(a);
     final state = _rewardState(a);
@@ -475,7 +498,7 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
           (
             id: 'refresh',
             label: '刷新额度',
-            enabled: !_busy && a.active,
+            enabled: !busy && a.active,
             run: () => _run(
               () => _canClaim(a)
                   ? widget.rewards.refresh(a.key, includeUsage: true)
@@ -487,7 +510,7 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
             (
               id: 'verify',
               label: '核验领取结果',
-              enabled: !_busy,
+              enabled: !busy,
               run: () => _verifyResult(a),
             ),
           if (_rewardAction(a, binding) case final action?)
@@ -501,24 +524,24 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
             (
               id: 'activate',
               label: '切换客户端账号',
-              enabled: !_busy && a.active,
+              enabled: !busy && !_confirming && a.active,
               run: () => _activate(a),
             ),
           if (!binding.conflict)
             (
               id: 'authorize',
               label: '重新授权',
-              enabled: !_busy,
+              enabled: !busy && !_authorizing,
               run: () => _authorize(a),
             ),
           if (binding.canSwitch)
             (
               id: 'rebind',
               label: '切换设备',
-              enabled: !_busy && a.active,
+              enabled: !busy && !_authorizing && a.active,
               run: () => _authorize(a, switchDevice: true),
             ),
-          (id: 'remove', label: '移除账号', enabled: !_busy, run: () => _remove(a)),
+          (id: 'remove', label: '移除账号', enabled: !busy, run: () => _remove(a)),
         ];
     return Wrap(
       spacing: 8,
@@ -561,7 +584,7 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
             variant: FButtonVariant.ghost,
             size: FButtonSizeVariant.sm,
             mainAxisSize: MainAxisSize.min,
-            onPress: _busy ? null : controller.toggle,
+            onPress: busy ? null : controller.toggle,
             suffix: const Icon(FLucideIcons.chevronDown, size: 14),
             child: const Text('更多操作'),
           ),
@@ -582,7 +605,9 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
     final interactive = widget.rewards.needsOfficialVerification(a);
     return (
       label: interactive ? '完成官方验证' : '辅助签到',
-      run: _busy || _needsAuthorization(a) ? null : () => _claim(a),
+      run: _pendingActions.contains(a.key) || _needsAuthorization(a)
+          ? null
+          : () => _claim(a),
     );
   }
 
@@ -633,7 +658,7 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
             label: const Text('模型调用可用额度'),
             items: const {'仅赠送额度（含 Start Plan）': true, '跟随应用': false},
             size: FTextFieldSizeVariant.sm,
-            enabled: !_busy && a.active,
+            enabled: !_pendingActions.contains(a.key) && a.active,
             control: FSelectControl.lifted(
               value: a.zcodeGiftOnly,
               onChange: (value) async {
@@ -737,7 +762,7 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
                     mainAxisSize: MainAxisSize.min,
                     prefix: const Icon(FLucideIcons.plus, size: 16),
                     child: const Text('添加账号'),
-                    onPress: _busy ? null : addAccount,
+                    onPress: _authorizing ? null : addAccount,
                   ),
                 if (saved.isEmpty)
                   FButton(
@@ -745,7 +770,9 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
                     size: FButtonSizeVariant.sm,
                     mainAxisSize: MainAxisSize.min,
                     child: const Text('刷新账号与额度'),
-                    onPress: _busy ? null : _refresh,
+                    onPress: _pendingActions.contains(_PanelAction.refresh)
+                        ? null
+                        : _refresh,
                   ),
               ],
             ),
@@ -755,7 +782,9 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
                 batch: batch,
                 models: models,
                 rewards: widget.rewards,
-                onNext: _busy ? null : () => _authorize(null, repeat: true),
+                onNext: _authorizing
+                    ? null
+                    : () => _authorize(null, repeat: true),
                 onConnection: widget.onConnection,
                 onModels: widget.onModels,
                 onOtherApp: widget.onOtherApp,
@@ -766,11 +795,11 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
                     ? () => _activate(selected)
                     : null,
               ),
-          if (_busy) const FProgress(),
-          if (_message != null)
+          if (_pendingActions.isNotEmpty) const FProgress(),
+          if (_messages.values.lastOrNull case final message?)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(_message!),
+              child: Text(message),
             ),
           if (widget.accounts.error != null)
             const Text('最近一次查询未完成，当前保留已保存的结果。'),
@@ -892,7 +921,7 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
       unconfirmedClaimTimes: a.provider == 'zcode'
           ? _zcodeUnconfirmedClaims(_reward(a))
           : const [],
-      notice: _messageAccount == a.key ? _message : null,
+      notice: _messages[a.key],
       expiryAt: next?.at,
       expiringAmount: _formatBalance(next?.amount),
       attention: _attention(a, binding),
@@ -945,7 +974,8 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
           ? null
           : () => widget.onAccountUsage!(a.key),
       onActivate: _canActivate(a) ? () => _activate(a) : null,
-      activationEnabled: !_busy && a.active,
+      activationEnabled:
+          !_pendingActions.contains(a.key) && !_confirming && a.active,
     );
   }
 }

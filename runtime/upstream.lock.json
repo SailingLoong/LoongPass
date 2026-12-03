@@ -128,7 +128,7 @@
       "source": "plugins",
       "path": "packages/workbuddy/index.mjs",
       "target": "vendor/plugins/workbuddy/index.mjs",
-      "sha256": "ceaf9cde3fd8f3d65206d5095c811f72db99ab5b2379a47767c072d11d665e1c",
+      "sha256": "721c73d497b950ed8a801e5f76cefe9bad08aa1035b28296b2353377981cdec5",
       "upstreamSha256": "ecf75682a46020f65ba9f6278ac0d1be5c0ef9d8e5e353657db8bd29b0b5afd4"
     },
     {
@@ -171,7 +171,7 @@
       "source": "plugins",
       "path": "packages/minimax/index.mjs",
       "target": "vendor/plugins/minimax/index.mjs",
-      "sha256": "93ed1b70b3260c1fbed100ac362fd79771f84fb38d6fe52feca362940ff32dc8",
+      "sha256": "f93f9c4bfa62ec8326255a706d51a4a9cf382f31940afe4652e29e456f83c669",
       "upstreamSha256": "f03c35942e4b0f6b6549e06e0f03a28f05f9cd8f60dbfd5a21e98ca674173a09"
     },
     {
@@ -263,7 +263,7 @@
       "source": "plugins",
       "path": "packages/trae/index.mjs",
       "target": "vendor/plugins/trae/index.mjs",
-      "sha256": "a238427ad7e7211099aaf3320e46b400c3fe39d03c1df7daec9ae79a81f19af4",
+      "sha256": "4491f32e5fcc7ffcad182a12b6b43bb6ac0371de911bda309567796c20a086fb",
       "upstreamSha256": "c79b0792cbb9235f96ae4a40bb42f112c6112c3448d5373b86314a492887017c"
     },
     {
@@ -301,7 +301,7 @@
       "source": "plugins",
       "path": "packages/zcode/index.mjs",
       "target": "vendor/plugins/zcode/index.mjs",
-      "sha256": "4586a7db1111abe71518288cdefd9adb423f641ffc814c403b21cd484ca112ae",
+      "sha256": "17ad221ed7a90e8e43b896f27455e87b311ba46c960384e35604329e5710ea46",
       "upstreamSha256": "5ab1e7095e6c6cc3f7665ad066f2f8be5dc8accfe434626dba7601bdf19bab36"
     },
     {
@@ -479,6 +479,7 @@
     "source-patches/zcode-browser-authorization.patch",
     "source-patches/community-model-protocols.patch",
     "patches/account-profile.patch",
-    "patches/app-model-plan-availability.patch"
+    "patches/app-model-plan-availability.patch",
+    "source-patches/browser-authorization-timeout.patch"
   ]
 }

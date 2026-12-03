@@ -9,7 +9,7 @@ class AppServer {
             const std::vector<std::string>& overrides = {}, Cancelled cancelled = {},
             std::chrono::milliseconds timeout = std::chrono::seconds(20));
   Json Request(const std::string& method, const Json& params = Json::object());
-  bool WaitForLogin(const std::string& id);
+  bool WaitForLogin(const std::string& id, std::chrono::seconds timeout = std::chrono::minutes(5));
   void Close() { child_.Close(); }
 
  private:

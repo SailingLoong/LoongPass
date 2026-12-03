@@ -68,7 +68,7 @@ class PluginSignInDialog extends StatefulWidget {
   State<PluginSignInDialog> createState() => _PluginSignInDialogState();
 }
 
-enum _Step { select, starting, prompt, key, code, waiting, failed }
+enum _Step { preparing, select, starting, prompt, key, code, waiting, failed }
 
 class _PluginSignInDialogState extends State<PluginSignInDialog> {
   static const _channel = filesChannel;
@@ -79,10 +79,17 @@ class _PluginSignInDialogState extends State<PluginSignInDialog> {
   int? _method;
   LoginRegion? _savedRegion, _repeatRegion;
   Map<String, dynamic>? _prompt, _authorization;
-  _Step _step = _Step.select;
+  _Step _step = _Step.preparing;
   bool _busy = false, _ended = false;
   bool _registrationOpened = false;
-  late final PluginAccount? _target;
+  late final PluginAccount? _target = switch (widget.target) {
+    final target?
+        when target.uid.isNotEmpty &&
+            widget.accounts.providers[target.provider]?['reauthorize'] ==
+                true =>
+      target,
+    _ => null,
+  };
   bool _useLocalDevice = false;
 
   bool get _selectedDeviceConflict =>
@@ -116,15 +123,31 @@ class _PluginSignInDialogState extends State<PluginSignInDialog> {
   @override
   void initState() {
     super.initState();
-    final target = widget.target;
-    _target =
-        target != null &&
-            target.uid.isNotEmpty &&
-            widget.accounts.providers[target.provider]?['reauthorize'] == true
-        ? target
-        : null;
-    _useLocalDevice = widget.switchDevice && widget.localZcodeDevice != null;
     _signIn = PluginSignIn(widget.accounts.runtime, onSaved: _saved);
+    widget.accounts.addListener(_providersChanged);
+    _configureMethods();
+  }
+
+  bool get _waitingForMethods =>
+      widget.accounts.providers.isEmpty &&
+      !widget.accounts.catalogReady &&
+      widget.accounts.error == null;
+
+  void _providersChanged() {
+    if (!_ended && _step == _Step.preparing && !_waitingForMethods) {
+      setState(_configureMethods);
+    }
+  }
+
+  void _configureMethods() {
+    if (_waitingForMethods) return;
+    if (widget.accounts.providers.isEmpty && widget.accounts.error != null) {
+      _step = _Step.failed;
+      _error = '未能读取登录方式，请重试。';
+      return;
+    }
+    _step = _Step.select;
+    _useLocalDevice = widget.switchDevice && widget.localZcodeDevice != null;
     final available = widget.providerIds.where(
       widget.accounts.providers.containsKey,
     );
@@ -429,13 +452,22 @@ class _PluginSignInDialogState extends State<PluginSignInDialog> {
       _error = null;
       _browserError = null;
       _registrationOpened = false;
-      _step = widget.switchDevice ? _Step.starting : _Step.select;
+      _step = _provider == null
+          ? _Step.preparing
+          : widget.switchDevice
+          ? _Step.starting
+          : _Step.select;
     });
-    if (widget.switchDevice) unawaited(_run(_begin));
+    if (_step == _Step.preparing) {
+      unawaited(widget.accounts.refresh().catchError((_) {}));
+    } else if (widget.switchDevice) {
+      unawaited(_run(_begin));
+    }
   }
 
   @override
   void dispose() {
+    widget.accounts.removeListener(_providersChanged);
     _signIn.cancel();
     _input.dispose();
     super.dispose();
@@ -500,6 +532,7 @@ class _PluginSignInDialogState extends State<PluginSignInDialog> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (_step == _Step.preparing) const Text('正在读取登录方式…'),
                         if (_step == _Step.select && _target != null)
                           Text(
                             '将通过官方授权更新 ${_target.label}（${_target.realm} · ${_target.uid}）。',
@@ -760,7 +793,10 @@ class _PluginSignInDialogState extends State<PluginSignInDialog> {
                             padding: EdgeInsets.symmetric(vertical: 12),
                             child: Text('请在官方页面完成授权，正在等待结果。'),
                           ),
-                        if (_busy || _step == _Step.waiting) const FProgress(),
+                        if (_busy ||
+                            _step == _Step.waiting ||
+                            _step == _Step.preparing)
+                          const FProgress(),
                         if (_error != null)
                           Padding(
                             padding: const EdgeInsets.only(top: 12),
@@ -808,7 +844,9 @@ class _PluginSignInDialogState extends State<PluginSignInDialog> {
                     child: const Text('重新开始'),
                     onPress: _busy ? null : _restart,
                   )
-                else if (_step != _Step.waiting && _step != _Step.starting)
+                else if (_step != _Step.waiting &&
+                    _step != _Step.starting &&
+                    _step != _Step.preparing)
                   FButton(
                     variant: FButtonVariant.primary,
                     size: FButtonSizeVariant.sm,

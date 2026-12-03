@@ -16,7 +16,7 @@ import { dirname, isAbsolute, join } from "node:path"
 import { createGunzip, gzipSync } from "node:zlib"
 
 const POLL_MS = 1000
-const SIGN_IN_MS = 5 * 60 * 1000
+const SIGN_IN_MS = Number(process.env.LOONGPASS_BROWSER_LOGIN_TIMEOUT_MS) || 5 * 60 * 1000
 const EARLY_MS = 60 * 1000 // a token this close to its end is refreshed before a request
 const LEAD_MS = 5 * 60 * 1000 // and this close, magpie renews it ahead of time (auth.refresh)
 const AHEAD_MS = 10 * 86400 * 1000 // a sign-in this near its end is renewed before a request: its access token lives 28 days, its refresh token 30

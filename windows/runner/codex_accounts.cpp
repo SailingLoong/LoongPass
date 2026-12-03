@@ -7,6 +7,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <deque>
+#include <limits>
 #include <mutex>
 #include <set>
 #include <thread>
@@ -38,7 +39,11 @@ std::string Timestamp() {
 }
 }  // namespace
 struct Accounts::State {
-  struct Command { std::string method, id; std::unique_ptr<Result> result; };
+  struct Command {
+    std::string method, id;
+    std::unique_ptr<Result> result;
+    std::chrono::seconds loginTimeout;
+  };
   struct Completion { std::unique_ptr<Result> result; Json snapshot; };
   explicit State(HWND target) : window(target), worker([this] { Run(); }) {}
   ~State() {
@@ -123,7 +128,7 @@ struct Accounts::State {
     Observe(true);
     Update({{"available", true}, {"issue", ""}});
   }
-  void Authorize() {
+  void Authorize(std::chrono::seconds timeout) {
     const auto cancelled = Cancellation(true);
     const auto client = DesktopClient::Installed(cancelled);
     const auto policy = ReadPolicy(client.executable, auth->root(), cancelled);
@@ -135,7 +140,7 @@ struct Accounts::State {
     if (cancelled()) throw Failure(FailureCode::cancelled);
     OpenOfficialAuthorization(login.at("authUrl"));
     Update({{"message", "请在浏览器中完成 Codex 官方授权；完成后会保存账号。"}});
-    if (!server.WaitForLogin(login.at("loginId"))) throw Failure(FailureCode::loginRequired);
+    if (!server.WaitForLogin(login.at("loginId"), timeout)) throw Failure(FailureCode::loginRequired);
     server.Close();
     if (cancelled()) throw Failure(FailureCode::cancelled);
     const auto final = scratch.auth->Read();
@@ -175,7 +180,7 @@ struct Accounts::State {
   }
   void Execute(const Command& command) {
     Update({{"outcome", nullptr}, {"message", nullptr}, {"issue", ""}});
-    if (command.method == "codexStartLogin") Authorize();
+    if (command.method == "codexStartLogin") Authorize(command.loginTimeout);
     else if (command.method == "codexActivate") Activate(command.id);
     else if (command.method == "codexRemove") {
       accounts->Remove(command.id);
@@ -248,8 +253,12 @@ bool Accounts::Handle(const Call& call, std::unique_ptr<Result>& result) {
   catch (...) { result->Error("codex_invalid_arguments"); return true; }
   if (args.is_null()) args = Json::object();
   const bool selection = method == "codexActivate" || method == "codexRemove";
+  const bool login = method == "codexStartLogin";
+  const auto timeout = args.is_object() ? args.value("timeoutSeconds", Json()) : Json();
+  const bool withTimeout = login && args.size() == 1 && timeout.is_number_integer() &&
+      timeout > 0 && timeout <= (std::numeric_limits<int32_t>::max)();
   if (!args.is_object() || (selection ? (args.size() != 1 || !args.value("id", Json()).is_string() ||
-      args.at("id").get<std::string>().empty() || args.at("id").get<std::string>().size() > 128) : !args.empty())) {
+      args.at("id").get<std::string>().empty() || args.at("id").get<std::string>().size() > 128) : !args.empty() && !withTimeout)) {
     result->Error("codex_invalid_arguments"); return true;
   }
   std::unique_lock<std::mutex> guard(state_->mutex);
@@ -259,13 +268,13 @@ bool Accounts::Handle(const Call& call, std::unique_ptr<Result>& result) {
         state_->snapshot.value("loginPending", false) || state_->stopping) {
       const auto copy = state_->snapshot; guard.unlock(); result->Success(Encode(copy)); return true;
     }
-    const bool login = method == "codexStartLogin";
     state_->snapshot["busy"] = !login;
     state_->snapshot["loginPending"] = login;
     state_->snapshot["outcome"] = nullptr;
     if (login) { state_->cancelLogin = false; state_->snapshot["message"] = "正在打开 Codex 官方授权。"; }
   }
-  State::Command command{method, selection ? args.at("id").get<std::string>() : "", nullptr};
+  State::Command command{method, selection ? args.at("id").get<std::string>() : "", nullptr,
+      withTimeout ? std::chrono::seconds(timeout.get<int32_t>()) : std::chrono::minutes(5)};
   if (method == "codexStartLogin") {
     const auto copy = state_->snapshot;
     state_->commands.push_back(std::move(command));

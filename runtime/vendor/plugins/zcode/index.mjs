@@ -1691,7 +1691,8 @@ async function authorize(login, log, onTeam = false, context = {}) {
   const back = `${ZCODE}/app/oauth/login?` + new URLSearchParams({ redirect: "zcode://oauth/callback", app_version: APP_VERSION, ...(login === "zai_cn" ? { provider: login } : {}) })
   u.searchParams.set(login === "bigmodel" ? "redirect" : "redirect_uri", back)
   const interval = Math.max(Number(flow.poll_interval_sec) || 0, 1) * 1000
-  const deadline = Number(flow.expires_at) > 0 ? Number(flow.expires_at) * 1000 : Date.now() + 5 * 60_000
+  const localDeadline = Date.now() + (Number(process.env.LOONGPASS_BROWSER_LOGIN_TIMEOUT_MS) || 5 * 60_000)
+  const deadline = Number(flow.expires_at) > 0 ? Math.min(localDeadline, Number(flow.expires_at) * 1000) : localDeadline
   return {
     url: u.toString(),
     instructions: `Sign in to ${name} (${LOGINS[login].host}) in the browser; this finishes on its own.`,

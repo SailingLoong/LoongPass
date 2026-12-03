@@ -62,8 +62,8 @@ Json AppServer::Request(const std::string& method, const Json& params) {
     Notification(reply);
   }
 }
-bool AppServer::WaitForLogin(const std::string& id) {
-  const auto deadline = std::chrono::steady_clock::now() + std::chrono::minutes(5);
+bool AppServer::WaitForLogin(const std::string& id, std::chrono::seconds timeout) {
+  const auto deadline = std::chrono::steady_clock::now() + timeout;
   while (true) {
     const auto found = logins_.find(id);
     if (found != logins_.end()) { const auto result = found->second; logins_.erase(found); return result; }

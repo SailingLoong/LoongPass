@@ -23,7 +23,7 @@ const AUDIENCE = "agent-backend"
 const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 const EARLY_MS = 2 * 60 * 1000 // a token this close to its end is refreshed before a request
 const LEAD_MS = 10 * 60 * 1000 // and this close, magpie renews it ahead of time (auth.refresh)
-const SIGN_IN_MS = 10 * 60 * 1000 // when the device code gives no end of its own
+const SIGN_IN_MS = Number(process.env.LOONGPASS_BROWSER_LOGIN_TIMEOUT_MS) || 10 * 60 * 1000
 const KEEP_RENEWED_MS = 30 * 24 * 3600 * 1000 // how long a refresh's result answers for the token it spent
 const SIGN_SECRET = "I*7Cf%WZ#S&%1RlZJ&C2" // MiniMax Code's request signing (x-signature)
 const NPM = "@ai-sdk/anthropic"
@@ -368,8 +368,10 @@ async function startDevice(site) {
   // end that may be an at-ms, an interval in ms
   const byUser = !deviceCode && !!userCode && expiredIn !== undefined
   const uri = str(b, "verification_uri") ?? str(b, "verification_url")
-  const at = expiredIn === undefined ? undefined : expiredIn < 1e12 ? expiredIn : Math.ceil((expiredIn - Date.now()) / 1000)
-  const expiresIn = pos(b, "expires_in") ?? (at > 0 ? at : undefined)
+  const now = Date.now()
+  let deadline = now + SIGN_IN_MS
+  if (Number.isFinite(b.expires_in)) deadline = Math.min(deadline, now + b.expires_in * 1000)
+  if (Number.isFinite(b.expired_in)) deadline = Math.min(deadline, b.expired_in < 1e12 ? now + b.expired_in * 1000 : b.expired_in)
   const interval = pos(b, "interval")
   if (!(deviceCode ?? (byUser ? userCode : undefined)) || !userCode || !uri) throw new OAuthError("invalid_device_authorization_response")
   return {
@@ -377,7 +379,7 @@ async function startDevice(site) {
     userCode,
     poll: byUser ? { user_code: userCode } : { device_code: deviceCode },
     url: str(b, "verification_uri_complete") ?? uri,
-    deadline: Date.now() + (expiresIn ? expiresIn * 1000 : SIGN_IN_MS),
+    deadline,
     intervalMs: byUser && interval !== undefined ? interval : (interval ?? 5) * 1000,
   }
 }

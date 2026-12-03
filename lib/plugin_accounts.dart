@@ -509,6 +509,7 @@ class PluginAccounts extends ChangeNotifier {
         ],
       }) as List;
       if (_closed) return;
+      final firstListing = _providers.isEmpty;
       _providers = {
         for (final row in rows)
           if (enabledProviders.contains(row['id']))
@@ -520,6 +521,7 @@ class PluginAccounts extends ChangeNotifier {
               ],
             }),
       };
+      if (firstListing && _providers.isNotEmpty) notifyListeners();
       await Future.wait([
         for (final provider in _providers.values)
           for (final account in provider['accounts'] as List)
@@ -787,7 +789,7 @@ class PluginAccounts extends ChangeNotifier {
       'provider': key.split('#').first,
       'account': key,
     });
-    await _refreshAfterAccountChange();
+    _scheduleCredentialRefresh();
   }
 
   Future<void> authorizationSaved(

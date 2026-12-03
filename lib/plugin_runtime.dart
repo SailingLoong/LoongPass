@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'browser_authorization.dart';
 import 'operation_log.dart';
 import 'plugin_environment.dart';
 import 'plugin_stream.dart';
@@ -79,6 +80,9 @@ class PluginRuntime {
       workingDirectory: directory,
       environment: {
         ...await pluginHostEnvironment(Platform.environment),
+        'LOONGPASS_BROWSER_LOGIN_TIMEOUT_MS': browserAuthorizationTimeout
+            .inMilliseconds
+            .toString(),
         'DO_NOT_TRACK': '1',
         'NO_COLOR': '1',
       },

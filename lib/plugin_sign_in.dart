@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 
+import 'browser_authorization.dart';
 import 'plugin_runtime.dart';
 
 class PluginSignInFailure implements Exception {
@@ -80,7 +81,7 @@ class PluginSignIn {
       await runtime.call(
         'callback',
         {'session': _session, if (code != null) 'code': code},
-        timeout: const Duration(minutes: 10),
+        timeout: browserAuthorizationTimeout,
         cancellation: _cancellation.future,
       ),
     );
