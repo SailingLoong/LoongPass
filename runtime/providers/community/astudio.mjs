@@ -31,7 +31,7 @@ export function astudio({ request, amount, today }) {
     return { day, popup, receipt: { outcome: popup ? 'claimable' : 'inactive', scope } }
   }
   return {
-    async identity() { const me = await api('membership/me'); return { id: me?.uid } },
+    async identity() { const me = await api('membership/me'); return { id: me?.uid, phone: me?.phone, email: me?.email } },
     async usage() {
       const data = await api('points/balance')
       const windows = []

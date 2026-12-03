@@ -7,11 +7,14 @@ import 'plugin_runtime.dart';
 import 'plugin_account_tasks.dart';
 import 'plugin_credentials.dart';
 import 'account_document_store.dart';
+import 'account_contacts.dart';
 import 'account_registration.dart';
 import 'plugin_credit_balance.dart';
 import 'zcode_api.dart';
 import 'zcode_rewards.dart';
 import 'credit_expiry_history.dart';
+
+part 'plugin_account_contacts.dart';
 
 /// ZCode activity eligibility belongs to the official regional account, even
 /// when the native host exposes separate personal and team profiles.
@@ -69,7 +72,12 @@ class PluginAccount {
   final bool active;
   String get provider => facts['provider'];
   String get uid => facts['uid'] ?? '';
-  String get label => facts['label'] ?? uid;
+  String get nickname => AccountContacts.redactLabel(facts['label'] ?? uid);
+  AccountContacts get contacts =>
+      AccountContacts.read(facts['contacts'] as Map?);
+  AccountContacts get manualContacts =>
+      AccountContacts.read(facts['manualContacts'] as Map?);
+  String get label => AccountContacts.displayLabel(facts);
   String get realm => facts['realm'] ?? '';
   String get registrationId => facts['registrationId'];
   AccountRegistration get registration => (key: key, id: registrationId);
@@ -275,7 +283,7 @@ class PluginAccounts extends ChangeNotifier {
           continue;
         result.add((
           provider: row['provider'] as String,
-          account: (row['label'] ?? row['uid'] ?? '') as String,
+          account: AccountContacts.displayLabel(row),
           batch: batch,
         ));
       }
@@ -287,8 +295,7 @@ class PluginAccounts extends ChangeNotifier {
       Map.unmodifiable(_providers);
   List<PluginAccount> get accounts => List.unmodifiable([
     for (final entry in (_data['accounts'] as Map? ?? {}).entries)
-      if (entry.value['removed'] != true &&
-          _ownsSlot(entry.key))
+      if (entry.value['removed'] != true && _ownsSlot(entry.key))
         PluginAccount(
           key: entry.key,
           facts: _accountFacts(entry.value),
@@ -557,6 +564,10 @@ class PluginAccounts extends ChangeNotifier {
   ) async {
     try {
       await _live(key, expected);
+      if (provider['accountProfile'] == true &&
+          _native[key]?['type'] == 'oauth') {
+        await _readAccountProfile(key, expected);
+      }
       Map? loaded;
       var catalogFailed = account['fellBack'] == true;
       try {
@@ -733,6 +744,14 @@ class PluginAccounts extends ChangeNotifier {
     await edit((data) {
       final row = (data['accounts'] as Map)[key] as Map;
       row['removed'] = true;
+      for (final field in [
+        'contacts',
+        'manualContacts',
+        'profileStatus',
+        'profileCheckedAt',
+      ]) {
+        row.remove(field);
+      }
       row['registrationId'] = newAccountRegistrationId();
     });
     await runtime.call('signOut', {
@@ -782,8 +801,14 @@ class PluginAccounts extends ChangeNotifier {
               'realm': identity.realm,
               if (identity.accountId != null) 'accountId': identity.accountId,
               'label': _label(auth),
+              'contacts': {
+                ...?old?['contacts'] as Map?,
+                ...AccountContacts.fromGrant(auth).fields,
+              },
               'registrationId': newAccountRegistrationId(),
             }
+            ..remove('profileCheckedAt')
+            ..remove('profileStatus')
             ..remove('quarantine')
             ..remove('removed');
     });
@@ -793,7 +818,18 @@ class PluginAccounts extends ChangeNotifier {
     }
     final row = _row(key);
     if (row == null) throw StateError('Account unavailable');
-    await _live(key, Map<String, dynamic>.from(row));
+    final expected = Map<String, dynamic>.from(row);
+    await _live(key, expected);
+    if (auth['type'] == 'oauth' &&
+        _providers[provider]?['accountProfile'] == true) {
+      // Queue behind work for this slot without holding the sign-in dialog open.
+      unawaited(
+        runAccountTask(
+          key,
+          () => _readAccountProfile(key, expected),
+        ).catchError((_) {}),
+      );
+    }
     _scheduleCredentialRefresh();
   }
 
@@ -927,6 +963,7 @@ class PluginAccounts extends ChangeNotifier {
       'realm': identity?.realm ?? '',
       if (identity?.accountId != null) 'accountId': identity!.accountId,
       'label': _label(auth),
+      'contacts': AccountContacts.fromGrant(auth).fields,
       'registrationId': newAccountRegistrationId(),
       if (identity == null) 'quarantine': 'native_identity_mismatch',
     };
@@ -944,8 +981,18 @@ class PluginAccounts extends ChangeNotifier {
           entry.key,
           () => _adopted(entry.key, entry.value),
         ) as Map;
-        if (!_sameIdentity(entry.key, row, entry.value))
+        if (!_sameIdentity(entry.key, row, entry.value)) {
           row['quarantine'] ??= 'native_identity_mismatch';
+        } else if (row['removed'] != true && row['quarantine'] == null) {
+          if (row['label'] is String)
+            row['label'] = AccountContacts.redactLabel(row['label']);
+          if (row['profileCheckedAt'] == null) {
+            row['contacts'] = {
+              ...?row['contacts'] as Map?,
+              ...AccountContacts.fromGrant(entry.value).fields,
+            };
+          }
+        }
       }
     });
     for (final key in (_data['accounts'] as Map).keys.cast<String>()) {
@@ -1006,10 +1053,11 @@ class PluginAccounts extends ChangeNotifier {
       if (value is String &&
           value.trim().isNotEmpty &&
           !(key == 'accountId' && auth['type'] == 'api'))
-        return value.trim();
+        return AccountContacts.redactLabel(value.trim());
     }
     final email = auth['metadata'] is Map ? auth['metadata']['email'] : null;
-    if (email is String && email.trim().isNotEmpty) return email.trim();
+    if (email is String && email.trim().isNotEmpty)
+      return AccountContacts.redactLabel(email.trim());
     return 'API key';
   }
 

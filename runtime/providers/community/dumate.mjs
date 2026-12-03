@@ -15,7 +15,7 @@ export function dumate({ request, amount, today }) {
   return {
     async identity() {
       const info = await api('user/info')
-      return { id: info?.bceAccountId, name: info?.displayName }
+      return { id: info?.bceAccountId, name: info?.displayName, phone: info?.phone, email: info?.email }
     },
     async usage() {
       const quota = await api('points/quota_overview?timezone=Asia%2FShanghai&ignoreLoginBonus=true')

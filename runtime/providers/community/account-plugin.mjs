@@ -90,6 +90,7 @@ export function accountPlugin({ id, name, login, origins, readPath, adapter, ver
         // Reads may retry navigation. A claim is evaluated exactly once.
         const identity = await page.waitFor(origins, inPage, ['identity'], 5500)
         if (identity?.error || identity?.uid !== auth.uid) return { error: identity?.error ?? 'authorization_required' }
+        if (operation === 'profile') return identity
         if (interactive) {
           const observed = await page.waitFor(origins, inPage, ['observe', auth.uid], 180_000, value =>
             value?.error === 'authorization_required' || value?.scope && (value.scope !== expectedScope || value.outcome === 'done'))
@@ -115,6 +116,7 @@ export function accountPlugin({ id, name, login, origins, readPath, adapter, ver
     },
     auth: {
       provider: id, ...(verificationPage ? { checkinInteractive: true } : {}), methods: [{ type: 'oauth', label: '官方网页登录', authorize }], retainBrowserProfiles,
+      accountProfile: auth => readOrClaim(() => auth, 'profile'),
       async usage(getAuth) {
         const result = await readOrClaim(getAuth, 'usage')
         return result.error ? { error: '账号或额度暂时无法核对', signIn: result.error === 'authorization_required' ? 'expired' : 'kept', windows: [] } : result

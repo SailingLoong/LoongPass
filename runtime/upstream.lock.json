@@ -30,6 +30,7 @@
     "patches/plan-wallet-scope.patch",
     "patches/credit-ledger.patch",
     "patches/community-rewards.patch",
+    "patches/account-profile.patch",
     "providers/community/account-plugin.mjs",
     "providers/community/astudio.mjs",
     "providers/community/bailu.mjs",
@@ -108,7 +109,7 @@
       "source": "magpie",
       "path": "internal/plugin/host.js",
       "target": "vendor/magpie/host.js",
-      "sha256": "610fe990c205950ce4ed4842aa4d6db386b919229b2fe7965a1a3e285ce5c703",
+      "sha256": "fa52696eacaac8e9e917d1804eb88a3e8900a524d7430ad34cf42d12a8184fe1",
       "upstreamSha256": "1b7c2ffe2931ea0b2425ab24bcc79da4a8ba3cd84818d7c1fda6cb962e7b4c43"
     },
     {
@@ -127,7 +128,7 @@
       "source": "plugins",
       "path": "packages/workbuddy/index.mjs",
       "target": "vendor/plugins/workbuddy/index.mjs",
-      "sha256": "c31b8c972bbc3f1cc1e14a84123940629aeab547cfd447e1ccc6c64196afddf9",
+      "sha256": "ceaf9cde3fd8f3d65206d5095c811f72db99ab5b2379a47767c072d11d665e1c",
       "upstreamSha256": "ecf75682a46020f65ba9f6278ac0d1be5c0ef9d8e5e353657db8bd29b0b5afd4"
     },
     {
@@ -170,7 +171,7 @@
       "source": "plugins",
       "path": "packages/minimax/index.mjs",
       "target": "vendor/plugins/minimax/index.mjs",
-      "sha256": "8533640c1fc1988651e7fcc3b2a821ae7377d42174e2429f467b041c30f6ea76",
+      "sha256": "93ed1b70b3260c1fbed100ac362fd79771f84fb38d6fe52feca362940ff32dc8",
       "upstreamSha256": "f03c35942e4b0f6b6549e06e0f03a28f05f9cd8f60dbfd5a21e98ca674173a09"
     },
     {
@@ -262,7 +263,7 @@
       "source": "plugins",
       "path": "packages/trae/index.mjs",
       "target": "vendor/plugins/trae/index.mjs",
-      "sha256": "c1ea659b28b7ab98ff798d853eac2c51a7da2e9667dec8c514cd08c6e1e07722",
+      "sha256": "4d5953ed11d2393d5551eba596030b63070d9719fc54065c16126a91da26ba26",
       "upstreamSha256": "c79b0792cbb9235f96ae4a40bb42f112c6112c3448d5373b86314a492887017c"
     },
     {
@@ -300,7 +301,7 @@
       "source": "plugins",
       "path": "packages/zcode/index.mjs",
       "target": "vendor/plugins/zcode/index.mjs",
-      "sha256": "23dac75976d6edf0f226cc4d2ca3017a24f9c219b44e7c4f8612a9524260b128",
+      "sha256": "4586a7db1111abe71518288cdefd9adb423f641ffc814c403b21cd484ca112ae",
       "upstreamSha256": "5ab1e7095e6c6cc3f7665ad066f2f8be5dc8accfe434626dba7601bdf19bab36"
     },
     {
@@ -476,6 +477,7 @@
     "patches/credit-ledger.patch",
     "patches/community-rewards.patch",
     "source-patches/zcode-browser-authorization.patch",
-    "source-patches/community-model-protocols.patch"
+    "source-patches/community-model-protocols.patch",
+    "patches/account-profile.patch"
   ]
 }

@@ -30,7 +30,7 @@ export function bailu({ request, amount, today }) {
     async identity() {
       const value = await wallet()
       const email = [value.seed, value.pw?.email].find(v => typeof v === 'string' && /^[^\s@]+@[^\s@]+$/.test(v))
-      return { id: email?.trim().toLowerCase(), name: email }
+      return { id: email?.trim().toLowerCase(), name: email, email }
     },
     async usage() {
       const { code, api } = await wallet(), windows = []

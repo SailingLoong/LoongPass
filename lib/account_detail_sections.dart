@@ -265,9 +265,39 @@ class _AccountProfile extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _Fact('账号名称', row.label),
+      _Fact('账号名称', row.contactDetails?.name ?? row.label),
       _Fact('平台', row.detailPlatform ?? source ?? '未知'),
       _Fact('账号 ID', row.officialId ?? '未提供'),
+      if (row.contactDetails case final contact?) ...[
+        if (contact.official.phone case final phone?) _Fact('手机号', phone),
+        if (contact.official.email case final email?) _Fact('邮箱', email),
+        if (contact.official.fields.isEmpty)
+          _Fact('登录联系方式', switch (contact.status) {
+            'identity_mismatch' => '官方资料的账号 ID 与保存记录不一致，待核对',
+            'unavailable' => '暂时无法读取官方资料',
+            'pending' => '正在核对官方资料',
+            _ => '平台尚未提供',
+          }),
+        if (contact.official.fields.isEmpty &&
+            contact.status != 'pending' &&
+            contact.status != 'identity_mismatch' &&
+            contact.saveNote != null) ...[
+          if (contact.manual.phone case final phone?) _Fact('手填手机号', phone),
+          if (contact.manual.email case final email?) _Fact('手填邮箱', email),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: WorkspaceAction(
+              contact.manual.fields.isEmpty ? '添加登录备注' : '编辑登录备注',
+              () => editAccountContactNote(
+                context,
+                contact.manual,
+                contact.saveNote!,
+              ),
+              link: true,
+            ),
+          ),
+        ],
+      ],
       if (row.deviceBinding case final device?) _Fact('绑定设备 ID', device),
       _Fact('授权状态', row.authorizationLabel ?? '未知'),
       if (row.hasRewards) _Fact('活动状态', row.status),

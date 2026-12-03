@@ -23,7 +23,9 @@ export async function runAccountAction(adapter, operation, expectedUid, expected
     const user = await api.identity()
     const uid = typeof user?.id === 'string' || Number.isSafeInteger(user?.id) ? String(user.id).trim() : ''
     if (!uid) return { error: 'authorization_required' }
-    if (operation === 'identity') return { uid, name: String(user.name || uid), origin: location.origin }
+    if (operation === 'identity') return { uid, name: String(user.name || uid), origin: location.origin,
+      ...(typeof user.phone === 'string' && user.phone ? { phone: user.phone } : {}),
+      ...(typeof user.email === 'string' && user.email ? { email: user.email } : {}) }
     if (uid !== expectedUid) return { error: 'authorization_required' }
     if (operation === 'usage') return { ...(await api.usage()), user: String(user.name || uid) }
     const state = await api.observe()

@@ -2849,6 +2849,7 @@ function rowOf(id, a, keys, stored, p, own) {
     calls: typeof a.auth.calls === "function",
     actions: typeof a.auth.action === "function",
     reauthorize: typeof a.auth.reauthorize === "function",
+    accountProfile: typeof a.auth.accountProfile === "function",
     rewardContext: typeof a.auth.rewardContext === "function",
     checkinStatus: typeof a.auth.checkinStatus === "function",
     // its sign-ins are renewed in the background as they come due, so
@@ -3747,6 +3748,26 @@ async function actionOf(provider, account, id, signal) {
 
 // ---- check-in ----------------------------------------------------------------
 
+// Read a profile with the selected grant and release only same-account contact fields.
+async function accountProfile({ provider, account, proxy }, signal) {
+  const hook = auths().get(provider)?.auth.accountProfile
+  const key = accountKey(provider, account)
+  const auth = authCopy(key)
+  if (typeof hook !== "function" || auth?.type !== "oauth" || !auth.uid) return { status: "unavailable" }
+  try {
+    const profile = await via.run(proxy ?? "", () => inScope(provider, key, () => hook(auth, signal)))
+    if (!profile?.uid || authCopy(key)?.uid !== auth.uid) return { status: "unavailable" }
+    if (profile.uid !== auth.uid) return { status: "identity_mismatch" }
+    const contact = { status: "verified", uid: auth.uid }
+    for (const field of ["phone", "email"]) {
+      if (typeof profile[field] === "string" && profile[field].length <= 254) contact[field] = profile[field]
+    }
+    return contact
+  } catch {
+    return { status: "unavailable" }
+  }
+}
+
 // checkin presses the vendor's daily check-in (签到) for the account at key,
 // as the plugin's auth.checkin does it (magpie's own hook, which OpenCode
 // ignores; Lemon on Discord: 签到 belongs in the plugins):
@@ -4137,6 +4158,7 @@ const handlers = {
   calls,
   action,
   checkinStatus,
+  accountProfile,
   keepSignedIn,
   // setOptions takes the user's option values over, as init did: the
   // plugin reads them when it next asks (#2038)

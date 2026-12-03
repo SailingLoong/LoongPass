@@ -498,7 +498,7 @@ class PluginModelService extends ChangeNotifier {
           'account': {
             'id': account.key,
             'provider': account.provider,
-            'label': account.label,
+            'label': account.nickname,
           },
           'models': models,
           'usage': usage,

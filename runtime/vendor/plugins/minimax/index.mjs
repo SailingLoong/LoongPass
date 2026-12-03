@@ -572,7 +572,7 @@ async function identity(site, access) {
   const id = str(u, "realUserID") ?? str(u, "real_user_id")
   if (!id) throw new Error("account: no user id in the reply")
   const first = (...ks) => ks.map((k) => str(u, k)).find(Boolean)
-  return { realUserID: id, email: first("userEmail", "email", "userMail", "user_email"), name: first("name", "userName", "user_name") }
+  return { realUserID: id, phone: first("phone"), email: first("userEmail", "email", "userMail", "user_email"), name: first("name", "userName", "user_name") }
 }
 
 // membershipOf reads a membership answer (or a workspace) as mcode does.
@@ -1131,6 +1131,10 @@ function makePlugin(site) {
       },
       auth: {
         provider: site.id,
+        async accountProfile(auth) {
+          const user = await identity(site, auth.access)
+          return { uid: user.realUserID, phone: user.phone, email: user.email }
+        },
         // magpie renews the sign-in LEAD_MS before its end, once for the
         // account, before its requests, models and usage ask for it; the
         // check before each request below stays for OpenCode, which

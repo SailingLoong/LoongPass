@@ -19,7 +19,7 @@ export function codearts({ request, amount, today }) {
   return {
     async identity() {
       const me = await request('/chat/rest/me', { headers: ajax })
-      return { id: me?.userId, name: me?.userName || me?.name }
+      return { id: me?.userId, name: me?.userName || me?.name, phone: me?.phone, email: me?.email }
     },
     async usage() {
       const data = await read('/snap-manager/v1/statistics/plugin')

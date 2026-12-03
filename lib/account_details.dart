@@ -4,6 +4,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart' show SelectableText;
 
 import 'account_amount.dart';
+import 'account_contact_note_dialog.dart';
 import 'workspace_controls.dart';
 import 'account_table_entry.dart';
 import 'credit_summary_view.dart';
