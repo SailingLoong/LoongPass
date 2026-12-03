@@ -6,6 +6,7 @@ import 'invitation_settings.dart';
 import 'invitation_settings_panel.dart';
 import 'managed_app.dart';
 import 'model_access_controls.dart';
+import 'plugin_model_catalog.dart' show appModelAllowed;
 import 'plugin_model_service.dart';
 import 'plugin_rewards.dart';
 import 'reward_batch_action.dart';
@@ -101,15 +102,16 @@ class _WorkspaceApplicationsState extends State<WorkspaceApplications> {
   );
   Widget _card(BuildContext context, ManagedApp app) {
     final members = widget.registry.entriesFor(app);
+    final rules = widget.models?.routingSettings ?? const {};
     final models =
         widget.models?.catalog
             .where(
               (m) =>
                   m.official &&
-                  m.bindings.any(
-                    (b) =>
-                        app.nativeProviders.contains(b.account.provider) &&
-                        b.appAllowsModel,
+                  m.sourceProviders.any(
+                    (p) =>
+                        app.nativeProviders.contains(p) &&
+                        appModelAllowed(rules, p, m.id),
                   ),
             )
             .length ??
@@ -258,18 +260,17 @@ class ApplicationDetail extends StatelessWidget {
             .where(
               (m) =>
                   m.official &&
-                  m.bindings.any(
-                    (b) => app.nativeProviders.contains(b.account.provider),
-                  ),
+                  m.sourceProviders.any(app.nativeProviders.contains),
             )
             .toList() ??
         [];
+    final rules = service?.routingSettings ?? const {};
     final opened = directory
         .where(
-          (m) => m.bindings.any(
-            (b) =>
-                app.nativeProviders.contains(b.account.provider) &&
-                b.appAllowsModel,
+          (m) => m.sourceProviders.any(
+            (p) =>
+                app.nativeProviders.contains(p) &&
+                appModelAllowed(rules, p, m.id),
           ),
         )
         .length;
@@ -327,11 +328,9 @@ class ApplicationDetail extends StatelessWidget {
                   open: () => openModel(model.id),
                   end: Wrap(
                     children: [
-                      for (final provider
-                          in model.bindings
-                              .map((b) => b.account.provider)
-                              .where(app.nativeProviders.contains)
-                              .toSet())
+                      for (final provider in model.sourceProviders.where(
+                        app.nativeProviders.contains,
+                      ))
                         ApplicationModelRule(service!, provider, model),
                     ],
                   ),

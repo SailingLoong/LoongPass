@@ -98,7 +98,19 @@ class _PluginModelAccountsState extends State<PluginModelAccounts> {
   Widget build(BuildContext context) => WorkspaceList([
     for (final key in _accountOrder)
       _account(context, _bindings.where((b) => b.account.key == key).toList()),
-    if (_accountOrder.isEmpty) const WorkspaceRow('模型目录暂未提供适配账号。'),
+    if (widget.plan == null)
+      for (final account in widget.model.planRestrictedAccounts)
+        WorkspaceRow(
+          account.label,
+          subtitle: modelSourceName(account.provider),
+          end: const WorkspacePill('当前套餐未开放'),
+          open: widget.onOpenAccount == null
+              ? null
+              : () => widget.onOpenAccount!(account),
+        ),
+    if (_accountOrder.isEmpty &&
+        (widget.plan != null || widget.model.planRestrictedAccounts.isEmpty))
+      const WorkspaceRow('模型目录暂未提供适配账号。'),
   ]);
 
   Widget _account(BuildContext context, List<PluginModelBinding> bindings) {

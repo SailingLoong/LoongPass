@@ -5131,7 +5131,7 @@ const makePlugin = (site) => async ({ client }) => {
           const who = a.uid || a.name || String(site.id)
           const ms = all.filter((m) => onPlan(m, identity) && !refusedOnPlan(who, idOf(m), identity))
           const ids = new Set(ms.map(idOf))
-          return Object.fromEntries(ms.flatMap((m) => {
+          const eligible = Object.fromEntries(ms.flatMap((m) => {
             const id = idOf(m)
             const own = modelOf(provider, m)
             const max = maxes.get(id)
@@ -5145,6 +5145,12 @@ const makePlugin = (site) => async ({ client }) => {
             const was = provider.models?.[id + MAX] ?? {}
             return [[id, own], [id + MAX, { ...own, ...was, id: id + MAX, name: own.name + " (Max)", limit: { context: max.window, output: max.most || own.limit.output }, api: { ...own.api, id: id + MAX } }]]
           }))
+          // LoongPass can explain the account's plan without exposing a request route.
+          const restricted = all.filter(m => !ids.has(idOf(m))).map(m => ({
+            id: idOf(m), name: modelOf(provider, m).name,
+          }))
+          Object.defineProperty(eligible, Symbol.for("loongpass.planRestrictedModels"), { value: restricted })
+          return eligible
         } catch (e) {
           if (e instanceof Expired) throw e
           return provider.models

@@ -47,9 +47,11 @@ class ModelCoverageMatrix extends StatelessWidget {
               (q.isEmpty ||
                   (modelMatches.isNotEmpty
                       ? modelMatches.any(
-                          (m) => m.bindings.any(
-                            (b) => b.account.registration == a.registration,
-                          ),
+                          (m) =>
+                              m.restrictedFor(a) ||
+                              m.bindings.any(
+                                (b) => b.account.registration == a.registration,
+                              ),
                         )
                       : '${a.label} ${a.uid} ${modelSourceName(a.provider)}'
                             .toLowerCase()
@@ -157,7 +159,7 @@ class ModelCoverageMatrix extends StatelessWidget {
                                 children: [
                                   link(m.name, () => onModel(m.id)),
                                   Text(
-                                    '${m.bindings.where((b) => registrations.contains(b.account.registration) && b.available).map((b) => b.account.key).toSet().length} / ${m.bindings.where((b) => registrations.contains(b.account.registration)).map((b) => b.account.key).toSet().length} 可提供',
+                                    '${m.bindings.where((b) => registrations.contains(b.account.registration) && b.available).map((b) => b.account.key).toSet().length} / ${m.listedAccounts.where((a) => registrations.contains(a.registration)).length} 可提供',
                                     style: small,
                                   ),
                                 ],
@@ -183,7 +185,12 @@ class ModelCoverageMatrix extends StatelessWidget {
                                     width,
                                     h,
                                     src.isEmpty
-                                        ? Text('未适配', style: small)
+                                        ? Text(
+                                            m.restrictedFor(a)
+                                                ? '当前套餐未开放'
+                                                : '账号未列出',
+                                            style: small,
+                                          )
                                         : WorkspacePill(
                                             modelSourceStatus(m, src),
                                             good: src.any((b) => b.available),

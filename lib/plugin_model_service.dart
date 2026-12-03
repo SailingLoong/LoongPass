@@ -249,7 +249,7 @@ class PluginModelService extends ChangeNotifier {
       _edit((data) {
         final model = _catalogAt(_now())
             .singleWhere((m) => m.id == id && m.official);
-        if (!model.bindings.any((b) => b.account.provider == provider)) {
+        if (!model.sourceProviders.contains(provider)) {
           throw StateError('Model is not supplied by this application');
         }
         final policy = _appPolicy(data, provider);

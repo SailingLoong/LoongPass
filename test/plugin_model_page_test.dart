@@ -173,6 +173,50 @@ void main() {
     );
   }
 
+  testDesktopWidgets(
+    'source list includes an app whose current plan excludes the model',
+    (tester) async {
+      final service = _Service();
+      final free = PluginAccount(
+        key: 'trae-free',
+        active: true,
+        facts: {
+          'provider': 'trae-cn',
+          'uid': 'free',
+          'realm': 'cn',
+          'registrationId': 'free',
+          'label': 'TRAE Free',
+        },
+        models: [],
+        planRestrictedModels: [
+          {'id': 'glm-5.4', 'name': 'GLM-5.4'},
+        ],
+      );
+      service.grants
+        ..clear()
+        ..add(PluginModelGrant(free, 'fixture', true));
+      final app = _Application(service);
+      addTearDown(service.dispose);
+      addTearDown(app.connection.dispose);
+      await tester.pumpWidget(
+        DesktopTestApp(
+          home: Scaffold(
+            body: PluginModelServicesPage(
+              application: app,
+              selectedModelId: 'glm-5.4',
+            ),
+          ),
+        ),
+      );
+      expect(find.text('TRAE · 国内版'), findsWidgets);
+      expect(find.textContaining('1 个账号的套餐未开放'), findsOneWidget);
+      expect(find.text('0 / 1 个账号可提供'), findsOneWidget);
+      expect(find.text('当前套餐未开放'), findsOneWidget);
+      expect(find.text('使用模型'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testDesktopWidgets('expired platform access leads to the affected account', (
     tester,
   ) async {

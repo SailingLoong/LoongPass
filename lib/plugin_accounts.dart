@@ -47,6 +47,7 @@ class PluginAccount {
     required this.active,
     required this.models,
     this.catalogObserved = true,
+    this.planRestrictedModels = const [],
     this.usage,
     this.queriedAt,
     ZcodeGiftExpiry? nativeGift,
@@ -62,6 +63,9 @@ class PluginAccount {
   final String key;
   final Map<String, dynamic> facts;
   final List<Map<String, dynamic>> models;
+
+  /// Models the app explicitly listed outside this account's current plan.
+  final List<Map<String, dynamic>> planRestrictedModels;
   final bool catalogObserved;
   final Map<String, dynamic>? usage;
 
@@ -233,7 +237,14 @@ class PluginAccounts extends ChangeNotifier {
   Map<String, dynamic> _data = {};
   Map<String, Map<String, dynamic>> _native = {};
   Map<String, Map<String, dynamic>> _providers = {};
-  final _catalogs = <String, List<Map<String, dynamic>>>{};
+  final _catalogs =
+      <
+        String,
+        ({
+          List<Map<String, dynamic>> eligible,
+          List<Map<String, dynamic>> restricted,
+        })
+      >{};
   final _usage = <String, Map<String, dynamic>>{};
   final _queried = <String, DateTime>{};
   final _gifts = <String, ({_GiftOwner owner, ZcodeGiftExpiry expiry})>{};
@@ -302,7 +313,10 @@ class PluginAccounts extends ChangeNotifier {
           active: _active(entry.key, entry.value),
           catalogObserved: _catalogs.containsKey(entry.key),
           models: _active(entry.key, entry.value)
-              ? _catalogs[entry.key] ?? const []
+              ? _catalogs[entry.key]?.eligible ?? const []
+              : const [],
+          planRestrictedModels: _active(entry.key, entry.value)
+              ? _catalogs[entry.key]?.restricted ?? const []
               : const [],
           usage: _active(entry.key, entry.value) ? _usage[entry.key] : null,
           queriedAt: _active(entry.key, entry.value)
@@ -624,7 +638,22 @@ class PluginAccounts extends ChangeNotifier {
         }
       }
       await _live(key, expected);
-      if (models != null) _catalogs[key] = models;
+      if (models != null) {
+        _catalogs[key] = (
+          eligible: models,
+          restricted: List.unmodifiable([
+            for (final entry
+                in (account['planRestrictedModels'] as List? ?? const [])
+                    .whereType<Map>())
+              if (entry['id'] is String && entry['name'] is String)
+                Map<String, dynamic>.unmodifiable({
+                  'id': entry['id'],
+                  'apiId': entry['id'],
+                  'name': entry['name'],
+                }),
+          ]),
+        );
+      }
       if (observedUsage != null) {
         _usage[key] = observedUsage.value;
         _queried[key] = observedUsage.at;

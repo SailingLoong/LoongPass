@@ -17,6 +17,8 @@ pinned host owns direct/LAN routing as well as forwarding. A proxy change takes 
 restarting LoongPass. PAC evaluation and SOCKS-only system settings require an
 HTTP proxy endpoint; this bridge does not implement either mechanism.
 
+A native model hook can report plan-restricted IDs and display names alongside its callable list. The TRAE adapter derives both from the same authenticated catalog and plan read. The host sends the restrictions to the desktop account snapshot separately, so only eligible models enter native routing or client discovery.
+
 The external `bridge/` is a native Magpie plugin. Each local account grant exposes
 its original native model metadata and API model ID. Magpie's internal request
 context is captured before its host removes private headers, then carried through

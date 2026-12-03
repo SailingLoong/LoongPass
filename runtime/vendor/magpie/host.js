@@ -2414,6 +2414,10 @@ async function info(id, key, strict, limit, quiet, signal) {
       // why, as far as the host saw it: the editor says so rather than
       // show the plugin's short defaults as if they were the account's
       if (out.fellBack) out.listError = l.said || "the plugin couldn't get its vendor's list"
+      const restricted = next?.[Symbol.for("loongpass.planRestrictedModels")]
+      if (Array.isArray(restricted)) out.planRestrictedModels = restricted
+        .filter(m => typeof m?.id === "string" && m.id && typeof m.name === "string")
+        .map(m => ({ id: m.id, name: m.name }))
       out.models = Object.fromEntries(Object.entries(next ?? {}).map(([k, m]) => [k, { ...m, id: k, providerID: id }]))
       refusedLists.delete(k)
       listErrorsSaid.delete(`${h.spec}\n${id}\n${k}`)
@@ -2877,6 +2881,7 @@ function rowOf(id, a, keys, stored, p, own) {
       accountId: whoOf(stored[k]),
       hint: hintOf(stored[k]),
       models: own.length === 0 ? undefined : i === 0 ? ids(p) : own[i - 1]?.models ? ids(own[i - 1]) : undefined,
+      planRestrictedModels: (i === 0 ? p : own[i - 1])?.planRestrictedModels,
       fellBack: i === 0 ? !!p.fellBack : !!(own[i - 1]?.fellBack || own[i - 1]?.failed),
       listError: (i === 0 ? p.fellBack && p.listError : own[i - 1]?.listError) || "",
     })),

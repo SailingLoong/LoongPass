@@ -59,7 +59,7 @@ beforeEach(async () => {
         loader:async getAuth => {const a=await getAuth();note('loader',a.uid);return {baseURL:'https://fixture.invalid/v1',apiKey:a.access,
           fetch:async () => {const a=await getAuth();note('fetch',a.uid);return Response.json({uid:a.uid,access:a.access});}};},
       },
-      provider:{id:'fixture',models:async (given,{auth}) => {note('models',auth?.uid ?? 'none');return {[auth.uid]:{name:auth.uid,api:{id:'native-model',url:'https://fixture.invalid/v1',npm:'@ai-sdk/openai-compatible'}}};}},
+      provider:{id:'fixture',models:async (given,{auth}) => {note('models',auth?.uid ?? 'none');return Object.assign({[auth.uid]:{name:auth.uid,api:{id:'native-model',url:'https://fixture.invalid/v1',npm:'@ai-sdk/openai-compatible'}}}, {[Symbol.for('loongpass.planRestrictedModels')]:[{id:'premium',name:'Premium'}]});}},
     });
   `);
   await start();
@@ -120,4 +120,11 @@ test('a scheduled account lists only its own models and never renews siblings', 
   const [missing] = (await rpc('providers', {account:'fixture#removed'})).result;
   expect(missing.accounts).toEqual([]);
   expect(await calls()).toEqual(before);
+});
+
+test('account model listings carry plan restrictions separately from native routes', async () => {
+  await seed();
+  const [provider] = (await rpc('providers', {account:'fixture#good'})).result;
+  expect(provider.accounts[0].planRestrictedModels).toEqual([{id:'premium',name:'Premium'}]);
+  expect(provider.models.map(m => m.id)).not.toContain('premium');
 });

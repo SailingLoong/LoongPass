@@ -238,16 +238,15 @@ class PluginModelServicesPageState extends State<PluginModelServicesPage> {
             if (selected != null) ...[
               WorkspaceFigures([
                 (
-                  '可提供 / 已确认适配账号',
-                  '${selected.availableAccounts} / ${selected.bindings.map((b) => b.account.key).toSet().length}',
+                  '可提供 / 来源账号',
+                  '${selected.availableAccounts} / ${selected.listedAccounts.length}',
                 ),
                 ('近 7 天实际调用', app.usage.modelCallCountLabel(selected.id)),
                 ('Magpie / Auto', selected.published ? '已发布' : '未发布'),
               ]),
               const WorkspaceSectionTitle('按应用看来源'),
               WorkspaceList([
-                for (final provider
-                    in selected.bindings.map((b) => b.account.provider).toSet())
+                for (final provider in selected.sourceProviders)
                   WorkspaceRow(
                     modelSourceName(provider),
                     marker: switch (ManagedApp.forProvider(provider)) {
@@ -261,11 +260,18 @@ class PluginModelServicesPageState extends State<PluginModelServicesPage> {
                     open: widget.onOpenProvider == null
                         ? null
                         : () => widget.onOpenProvider!(provider),
-                    subtitle: vm.service.allowsModel(provider, selected.id)
-                        ? '应用已开放'
-                        : '应用未开放',
+                    subtitle: [
+                      vm.service.allowsModel(provider, selected.id)
+                          ? '应用已开放'
+                          : '应用未开放',
+                      if (selected.planRestrictedAccounts
+                              .where((a) => a.provider == provider)
+                              .length
+                          case final n when n > 0)
+                        '$n 个账号的套餐未开放',
+                    ].join(' · '),
                     end: WorkspacePill(
-                      '${selected.bindings.where((b) => b.account.provider == provider && b.available).map((b) => b.account.key).toSet().length} / ${selected.bindings.where((b) => b.account.provider == provider).map((b) => b.account.key).toSet().length} 个可提供',
+                      '${selected.bindings.where((b) => b.account.provider == provider && b.available).map((b) => b.account.key).toSet().length} / ${selected.listedAccounts.where((a) => a.provider == provider).length} 个账号可提供',
                     ),
                   ),
               ]),
@@ -280,19 +286,20 @@ class PluginModelServicesPageState extends State<PluginModelServicesPage> {
                 onOpenAccount: widget.onOpenAccount,
                 onReauthorize: widget.onReauthorize,
               ),
-              FAccordion(
-                children: [
-                  FAccordionItem(
-                    title: const Text('应用与套餐'),
-                    child: ModelPlansView(
-                      key: ValueKey(selected.id),
-                      model: selected,
-                      service: vm.service,
-                      onOpenAccount: widget.onOpenAccount,
+              if (selected.bindings.isNotEmpty)
+                FAccordion(
+                  children: [
+                    FAccordionItem(
+                      title: const Text('应用与套餐'),
+                      child: ModelPlansView(
+                        key: ValueKey(selected.id),
+                        model: selected,
+                        service: vm.service,
+                        onOpenAccount: widget.onOpenAccount,
+                      ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
             ] else if (!auto && noSources) ...[
               Text('尚未连接应用', style: context.theme.typography.body.lg),
               const SizedBox(height: 8),

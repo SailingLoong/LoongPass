@@ -206,6 +206,20 @@ String? officialModelId(
       .trim()
       .toLowerCase()
       .replaceFirst(RegExp(r'@\d+[km]$'), '');
+  // A repurposed request slot needs both the signed regional mapping and the
+  // live release name. Historical preview labels stay with their own model.
+  final wire = model['apiId'];
+  if (wire is String && wire.toLowerCase() == id) {
+    final label = (model['name'] as String? ?? '').trim().toLowerCase();
+    final release = catalog.channelRelease(
+      provider,
+      channel == 'trae' ? _withoutTraeMode(id) : id,
+      channel == 'trae'
+          ? label.replaceFirst(RegExp(r'\s+\(max\)$'), '')
+          : label,
+    );
+    if (release != null) return release;
+  }
   final name = _catalogLabel(model, id).toLowerCase();
   return switch (channel) {
     'trae' => _traeModel(id, name, catalog),

@@ -34,12 +34,24 @@ Future<OfficialModelDirectory> verifyModelDirectory(
 /// Publisher IDs and verified native aliases. Account entitlements belong to
 /// the provider, and never come from this public directory.
 class OfficialModelDirectory {
-  OfficialModelDirectory._(this.revision, this._names, this._aliases);
+  OfficialModelDirectory._(
+    this.revision,
+    this._names,
+    this._aliases,
+    this._channelReleases,
+  );
 
   static final bundled = parse(bundledModelDirectoryJson);
   final int revision;
   final Map<String, String> _names;
   final Map<String, Map<String, String>> _aliases;
+  final Map<String, Map<String, String>> _channelReleases;
+
+  String? channelRelease(String provider, String slot, String liveLabel) {
+    final release = _channelReleases[provider]?[_key(slot)];
+    return release != null && _key(liveLabel) == _key(release) ? release : null;
+  }
+
   static final _id = RegExp(r'^[A-Za-z0-9][A-Za-z0-9./_-]{0,127}$');
 
   static String _key(String value) =>
@@ -102,6 +114,37 @@ class OfficialModelDirectory {
       }
       aliases[scope.key as String] = scoped;
     }
-    return OfficialModelDirectory._(data['revision'] as int, names, aliases);
+    final releases = <String, Map<String, String>>{};
+    final releaseData = data['channelReleases'] ?? const {};
+    if (releaseData is! Map)
+      throw const FormatException('Invalid channel releases');
+    for (final scope in releaseData.entries) {
+      if (scope.key is! String ||
+          !_id.hasMatch(scope.key) ||
+          scope.value is! Map) {
+        throw const FormatException('Invalid release provider');
+      }
+      final slots = <String, String>{};
+      for (final entry in (scope.value as Map).entries) {
+        final id = entry.key, release = entry.value;
+        if (id is! String ||
+            !_id.hasMatch(id) ||
+            slots.containsKey(_key(id)) ||
+            release is! Map ||
+            !ids.contains(release['model']) ||
+            release['source'] is! String ||
+            Uri.tryParse(release['source'])?.scheme != 'https') {
+          throw const FormatException('Invalid channel release');
+        }
+        slots[_key(id)] = release['model'] as String;
+      }
+      releases[scope.key as String] = slots;
+    }
+    return OfficialModelDirectory._(
+      data['revision'] as int,
+      names,
+      aliases,
+      releases,
+    );
   }
 }

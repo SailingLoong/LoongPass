@@ -1,7 +1,7 @@
 // Generated from the signed website directory by tool/import_model_directory.dart.
 const bundledModelDirectoryJson = r'''{
   "schemaVersion": 1,
-  "revision": 1,
+  "revision": 2,
   "publishers": {
     "deepseek": {
       "source": "https://api-docs.deepseek.com/quick_start/pricing/",
@@ -228,6 +228,14 @@ const bundledModelDirectoryJson = r'''{
       "deepseek-v4-flash-official": "deepseek-flash",
       "deepseek-v4-pro-official": "deepseek-v4-pro",
       "doubao-seed-2.1-pro-0915": "doubao-seed-2.1-pro"
+    }
+  },
+  "channelReleases": {
+    "trae-cn": {
+      "step-5-preview": {
+        "model": "step-5",
+        "source": "https://forum.trae.cn/t/topic/607031"
+      }
     }
   }
 }
