@@ -1,0 +1,11 @@
+# Expose the model access declared by LoongPass account plugins to the desktop client.
+--- a/runtime/vendor/magpie/host.js
++++ b/runtime/vendor/magpie/host.js
+@@ -2839,6 +2839,7 @@
+     npm: p.npm ?? "",
+     api: p.api ?? "",
+     methods: methods(a.auth),
++    ...(a.auth.modelAccess ? { modelAccess: a.auth.modelAccess } : {}),
+     single: a.auth.single === true,
+     // its accounts can be brought in from a file (auth.import), and which
+     // file that is, as the plugin says it

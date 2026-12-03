@@ -60,14 +60,15 @@ class PluginModelService extends ChangeNotifier {
       Map.unmodifiable(jsonDecode(jsonEncode(_data['routing'] ?? {})) as Map);
   List<PluginModel> get catalog => _catalog;
 
-  List<PluginModel> _catalogAt(DateTime now) => catalogReady
-      ? pluginModelCatalog(
-          grants,
-          _data['routing'] as Map? ?? const {},
-          now,
-          directory: directory?.value,
-        )
-      : const [];
+  List<PluginModel> _catalogAt(DateTime now) => pluginModelCatalog(
+    [
+      for (final grant in grants)
+        if (grant.account.catalogObserved && grant.account.canServeModels) grant,
+    ],
+    _data['routing'] as Map? ?? const {},
+    now,
+    directory: directory?.value,
+  );
 
   void _updateCatalog() {
     _quotaBoundary?.cancel();
@@ -328,8 +329,8 @@ class PluginModelService extends ChangeNotifier {
     _updateCatalog();
     for (final entry in _active.entries.toList()) {
       if (!_current(entry.value.grant) ||
-          !_supportedModels(entry.value.grant.account)
-              .any((m) => m['id'] == entry.value.model)) {
+          !_publishedBindings(entry.value.grant.account)
+              .any((binding) => binding.nativeId == entry.value.model)) {
         unawaited(entry.key.cancel());
       }
     }
@@ -383,16 +384,21 @@ class PluginModelService extends ChangeNotifier {
         await _json(request.response, 401, {'error': 'grant_unavailable'});
         return;
       }
-      if (!catalogReady) {
+      if (!catalogReady && (!grant.account.catalogObserved || catalogFailed)) {
+        request.response.headers.set('retry-after', '3');
         await _json(request.response, HttpStatus.serviceUnavailable, {
-          'error': 'catalog_pending',
+          'error': catalogFailed ? 'catalog_unavailable' : 'catalog_pending',
         });
         return;
       }
       final account = grant.account;
       final limits = accounts.providers[account.provider] ?? {};
       if (request.method == 'GET' && request.uri.path == '/plugin/catalog') {
-        final models = _supportedModels(account).toList();
+        final models = [
+          for (final binding in _publishedBindings(account))
+            if (binding.available)
+              {...binding.native, 'bridgeId': binding.exportedId},
+        ];
         final usage = modelRoutingUsage(
           account.provider,
           account.models,
@@ -466,23 +472,34 @@ class PluginModelService extends ChangeNotifier {
         await _json(request.response, 401, {'error': 'grant_unavailable'});
         return;
       }
-      try {
-        await accounts.verifyCredential(account.key);
-      } catch (_) {
-        await _json(request.response, 401, {'error': 'grant_unavailable'});
-        return;
-      }
-      if (!_current(grant)) {
-        await _json(request.response, 401, {'error': 'grant_unavailable'});
-        return;
-      }
-      // Admission observes the current quota even when a desktop wake or a
-      // pending account observation has delayed the display notification.
-      final binding = _catalogAt(_now())
+      PluginModelBinding? admit(DateTime now) => _catalogAt(now)
           .where((m) => m.published)
           .expand((m) => m.bindings)
           .where((b) => b.available && matches(b))
           .firstOrNull;
+      // Stale gateway routes for spent accounts must not occupy a native RPC.
+      final snapshot = _catalog;
+      var binding = admit(_now());
+      if (binding != null) {
+        try {
+          await accounts.verifyCredential(account.key);
+        } on PluginRuntimeFailure {
+          rethrow;
+        } catch (_) {
+          await _json(request.response, 401, {'error': 'grant_unavailable'});
+          return;
+        }
+        if (!_current(grant)) {
+          await _json(request.response, 401, {'error': 'grant_unavailable'});
+          return;
+        }
+        // Settings, registration, or an expiry can change during verification.
+        final now = _now(), boundary = binding.quota.nextChangeAt;
+        if (!identical(snapshot, _catalog) ||
+            boundary != null && !boundary.isAfter(now)) {
+          binding = admit(now);
+        }
+      }
       if (binding == null) {
         request.response.headers.set('retry-after', '30');
         await _json(request.response, 429, {
@@ -552,13 +569,21 @@ class PluginModelService extends ChangeNotifier {
       failed = true;
       if (!headed)
         await _json(request.response, 400, {'error': 'invalid_native_request'});
-    } catch (_) {
+    } catch (error) {
       failed = true;
       if (!headed) {
         try {
-          await _json(request.response, 502, {
-            'error': 'native_runtime_unavailable',
-          });
+          final (status, code) = switch (error) {
+            PluginRuntimeFailure(code: 'host_busy') => (429, 'host_busy'),
+            PluginRuntimeFailure(code: 'response_timeout') => (504, 'response_timeout'),
+            PluginRuntimeFailure(code: 'host_closed' || 'host_lost' || 'request_not_sent') =>
+              (503, 'native_runtime_unavailable'),
+            _ => (502, 'native_runtime_unavailable'),
+          };
+          if (status == 429 || status == 503) {
+            request.response.headers.set('retry-after', '3');
+          }
+          await _json(request.response, status, {'error': code});
         } catch (_) {}
       } else {
         try {
@@ -581,11 +606,10 @@ class PluginModelService extends ChangeNotifier {
     }
   }
 
-  Iterable<Map<String, dynamic>> _supportedModels(PluginAccount account) sync* {
+  Iterable<PluginModelBinding> _publishedBindings(PluginAccount account) sync* {
     for (final model in catalog.where((m) => m.published)) {
       for (final binding in model.bindings) {
-        if (binding.account.key == account.key && binding.enabled)
-          yield {...binding.native, 'bridgeId': binding.exportedId};
+        if (binding.account.key == account.key && binding.enabled) yield binding;
       }
     }
   }

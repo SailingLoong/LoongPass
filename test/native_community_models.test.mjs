@@ -1,10 +1,23 @@
 import { afterEach, expect, test } from 'bun:test'
-import { AStudio, Bailu, CodeArts } from '../runtime/providers/community/index.mjs'
+import { AStudio, Bailu, CodeArts, DuMate, Lingxi, MonkeyCode, QuWork } from '../runtime/providers/community/index.mjs'
 
 const savedFetch = globalThis.fetch
 afterEach(() => { globalThis.fetch = savedFetch })
 const host = { directory: '/fixture' }
 const web = { type: 'oauth', source: 'web', browserProfile: 'profile-only', access: 'profile-only', uid: 'person' }
+
+test('model access describes the credential or upstream connection needed by each app', async () => {
+  for (const entry of [AStudio, CodeArts, Bailu]) {
+    const plugin = await entry(host)
+    const access = plugin.auth.modelAccess
+    expect(access.type).toBe('credential')
+    expect(plugin.auth.methods[access.method].type).toBe('api')
+  }
+  for (const entry of [DuMate, Lingxi, QuWork]) {
+    expect((await entry(host)).auth.modelAccess.type).toBe('wallet')
+  }
+  expect((await MonkeyCode(host)).auth.modelAccess).toEqual({ type: 'external', plugin: 'Providers Hub', url: 'https://github.com/Gyl1219/magpie-providers-hub' })
+})
 
 test('account-only browser profiles publish no model and send no inference credentials', async () => {
   globalThis.fetch = () => { throw new Error('unexpected request') }

@@ -24,7 +24,7 @@ export const Lingxi = host => accountPlugin({ id: 'wps-lingxi', name: 'WPS 灵�
 function monkeyAccount(host, id, origin) {
   return accountPlugin({ id, name: id === 'monkeycode' ? 'MonkeyCode 国内版' : 'MonkeyCode 国际版',
     login: origin + '/', origins: [origin], readPath: '/api/v1/users/status', verificationPage: '/',
-    adapter: monkeycode }, host)
+    modelAccess: { type: 'external', plugin: 'Providers Hub', url: 'https://github.com/Gyl1219/magpie-providers-hub' }, adapter: monkeycode }, host)
 }
 export const MonkeyCode = host => monkeyAccount(host, 'monkeycode', 'https://monkeycode-ai.com')
 export const MonkeyCodeGlobal = host => monkeyAccount(host, 'monkeycode-global', 'https://monkeycode-ai.net')

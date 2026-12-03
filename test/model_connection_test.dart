@@ -732,6 +732,37 @@ void main() {
       expect(commands.where((c) => c == 'plugin list --json'), hasLength(2));
     },
   );
+  testWidgets('only routing changes resync Magpie when balances are observed', (tester) async {
+    final models = _Models()..routingConnected = true;
+    PluginModelGrant seat(num remaining) => PluginModelGrant(
+      PluginAccount(
+        key:'one', active:true, facts:{'provider':'qoder','registrationId':'one'},
+        models:[{'id':'dfmodel'}],
+        usage:{'windows':[{'balance':remaining,'unit':'credits'}]},
+      ), 'synthetic', true,
+    );
+    models.grants = [seat(5)];
+    final writes = <List<String>>[];
+    final connection=ModelConnection(models,'/bridge',client:MagpieConnection(
+      run:(args,{input})async{
+        if(args.join(' ')=='plugin list --json')return _listing(['one']);
+        if(args.first=='models')return models.nativeListing();
+        if(args.first=='group'|| args.take(2).join(' ')=='provider models')writes.add(args);
+        return '';
+      },
+    ))..start();
+    try{
+      await tester.pump(const Duration(milliseconds:200));
+      expect(writes,isNotEmpty);
+      writes.clear();models.grants=[seat(4)];models.changed();
+      await tester.pump(const Duration(milliseconds:200));
+      expect(writes,isEmpty);
+      models.grants=[seat(0)];models.changed();await tester.pump(const Duration(milliseconds:200));
+      expect(writes,isNotEmpty);
+      expect(connection.routing.groups,isEmpty);
+    }finally{connection.dispose();models.dispose();}
+  });
+
   test('snapshots are explicit and invalidated by grants, not balance notifications', () async {
     final models = _Models();
     var calls = 0;

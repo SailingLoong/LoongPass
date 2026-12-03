@@ -56,13 +56,52 @@ class LedgerCall {
     this.finalAttempt,
     this.status,
     this.credits,
-    this.client,
-  );
+    this.client, {
+    this.failureReason,
+  });
   final DateTime at;
   final String model, account, requested, status, client;
   final int input, output;
   final bool finalAttempt;
+  final String? failureReason;
   final num? credits;
+
+  static String? _failureReason(Map row, String account) {
+    final status = row['status'];
+    final text = row['err'] is String ? (row['err'] as String).toLowerCase() : '';
+    if (status == 499 || row['canceled'] == true ||
+        (text.isEmpty && (status is! int || status < 400))) return null;
+    final fallback = status is int && status >= 400 ? 'HTTP $status' : '上游请求失败';
+    if (text.contains('model_quota_unavailable')) return '账号没有适用额度';
+    if (text.contains('catalog_pending')) return '本机尚在读取该账号的模型目录';
+    if (text.contains('catalog_unavailable')) return '本机未能读取模型目录';
+    if (text.contains('econnrefused') || text.contains('connection refused')) return '模型服务连接被拒绝';
+    if (text.contains('too many plugin calls') || text.contains('host_busy') ||
+        text.contains('account_busy')) return '插件或账号的并发已满';
+    if (text.contains('response_timeout') || text.contains('timed out')) return '等待上游响应超时';
+    if (text.contains('grant_unavailable')) return '本机账号授权已失效';
+    if (text.contains('invalid_native_request')) return '请求与该账号的模型或接口不匹配';
+    if (account.split('#').first == 'zcode' &&
+        ((text.contains('did not stream') && text.contains('"code":0') &&
+          text.contains('"logid"')) || text.contains('client version'))) {
+      return 'ZCode 拒绝了客户端版本';
+    }
+    if (text.contains('insufficient balance') || text.contains('active limited quota') ||
+        text.contains('额度已用尽')) return '上游账号额度不足';
+    if (text.contains('not a multimodal model')) return '上游本次选中的模型不支持图片';
+    if (text.contains('whole output spent on reasoning') ||
+        text.contains('whole output went on reasoning')) {
+      return '思考用尽输出额度，未返回正文';
+    }
+    if (text.contains('too many requests') || text.contains('频率限制')) {
+      return '上游限制了请求频率';
+    }
+    if (text.contains('模型服务当前繁忙')) return '上游模型服务繁忙';
+    if (status == 429) return '上游限流或额度受限（HTTP 429）';
+    if (text.contains('no_provider_error') || text.contains('模型服务暂时不可用')) return '上游暂无可用的模型服务';
+    if (text.contains('native_runtime_unavailable')) return '本机原生插件未能完成请求';
+    return fallback;
+  }
 
   static String _decodeAccount(String text) {
     try {
@@ -81,6 +120,7 @@ class LedgerCall {
   }) {
     if (row['provider'] != 'loongpass' ||
         row['rejected'] == true ||
+        row['source'] == 'probe' ||
         row['source'] == 'log' ||
         row['source'] == 'reported')
       return null;
@@ -129,7 +169,7 @@ class LedgerCall {
     final credit = row['credits'];
     int tokens(String key) =>
         row[key] is int && row[key] >= 0 ? row[key] as int : 0;
-    final status = row['canceled'] == true
+    final status = row['canceled'] == true || row['status'] == 499
         ? '已取消'
         : row['handed_on'] == true
         ? '已转交'
@@ -148,6 +188,7 @@ class LedgerCall {
       status,
       credit is num && credit.isFinite && credit >= 0 ? credit : null,
       row['agent'] as String? ?? '',
+      failureReason: _failureReason(row, account),
     );
   }
 }

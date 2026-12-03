@@ -41,7 +41,7 @@ class ModelConnection extends ChangeNotifier {
   List<String>? _publicOrder;
 
   List<PluginModelGrant> get _selected =>
-      models.grants.where((g) => g.available).toList();
+      models.grants.where((g) => g.available && g.account.canServeModels).toList();
   int get selectedAccounts => _selected.length;
   int? get savedAccounts => inspection?.accountIds == null
       ? null
@@ -100,6 +100,7 @@ class ModelConnection extends ChangeNotifier {
     String? reason(PluginModelGrant grant) {
       final account = grant.account;
       if (grant.authorizationRequired) return '需要重新登录';
+      if (!account.canServeModels) return '当前授权仅用于账号与积分';
       if (!grant.enabled) return '未开放模型权限';
       if (!ready ||
           !account.catalogObserved ||
@@ -142,11 +143,13 @@ class ModelConnection extends ChangeNotifier {
 
   String _routingState(MagpieModelRouting routing) => jsonEncode([
     _source,
-    // The observed display order is saved after synchronization. Its effect
-    // on routing is already represented by the ordered groups below.
-    Map.of(models.routingSettings)..remove('order'),
-    for (final g in models.grants)
-      [g.account.key, g.account.models, g.account.usage, g.account.error],
+    routing.aliases,
+    // Balances are read by the native usage hook. Reconfigure the gateway only
+    // when a model, its native capabilities, or its actual routes change.
+    for (final model in models.catalog.where((m) => m.published))
+      for (final binding in model.bindings)
+        if (routing.exposed.contains(binding.exportedId))
+          [binding.exportedId, binding.native],
     for (final group in routing.groups.entries)
       [group.key, group.value.name, group.value.members],
   ]);
