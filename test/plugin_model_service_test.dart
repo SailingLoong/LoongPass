@@ -17,6 +17,21 @@ class _Accounts extends PluginAccounts {
     required super.store,
     required super.enabledProviders,
   });
+  bool observingOtherAccount = false;
+  @override
+  bool get catalogReady => !observingOtherAccount && super.catalogReady;
+  void changeObservation(bool pending) {
+    observingOtherAccount = pending;
+    notifyListeners();
+  }
+  int credentialChecks = 0;
+  String? simulatedRuntimeError;
+  @override
+  Future<void> verifyCredential(String key) async {
+    credentialChecks++;
+    if (simulatedRuntimeError case final code?) throw PluginRuntimeFailure(code);
+    await super.verifyCredential(key);
+  }
   String? _authorizationError;
   set authorizationError(String? value) {
     _authorizationError = value;
@@ -35,6 +50,7 @@ class _Accounts extends PluginAccounts {
         key: account.key,
         facts: account.facts,
         active: account.active,
+        catalogObserved: account.catalogObserved && (!observingOtherAccount || account.key == 'fixture#a'),
         models: [
           // An unpublished alias shares the wire ID of the published chat model.
           for (final model in account.models.where(
@@ -156,6 +172,12 @@ void main() {
         ['fixture-model', 'image'],
         reason: 'Video polling has no model context in native Magpie; retain images and chat only.',
       );
+      accounts.changeObservation(true);
+      expect((await request('/plugin/catalog')).$1, 200,
+          reason: 'An observed account serves its catalog while another is loading.');
+      final waiting = service.grants.singleWhere((g) => g.account.key == 'fixture#b');
+      expect((await request('/plugin/catalog', token: waiting.token)).$1, 503);
+      accounts.changeObservation(false);
       accounts.usageOverride = {
         'windows': [
           {
@@ -356,6 +378,29 @@ void main() {
         429,
       );
       await service.setModelPublished('deepseek-flash', true);
+      accounts.usageOverride = {
+        'windows': [
+          {'model': 'fixture-model', 'unit': 'credits', 'balance': 0},
+        ],
+      };
+      final checksBeforeRefusal = accounts.credentialChecks;
+      expect((await request('/plugin/fetch', body: envelope('chat/completions'))).$1, 429);
+      expect(accounts.credentialChecks, checksBeforeRefusal,
+          reason: 'A depleted binding should not occupy a native host call.');
+      final routedIds = (jsonDecode((await request('/plugin/catalog')).$3)['models'] as List)
+          .map((row) => row['id']);
+      expect(routedIds, isNot(contains('fixture-model')));
+      expect(routedIds, contains('image'));
+      accounts.usageOverride = null;
+      accounts.simulatedRuntimeError = 'host_busy';
+      final busyHost = await request('/plugin/fetch', body: envelope('chat/completions'));
+      expect(busyHost.$1, 429);
+      expect(jsonDecode(busyHost.$3)['error'], 'host_busy');
+      expect(busyHost.$2['retry-after'], isNotNull);
+      accounts.simulatedRuntimeError = null;
+      accounts.changeObservation(true);
+      expect((await request('/plugin/fetch', body: envelope('chat/completions'))).$1, 200);
+      accounts.changeObservation(false);
       final refused = await request('/plugin/fetch', body: envelope('refused'));
       expect(refused.$1, 429);
       expect(refused.$2['retry-after'], '7');

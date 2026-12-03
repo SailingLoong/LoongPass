@@ -6,7 +6,7 @@ import { runAccountAction } from './page.mjs'
 
 const profileId = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/
 
-export function accountPlugin({ id, name, login, origins, readPath, adapter, verificationPage }, { directory }, open = openBrowser) {
+export function accountPlugin({ id, name, login, origins, readPath, adapter, verificationPage, modelAccess = { type: 'wallet' } }, { directory }, open = openBrowser) {
   const root = join(directory, 'browser-accounts', id)
   const running = new Map(), authorizing = new Set()
   let saved = new Set(), cleaning = Promise.resolve()
@@ -115,6 +115,7 @@ export function accountPlugin({ id, name, login, origins, readPath, adapter, ver
       config.provider[id] = { name, models: {} }
     },
     auth: {
+      modelAccess,
       provider: id, ...(verificationPage ? { checkinInteractive: true } : {}), methods: [{ type: 'oauth', label: '官方网页登录', authorize }], retainBrowserProfiles,
       accountProfile: auth => readOrClaim(() => auth, 'profile'),
       async usage(getAuth) {

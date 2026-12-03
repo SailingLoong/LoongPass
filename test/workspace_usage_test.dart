@@ -64,6 +64,30 @@ class FixtureUsage extends MagpieUsage {
 class _LoopbackHttp extends HttpOverrides {}
 
 void main() {
+  test('real error signatures keep handoffs distinct and expose no raw request data', () {
+    final day = DateTime(2026, 12, 3);
+    LedgerCall read(String err, int status, {bool handed = false}) =>
+        LedgerCall.parse({
+          'provider': 'loongpass', 'providerAccount': 'zcode#example',
+          't': day.toUtc().toIso8601String(), 'status': status, 'err': err,
+          'handed_on': handed,
+        }, day)!;
+    final refused = read('LoongPass: model_quota_unavailable', 429, handed:true);
+    expect(refused.status, '已转交');
+    expect(refused.failureReason, contains('适用额度'));
+    expect(read('LoongPass: catalog_pending', 503).failureReason, contains('目录'));
+    expect(read('ECONNREFUSED: Unable to connect', 502).failureReason, contains('连接被拒绝'));
+    expect(read('LoongPass did not stream: unexpected reply: {"code":0,"msg":"","logid":"private"}', 502).failureReason,
+        contains('客户端版本'));
+    expect(read('an empty reply: the whole output spent on reasoning', 502).failureReason,
+        '思考用尽输出额度，未返回正文');
+    expect(read('Too many requests for this free model', 502).failureReason,
+        '上游限制了请求频率');
+    expect(read('unrecognized private value', 502).failureReason, 'HTTP 502');
+    expect(read('', 499).status, '已取消');
+    expect(read('', 200).failureReason, isNull);
+  });
+
   test(
     'paginated days reconcile every final request, tokens and serving identity',
     () async {

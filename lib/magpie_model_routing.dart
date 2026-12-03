@@ -13,7 +13,7 @@ class MagpieModelRouting {
     for (final model in models.where((m) => m.published)) {
       final members = <String>[];
       for (final binding in model.bindings) {
-        if (!binding.enabled || !binding.grant.available) continue;
+        if (!binding.available) continue;
         final id = binding.exportedId;
         members.add('loongpass/$id');
         exposed.add(id);
@@ -56,17 +56,16 @@ class MagpieModelRouting {
     final routes = [
       for (final model in candidates)
         for (final binding in model.bindings)
-          if (binding.enabled && binding.grant.available)
+          if (binding.available)
             (model: model, binding: binding),
     ];
     if (priority == AutoRoutingPriority.creditExpiry) {
       mergeSort(routes, compare: (a, b) => a.binding.compareQuota(b.binding));
     }
-    final available = routes.where((entry) => entry.binding.available);
     availableAccounts
       ..clear()
-      ..addAll(available.map((entry) => entry.binding.account.key));
-    preferred = available.firstOrNull;
+      ..addAll(routes.map((entry) => entry.binding.account.key));
+    preferred = routes.firstOrNull;
     if (routes.isEmpty) {
       groups.remove(autoGroupId);
       aliases.remove('loongpass/auto');

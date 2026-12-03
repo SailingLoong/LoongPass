@@ -189,6 +189,7 @@ class WorkspaceDistributionState extends State<WorkspaceDistribution> {
                     subtitle: c.model.isEmpty ? '模型未归因' : c.model,
                   ),
                   WorkspaceRow('承接账号', subtitle: nameOf(c.account)),
+                  if (c.failureReason case final reason?) WorkspaceRow('请求原因', subtitle: reason),
                   WorkspaceRow(
                     c.status,
                     subtitle: '输入 ${c.input} · 输出 ${c.output} tokens',

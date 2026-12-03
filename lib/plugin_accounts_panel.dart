@@ -71,6 +71,14 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
   Future<void> addAccount({bool quickStart = false}) =>
       _authorize(null, quickStart: quickStart);
 
+  Future<void> addModelCredential(String provider, int index) async {
+    final methods = widget.accounts.providers[provider]?['methods'] as List?;
+    if (methods == null || index < 0 || index >= methods.length) return;
+    final method = methods[index];
+    if (method is! Map || method['type'] != 'api' || method['label'] is! String) return;
+    await _authorize(null, preferred: (provider: provider, type: 'api', label: method['label'] as String, region: null));
+  }
+
   Future<void> reauthorize(PluginAccount account) async {
     final saved = widget.accounts.accounts
         .where((a) => a.registration == account.registration)
@@ -126,6 +134,7 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
 
   Future<void> _authorize(
     PluginAccount? account, {
+    LoginMethod? preferred,
     bool switchDevice = false,
     bool repeat = false,
     bool quickStart = false,
@@ -155,7 +164,7 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
         accounts: widget.accounts,
         providerIds: account == null ? widget.providerIds : {account.provider},
         initialProvider: account?.provider,
-        repeatMethod: repeat ? _lastMethod : null,
+        repeatMethod: preferred ?? (repeat ? _lastMethod : null),
         quickStart: quickStart,
         onMethodSaved: (method) => _lastMethod = method,
         target: account,

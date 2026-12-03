@@ -3,6 +3,7 @@ import Darwin
 
 @main struct CodexRuntimeChecks {
     @MainActor static func main() async throws {
+        setlinebuf(stdout)
         let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
             .appendingPathComponent("loongpass-codex-runtime-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false,
@@ -44,7 +45,9 @@ import Darwin
         try Data(source.utf8).write(to: script)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
         print("Codex runtime stage: initialize and correlated requests")
-        let server = CodexAppServer(executable: script, home: root, timeout: 3)
+        // The first request includes the cold start of the external interpreter.
+        // Use the app deadline here and exercise the timeout with the explicit hang below.
+        let server = CodexAppServer(executable: script, home: root)
         try await server.start()
         let response = try await server.request("echo", params: ["meaning": 42])
         precondition((response["echo"] as? [String: Any])?["meaning"] as? Int == 42)
@@ -58,14 +61,14 @@ import Darwin
         catch CodexRuntimeFailure.timeout {}
         await server.close()
         print("Codex runtime stage: EOF")
-        let ended = CodexAppServer(executable: script, home: root, timeout: 3)
+        let ended = CodexAppServer(executable: script, home: root)
         try await ended.start()
         do { _ = try await ended.request("eof"); preconditionFailure("EOF left a request pending") }
         catch CodexRuntimeFailure.unavailable {}
         await ended.close()
 
         print("Codex runtime stage: competing close")
-        let delayed = CodexAppServer(executable: script, home: root, timeout: 3)
+        let delayed = CodexAppServer(executable: script, home: root)
         try await delayed.start()
         let child = try await delayed.request("delayedClose")
         let pid = child["pid"] as! Int32
