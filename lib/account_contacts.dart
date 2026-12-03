@@ -121,7 +121,10 @@ class AccountContacts {
     final uid = facts['uid'] ?? '';
     final name = redactLabel(facts['label'] ?? uid);
     final official = AccountContacts.read(facts['contacts'] as Map?).fields;
-    final manual = AccountContacts.read(facts['manualContacts'] as Map?).fields;
+    final manual =
+        official.isEmpty && facts['profileStatus'] != 'identity_mismatch'
+        ? AccountContacts.read(facts['manualContacts'] as Map?).fields
+        : const <String, String>{};
     final parts = <String>[
       if (name.isNotEmpty &&
           (name != uid || official.isEmpty && manual.isEmpty))

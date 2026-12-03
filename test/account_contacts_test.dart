@@ -61,47 +61,61 @@ void main() {
         },
       };
       var manual = const AccountContacts();
-      final row = AccountTableEntry(
-        id: 'uid',
-        label: AccountContacts.displayLabel(facts),
-        identity: 'verified',
-        balance: '—',
-        status: '已保存',
-        details: const Text('额度'),
-        contactDetails: (
-          name: 'Nickname',
-          official: AccountContacts.read(facts['contacts'] as Map),
-          manual: manual,
-          status: 'verified',
-          saveNote: (phone, email) async {
-            manual = AccountContacts.manual(phone, email);
-          },
-        ),
-      ).inApp('minimaxCn', 'MiniMax CN');
-      await tester.pumpWidget(
-        DesktopTestApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: CompactAccountsTable(entries: [row]),
+      Future<void> openAccount({required bool known}) async {
+        final row = AccountTableEntry(
+          id: 'uid',
+          label: AccountContacts.displayLabel(facts),
+          identity: 'verified',
+          balance: '—',
+          status: '已保存',
+          details: const Text('额度'),
+          contactDetails: (
+            name: 'Nickname',
+            official: known
+                ? AccountContacts.read(facts['contacts'] as Map)
+                : const AccountContacts(),
+            manual: manual,
+            status: 'verified',
+            saveNote: (phone, email) async {
+              manual = AccountContacts.manual(phone, email);
+            },
+          ),
+        ).inApp('minimaxCn', 'MiniMax CN');
+        await tester.pumpWidget(
+          DesktopTestApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: CompactAccountsTable(entries: [row]),
+              ),
             ),
           ),
-        ),
-      );
-      for (final query in ['1234', 'en@example.invalid']) {
-        await tester.enterText(find.byKey(const Key('account-search')), query);
-        await tester.pumpAndSettle();
-        expect(
-          find.text('Nickname · 138****1234 · al***en@example.invalid'),
-          findsOneWidget,
         );
+        if (known)
+          for (final query in ['1234', 'en@example.invalid']) {
+            await tester.enterText(
+              find.byKey(const Key('account-search')),
+              query,
+            );
+            await tester.pumpAndSettle();
+            expect(
+              find.text('Nickname · 138****1234 · al***en@example.invalid'),
+              findsOneWidget,
+            );
+          }
+        await tester.tap(find.byKey(const Key('account-minimaxCn/uid')));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('账号资料'));
+        await tester.tap(find.text('账号资料'));
+        await tester.pumpAndSettle();
       }
-      await tester.tap(find.byKey(const Key('account-minimaxCn/uid')));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('账号资料'));
-      await tester.tap(find.text('账号资料'));
-      await tester.pumpAndSettle();
+
+      await openAccount(known: true);
       expect(find.text('138****1234'), findsOneWidget);
       expect(find.text('al***en@example.invalid'), findsOneWidget);
+      expect(find.text('添加登录备注'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await openAccount(known: false);
       await tester.ensureVisible(find.text('添加登录备注'));
       await tester.tap(find.text('添加登录备注'));
       await tester.pumpAndSettle();

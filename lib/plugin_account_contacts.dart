@@ -60,6 +60,10 @@ extension PluginAccountContacts on PluginAccounts {
           row['registrationId'] != account.id) {
         throw StateError('Account registration changed');
       }
+      if (AccountContacts.read(row['contacts'] as Map?).fields.isNotEmpty ||
+          row['profileStatus'] == 'identity_mismatch') {
+        throw StateError('Account contact changed');
+      }
       if (notes.isEmpty) {
         row.remove('manualContacts');
       } else {

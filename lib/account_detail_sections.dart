@@ -275,11 +275,15 @@ class _AccountProfile extends StatelessWidget {
           _Fact('登录联系方式', switch (contact.status) {
             'identity_mismatch' => '官方资料的账号 ID 与保存记录不一致，待核对',
             'unavailable' => '暂时无法读取官方资料',
+            'pending' => '正在核对官方资料',
             _ => '平台尚未提供',
           }),
-        if (contact.manual.phone case final phone?) _Fact('手填手机号', phone),
-        if (contact.manual.email case final email?) _Fact('手填邮箱', email),
-        if (contact.saveNote != null)
+        if (contact.official.fields.isEmpty &&
+            contact.status != 'pending' &&
+            contact.status != 'identity_mismatch' &&
+            contact.saveNote != null) ...[
+          if (contact.manual.phone case final phone?) _Fact('手填手机号', phone),
+          if (contact.manual.email case final email?) _Fact('手填邮箱', email),
           Align(
             alignment: Alignment.centerLeft,
             child: WorkspaceAction(
@@ -292,6 +296,7 @@ class _AccountProfile extends StatelessWidget {
               link: true,
             ),
           ),
+        ],
       ],
       if (row.deviceBinding case final device?) _Fact('绑定设备 ID', device),
       _Fact('授权状态', row.authorizationLabel ?? '未知'),

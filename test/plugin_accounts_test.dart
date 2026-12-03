@@ -36,11 +36,7 @@ void main() {
       expect(row.label, contains('138****1234'));
       expect(row.label, contains('ch***ed@example.invalid'));
       final previous = row.registration;
-      await h.accounts.saveContactNote(
-        previous,
-        '9876',
-        'manual@example.invalid',
-      );
+      await expectLater(h.accounts.saveContactNote(previous, '9876', 'manual@example.invalid'), throwsStateError);
       await h.accounts.refresh();
       expect(h.calls.where((c) => c == 'profile'), hasLength(2));
       await h.control({
@@ -50,7 +46,7 @@ void main() {
       await h.accounts.refresh();
       row = h.accounts.accounts.single;
       expect(row.facts['profileStatus'], 'identity_mismatch');
-      expect(row.manualContacts.phone, '****9876');
+      expect(row.manualContacts.fields, isEmpty);
       expect(row.label, isNot(contains('9999')));
       expect(jsonEncode(h.store.data), isNot(contains('9999')));
       await expectLater(

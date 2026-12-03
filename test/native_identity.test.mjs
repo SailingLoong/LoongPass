@@ -95,6 +95,20 @@ test('Loomy manual session fails instead of assigning an unverified shared ident
   expect(result.error).toBeTruthy();
 });
 
+test('ZCode keeps the linked BigModel phone and the ZCode email independently on sign-in', async () => {
+  const options = {linkedId: 'linked-customer', customer: {id: 'linked-customer', phoneNumber: '13800001234'}};
+  const result = await zcodeSignIn('bigmodel', options);
+  expect(result).toMatchObject({uid:'shared-uid', name:'same@example.invalid', phoneLabel:'****1234'});
+  expect(JSON.stringify(result)).not.toContain('13800001234');
+  await nativeHost(async ({signIn, saved}) => {
+    const {account} = await signIn('zcode', result);
+    expect((await saved())[account].phoneLabel).toBe('****1234');
+  });
+  const other = await zcodeSignIn('bigmodel', {...options, linkedId:'different-customer'});
+  expect(other.phoneLabel).toBeUndefined();
+  const restoredLink = await zcodeSignIn('bigmodel', {...options, linkedId: undefined, profileCustomerId: 'linked-customer'});
+  expect(restoredLink.phoneLabel).toBe('****1234');
+}, 10000);
 for (const site of ['zai', 'bigmodel']) {
   for (const paid of [false, true]) {
     test(`ZCode ${site} ${paid ? 'paid-key' : 'JWT-only'} authorization uses its region and official UID`, async () => {

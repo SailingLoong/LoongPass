@@ -849,7 +849,14 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
         name: a.nickname,
         official: a.contacts,
         manual: a.manualContacts,
-        status: a.facts['profileStatus'] as String?,
+        status:
+            a.facts['profileStatus'] as String? ??
+            (a.active &&
+                    a.uid.isNotEmpty &&
+                    widget.accounts.providers[a.provider]?['accountProfile'] ==
+                        true
+                ? 'pending'
+                : null),
         saveNote: (phone, email) =>
             widget.accounts.saveContactNote(a.registration, phone, email),
       ),

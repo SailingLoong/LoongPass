@@ -61,7 +61,7 @@ component; they are not duplicated as client or Dart protocol workarounds.
 
 | Patch | Purpose and removal condition |
 | --- | --- |
-| `account-profile.patch` | Read the selected MiniMax, WorkBuddy, TRAE or ZCode profile and return contact fields only for the matching UID. Retire when the pinned host and providers supply that hook. |
+| `account-profile.patch` | Read the selected MiniMax, WorkBuddy, TRAE or ZCode profile and return contact fields only for the matching UID. BigModel sign-in also retains the masked phone from its customer profile when its customer ID matches the OAuth link. Retire when the pinned host and providers supply that hook. |
 | `plugin-identity.patch` | Persist verified Loomy UID and region/profile-qualified ZCode identity and region-scoped Start Plan slots shared by the same regional UID across profiles/devices. Remove when upstream preserves those identities under same-name accounts. |
 | `plan-wallet-scope.patch` | Preserve plan names on ZCode gift windows and carry the provider's verified wallet scope for WorkBuddy personal balances, Loomy and ZCode Coding Plan windows. Shared or unverified balances cannot establish a cross-login total. Retire when upstream exposes these facts. |
 | `usage-precision.patch` | Preserve exact MiniMax/TRAE quantities and Loomy explicit balances. TRAE enterprise currency/credit quantities and ambiguous seat ownership remain native usage facts; Loomy spent/percentage calculation is now entirely upstream. Remove when native outputs pass the absolute-value corpus. |

@@ -301,7 +301,7 @@
       "source": "plugins",
       "path": "packages/zcode/index.mjs",
       "target": "vendor/plugins/zcode/index.mjs",
-      "sha256": "ba84d3f377e43694a4c402b56b1962f13fe59bbd6cea922c604ec59174eba1e4",
+      "sha256": "4586a7db1111abe71518288cdefd9adb423f641ffc814c403b21cd484ca112ae",
       "upstreamSha256": "5ab1e7095e6c6cc3f7665ad066f2f8be5dc8accfe434626dba7601bdf19bab36"
     },
     {
