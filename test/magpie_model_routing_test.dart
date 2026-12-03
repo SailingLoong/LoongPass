@@ -99,6 +99,12 @@ void main() {
     expect(routing.groups[model.groupId]!.members, ['loongpass/accounts/live/qoder/dfmodel']);
     expect(routing.exposed, {'accounts/live/qoder/dfmodel'});
     expect(routing.accountModels.containsKey('expired'), isFalse);
+    final expiryFirst = MagpieModelRouting(
+      [model],
+      priority: AutoRoutingPriority.creditExpiry,
+    );
+    expect(expiryFirst.groups[MagpieModelRouting.autoGroupId]!.members,
+        ['loongpass/accounts/live/qoder/dfmodel']);
   });
 
   test(
