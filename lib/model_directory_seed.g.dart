@@ -1,7 +1,7 @@
 // Generated from the signed website directory by tool/import_model_directory.dart.
 const bundledModelDirectoryJson = r'''{
   "schemaVersion": 1,
-  "revision": 2,
+  "revision": 3,
   "publishers": {
     "deepseek": {
       "source": "https://api-docs.deepseek.com/quick_start/pricing/",
@@ -177,9 +177,10 @@ const bundledModelDirectoryJson = r'''{
       ]
     },
     "iflytek": {
-      "source": "https://www.xfyun.cn/doc/spark/Spark-X2.5.html",
+      "source": "https://maas.xfyun.cn/doc/guide/3%E3%80%81API%20%E6%8E%A5%E5%8F%A3/3.1%20%E6%98%9F%E7%81%AB%E6%A8%A1%E5%9E%8B%20API/3.1.2%20Responses.html",
       "models": [
-        "spark-x2.5"
+        "spark-x2.5",
+        "spark-x2.6"
       ]
     },
     "stepfun": {
