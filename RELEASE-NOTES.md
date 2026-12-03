@@ -1,7 +1,5 @@
-LoongPass 1.0.4-beta.75
+LoongPass 1.0.4-beta.76
 
-模型目录现在可以独立更新。WorkBuddy 账号返回的 GLM-5.4 和 Step 5 正式版会出现在「全部模型」，可按需要发布给 Magpie。Step 5 Preview 保留独立条目。离线时沿用已验证的目录。
+macOS 安装包首次使用 Developer ID Application 证书签名，并附带 Apple 公证票据。Apple Silicon 和 Intel Mac 使用同一个 Universal ZIP，解压后将 LoongPass.app 拖入「应用程序」即可打开。
 
-macOS 的 App 标识统一为 `com.sailingloong.loongpass`。
-
-账号昵称旁显示平台提供的脱敏手机号和邮箱，可用可见部分搜索。登录及已有账号的资料更新会按各自的授权核对身份。ZCode 登录时还会核对关联的智谱客户资料，保留官方返回的手机尾号。两项都未提供时，「账号资料」才显示选填登录备注的入口。
+本版沿用 beta.75 的独立型号目录。WorkBuddy 账号返回的 GLM-5.4 和 Step 5 正式版可在「全部模型」中选择发布给 Magpie。Step 5 Preview 单独显示，实际调用取决于账号额度。
