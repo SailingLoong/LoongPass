@@ -14,6 +14,12 @@ void main() {
   _identityTests();
   test('matching official contact survives restore and failed reauthorization cannot attach a different user', () async {
     final h = await _IdentityHarness.open(auth: {'name': 'Nickname'}, start: false);
+    Future<void> reauthorizeAndWaitForProfile() async {
+      await h.accounts.authorizationSaved(h.key);
+      // Saving queues the new profile behind work for this account. A global
+      // refresh may still belong to the previous registration.
+      await h.accounts.runAccountTask(h.key, () async {});
+    }
     try {
       await h.control({'profile': {'uid': h.auth['uid'], 'phone':'13800001234', 'email':'profile@example.invalid'}});
       await h.accounts.start();
@@ -30,8 +36,7 @@ void main() {
       await h.control({
         'profile': {'uid': row.uid, 'email': 'changed@example.invalid'},
       });
-      await h.accounts.authorizationSaved(h.key);
-      await h.accounts.refresh();
+      await reauthorizeAndWaitForProfile();
       row = h.accounts.accounts.single;
       expect(row.label, contains('138****1234'));
       expect(row.label, contains('ch***ed@example.invalid'));
@@ -42,8 +47,7 @@ void main() {
       await h.control({
         'profile': {'uid': 'different-user', 'phone': '13900009999'},
       });
-      await h.accounts.authorizationSaved(h.key);
-      await h.accounts.refresh();
+      await reauthorizeAndWaitForProfile();
       row = h.accounts.accounts.single;
       expect(row.facts['profileStatus'], 'identity_mismatch');
       expect(row.manualContacts.fields, isEmpty);
