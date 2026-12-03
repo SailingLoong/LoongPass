@@ -2,6 +2,15 @@ import 'package:flutter/widgets.dart';
 
 import 'credit_summary.dart';
 import 'claim_receipt.dart';
+import 'account_contacts.dart';
+
+typedef AccountContactDetails = ({
+  String? name,
+  AccountContacts official,
+  AccountContacts manual,
+  String? status,
+  Future<void> Function(String, String)? saveNote,
+});
 
 enum AccountAttention { none, actionRequired, awaitingVerification }
 
@@ -30,6 +39,7 @@ class AccountTableEntry {
     this.plan,
     this.giftGrants = const [],
     this.officialId,
+    this.contactDetails,
     this.deviceBinding,
     this.authorizationLabel,
     this.attention = AccountAttention.none,
@@ -62,6 +72,7 @@ class AccountTableEntry {
   final String? expiringAmount;
   final DateTime? expiryAt;
   final AccountAttention attention;
+  final AccountContactDetails? contactDetails;
   final ({String label, VoidCallback run})? resolution;
   final ({String label, VoidCallback? run})? rewardAction;
   final Widget? modelAccess;
@@ -110,6 +121,7 @@ class AccountTableEntry {
     plan: plan,
     giftGrants: giftGrants,
     officialId: officialId,
+    contactDetails: contactDetails,
     deviceBinding: deviceBinding,
     authorizationLabel: authorizationLabel,
     label: label,

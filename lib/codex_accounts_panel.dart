@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
 import 'codex_accounts.dart';
+import 'account_contacts.dart';
 import 'compact_accounts_table.dart';
 
 /// Presentation only. The application owns the adapter, so leaving this page
@@ -60,7 +61,7 @@ class CodexAccountsPanelState extends State<CodexAccountsPanel> {
                       width: 500,
                       child: SingleChildScrollView(
                         child: Text(
-                          '${account.email ?? '邮箱未知'}\n工作区：${account.workspaceId ?? '未知'}\n\n' +
+                          '${AccountContacts.maskEmail(account.email) ?? '邮箱未知'}\n工作区：${account.workspaceId ?? '未知'}\n\n' +
                               (remove
                                   ? '只删除 LoongPass 保存的登录副本，不会退出 Codex 中的账号。'
                                   : '${_quitDescription(widget.owner.snapshot.quitMode)}'
@@ -222,7 +223,14 @@ class CodexAccountsPanelState extends State<CodexAccountsPanel> {
               for (final account in state.accounts)
                 AccountTableEntry(
                   id: account.id,
-                  label: account.email ?? '邮箱未知',
+                  label: AccountContacts.maskEmail(account.email) ?? '邮箱未知',
+                  contactDetails: (
+                    name: null,
+                    official: AccountContacts.read({'email': account.email}),
+                    manual: const AccountContacts(),
+                    status: null,
+                    saveNote: null,
+                  ),
                   identity: account.workspaceId ?? '工作区未知',
                   balance: '未提供',
                   detailPlatform: 'Codex · 官方账号',

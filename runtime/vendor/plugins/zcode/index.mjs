@@ -3288,6 +3288,15 @@ export async function ZCodeAuthPlugin({ client, magpie } = {}, options = {}) {
     },
     auth: {
       provider: PROVIDER,
+      async accountProfile(auth) {
+        const grant = savedGrant(auth)
+        if (!grant.jwt) return null
+        const data = await call("GET", ZCODE + "/api/v1/oauth/profile", {
+          auth: "Bearer " + grant.jwt, device: grant.device, signal: AbortSignal.timeout(8000),
+        })
+        const user = data?.user
+        return { uid: uidOf(user), phone: user?.phone, email: user?.email }
+      },
       deviceBinding(auth) {
         if (auth?.type !== "oauth") return
         try {

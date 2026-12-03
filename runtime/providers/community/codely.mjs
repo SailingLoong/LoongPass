@@ -74,6 +74,10 @@ export function codelyPlugin(_host, options = {}) {
         const tokens = await api('/auth/refresh', { body: { refresh_token: auth.refresh } })
         return verifiedGrant(tokens, auth.uid)
       },
+      async accountProfile(auth, signal) {
+        const me = await api('/auth/external/me', { token: auth.access, signal })
+        return { uid: String(me.id ?? me.user_id ?? ''), email: me.email, phone: me.phone }
+      },
       async usage(getAuth) {
         const auth = await getAuth(), data = await api('/api/user/usage/summary', { token: auth.access })
         const raw = data.remaining_points

@@ -1,0 +1,136 @@
+# Signed-in account profile hooks for the pinned native host and providers.
+diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
+index b9bb446..e68189a 100644
+--- a/runtime/vendor/magpie/host.js
++++ b/runtime/vendor/magpie/host.js
+@@ -2849,6 +2849,7 @@ function rowOf(id, a, keys, stored, p, own) {
+     calls: typeof a.auth.calls === "function",
+     actions: typeof a.auth.action === "function",
+     reauthorize: typeof a.auth.reauthorize === "function",
++    accountProfile: typeof a.auth.accountProfile === "function",
+     rewardContext: typeof a.auth.rewardContext === "function",
+     checkinStatus: typeof a.auth.checkinStatus === "function",
+     // its sign-ins are renewed in the background as they come due, so
+@@ -3747,6 +3748,26 @@ async function actionOf(provider, account, id, signal) {
+ 
+ // ---- check-in ----------------------------------------------------------------
+ 
++// Read a profile with the selected grant and release only same-account contact fields.
++async function accountProfile({ provider, account, proxy }, signal) {
++  const hook = auths().get(provider)?.auth.accountProfile
++  const key = accountKey(provider, account)
++  const auth = authCopy(key)
++  if (typeof hook !== "function" || auth?.type !== "oauth" || !auth.uid) return { status: "unavailable" }
++  try {
++    const profile = await via.run(proxy ?? "", () => inScope(provider, key, () => hook(auth, signal)))
++    if (!profile?.uid || authCopy(key)?.uid !== auth.uid) return { status: "unavailable" }
++    if (profile.uid !== auth.uid) return { status: "identity_mismatch" }
++    const contact = { status: "verified", uid: auth.uid }
++    for (const field of ["phone", "email"]) {
++      if (typeof profile[field] === "string" && profile[field].length <= 254) contact[field] = profile[field]
++    }
++    return contact
++  } catch {
++    return { status: "unavailable" }
++  }
++}
++
+ // checkin presses the vendor's daily check-in (签到) for the account at key,
+ // as the plugin's auth.checkin does it (magpie's own hook, which OpenCode
+ // ignores; Lemon on Discord: 签到 belongs in the plugins):
+@@ -4137,6 +4158,7 @@ const handlers = {
+   calls,
+   action,
+   checkinStatus,
++  accountProfile,
+   keepSignedIn,
+   // setOptions takes the user's option values over, as init did: the
+   // plugin reads them when it next asks (#2038)
+diff --git a/runtime/vendor/plugins/minimax/index.mjs b/runtime/vendor/plugins/minimax/index.mjs
+index 2739362..b344ed8 100644
+--- a/runtime/vendor/plugins/minimax/index.mjs
++++ b/runtime/vendor/plugins/minimax/index.mjs
+@@ -572,7 +572,7 @@ async function identity(site, access) {
+   const id = str(u, "realUserID") ?? str(u, "real_user_id")
+   if (!id) throw new Error("account: no user id in the reply")
+   const first = (...ks) => ks.map((k) => str(u, k)).find(Boolean)
+-  return { realUserID: id, email: first("userEmail", "email", "userMail", "user_email"), name: first("name", "userName", "user_name") }
++  return { realUserID: id, phone: first("phone"), email: first("userEmail", "email", "userMail", "user_email"), name: first("name", "userName", "user_name") }
+ }
+ 
+ // membershipOf reads a membership answer (or a workspace) as mcode does.
+@@ -1131,6 +1131,10 @@ function makePlugin(site) {
+       },
+       auth: {
+         provider: site.id,
++        async accountProfile(auth) {
++          const user = await identity(site, auth.access)
++          return { uid: user.realUserID, phone: user.phone, email: user.email }
++        },
+         // magpie renews the sign-in LEAD_MS before its end, once for the
+         // account, before its requests, models and usage ask for it; the
+         // check before each request below stays for OpenCode, which
+diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
+index e3f4f44..9c2941a 100644
+--- a/runtime/vendor/plugins/trae/index.mjs
++++ b/runtime/vendor/plugins/trae/index.mjs
+@@ -5153,6 +5153,18 @@ const makePlugin = (site) => async ({ client }) => {
+     },
+     auth: {
+       provider: site.id,
++      async accountProfile(auth) {
++        const response = await fetch(site.hosts.auth + "/cloudide/api/v3/trae/GetUserInfo", {
++          method: "POST", redirect: "error", signal: AbortSignal.timeout(8000),
++          headers: { "Content-Type": "application/json", "X-Cloudide-Token": auth.access },
++          body: JSON.stringify({ ReqSource: "IDE", IDEVersion: site.ideVersion }),
++        })
++        if (!response.ok) return null
++        const body = await response.json()
++        if (body.ResponseMetadata?.Error) return null
++        const user = body.Result
++        return { uid: user?.UserID, phone: user?.NonPlainTextMobile, email: user?.NonPlainTextEmail }
++      },
+       usage,
+       checkin: (getAuth) => checkin(getAuth),
+       ...(site.checkin ? { checkinStatus: (getAuth) => checkin(getAuth, true) } : {}),
+diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
+index bd433d5..6f5714f 100644
+--- a/runtime/vendor/plugins/workbuddy/index.mjs
++++ b/runtime/vendor/plugins/workbuddy/index.mjs
+@@ -5616,6 +5616,16 @@ function makePlugin(site) {
+     },
+     auth: {
+       provider: site.id,
++      async accountProfile(auth) {
++        // A desktop-reference grant holds no token of its own.
++        if (!auth.access) return null
++        const domain = domainOf(site, auth)
++        const who = await call(at(site, auth), "GET", "/v2/plugin/account", {
++          Authorization: "Bearer " + auth.access, "X-Domain": domain, ...enterpriseHeaders(auth),
++        })
++        if (who?.domain && who.domain !== domain || (who?.enterpriseId || "") !== (auth.enterpriseId || "")) return null
++        return { uid: who?.uid, phone: who?.phoneNumber, email: who?.email }
++      },
+       // magpie renews a browser sign-in LEAD_MS before its end, once for
+       // the account, before its requests, models and usage ask. The lead
+       // stays short: magpie's host takes any lead up to a day, and a sign-in
+diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
+index d17b20a..76a0fe8 100644
+--- a/runtime/vendor/plugins/zcode/index.mjs
++++ b/runtime/vendor/plugins/zcode/index.mjs
+@@ -3288,6 +3288,15 @@ export async function ZCodeAuthPlugin({ client, magpie } = {}, options = {}) {
+     },
+     auth: {
+       provider: PROVIDER,
++      async accountProfile(auth) {
++        const grant = savedGrant(auth)
++        if (!grant.jwt) return null
++        const data = await call("GET", ZCODE + "/api/v1/oauth/profile", {
++          auth: "Bearer " + grant.jwt, device: grant.device, signal: AbortSignal.timeout(8000),
++        })
++        const user = data?.user
++        return { uid: uidOf(user), phone: user?.phone, email: user?.email }
++      },
+       deviceBinding(auth) {
+         if (auth?.type !== "oauth") return
+         try {

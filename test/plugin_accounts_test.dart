@@ -12,6 +12,55 @@ import 'memory_account_store.dart';
 
 void main() {
   _identityTests();
+  test('matching official contact survives restore and failed reauthorization cannot attach a different user', () async {
+    final h = await _IdentityHarness.open(auth: {'name': 'Nickname'}, start: false);
+    try {
+      await h.control({'profile': {'uid': h.auth['uid'], 'phone':'13800001234', 'email':'profile@example.invalid'}});
+      await h.accounts.start();
+      await h.accounts.refresh();
+      var row = h.accounts.accounts.single;
+      expect(row.contacts.phone, '138****1234');
+      expect(row.contacts.email, 'pr***le@example.invalid');
+      expect(row.label, contains('1234'));
+      expect(jsonEncode(h.store.data), isNot(contains('13800001234')));
+      expect(
+        jsonEncode(h.store.data),
+        isNot(contains('profile@example.invalid')),
+      );
+      await h.control({
+        'profile': {'uid': row.uid, 'email': 'changed@example.invalid'},
+      });
+      await h.accounts.authorizationSaved(h.key);
+      await h.accounts.refresh();
+      row = h.accounts.accounts.single;
+      expect(row.label, contains('138****1234'));
+      expect(row.label, contains('ch***ed@example.invalid'));
+      final previous = row.registration;
+      await h.accounts.saveContactNote(
+        previous,
+        '9876',
+        'manual@example.invalid',
+      );
+      await h.accounts.refresh();
+      expect(h.calls.where((c) => c == 'profile'), hasLength(2));
+      await h.control({
+        'profile': {'uid': 'different-user', 'phone': '13900009999'},
+      });
+      await h.accounts.authorizationSaved(h.key);
+      await h.accounts.refresh();
+      row = h.accounts.accounts.single;
+      expect(row.facts['profileStatus'], 'identity_mismatch');
+      expect(row.manualContacts.phone, '****9876');
+      expect(row.label, isNot(contains('9999')));
+      expect(jsonEncode(h.store.data), isNot(contains('9999')));
+      await expectLater(
+        h.accounts.saveContactNote(previous, '0000', ''),
+        throwsStateError,
+      );
+    } finally {
+      await h.close();
+    }
+  });
   test(
     'account snapshots use native catalog and keep credentials out of UI facts',
     () async {
@@ -157,6 +206,10 @@ class _IdentityHarness {
             }},
             {type:'api',label:'API method returning OAuth',authorize:async () => ({type:'success',access:'official-token',refresh:'',expires:0,uid:'official-oauth',accountId:'official-account'})},
           ],
+          accountProfile:async auth => {
+            note('profile');
+            return control().profile ?? {uid:auth.uid};
+          },
           refreshLead:0,
           refresh:async () => {note('refresh');return {access:'renewed',expires:Date.now()+3600000,...control().refresh};},
           loader:async getAuth => {

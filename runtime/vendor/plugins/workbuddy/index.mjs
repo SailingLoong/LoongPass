@@ -5616,6 +5616,16 @@ function makePlugin(site) {
     },
     auth: {
       provider: site.id,
+      async accountProfile(auth) {
+        // A desktop-reference grant holds no token of its own.
+        if (!auth.access) return null
+        const domain = domainOf(site, auth)
+        const who = await call(at(site, auth), "GET", "/v2/plugin/account", {
+          Authorization: "Bearer " + auth.access, "X-Domain": domain, ...enterpriseHeaders(auth),
+        })
+        if (who?.domain && who.domain !== domain || (who?.enterpriseId || "") !== (auth.enterpriseId || "")) return null
+        return { uid: who?.uid, phone: who?.phoneNumber, email: who?.email }
+      },
       // magpie renews a browser sign-in LEAD_MS before its end, once for
       // the account, before its requests, models and usage ask. The lead
       // stays short: magpie's host takes any lead up to a day, and a sign-in

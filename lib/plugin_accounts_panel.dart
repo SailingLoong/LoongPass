@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
 import 'account_amount.dart';
+import 'account_contacts.dart';
 import 'account_model_permissions.dart';
 import 'account_plan_controls.dart';
 import 'login_batch.dart';
@@ -844,13 +845,21 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
     return AccountTableEntry(
       id: a.key,
       label: a.label.isEmpty ? '身份未提供' : a.label,
+      contactDetails: (
+        name: a.nickname,
+        official: a.contacts,
+        manual: a.manualContacts,
+        status: a.facts['profileStatus'] as String?,
+        saveNote: (phone, email) =>
+            widget.accounts.saveContactNote(a.registration, phone, email),
+      ),
       identity: _identity(a),
       modelStatus: widget.accountModelStatus[a.key],
       detailPlatform: [
         widget.title,
         if (a.realm.isNotEmpty) a.realm,
       ].join(' · '),
-      officialId: a.uid.isEmpty ? null : a.uid,
+      officialId: a.uid.isEmpty ? null : AccountContacts.redactLabel(a.uid),
       deviceBinding: a.provider == 'zcode'
           ? zcodeBindingLabel(a.zcodeDevice, rows) ?? '尚未核实'
           : null,
@@ -950,7 +959,7 @@ bool _pending(PluginAccount a) =>
     {'pending', 'unknown'}.contains(_reward(a)['status']) &&
     (a.provider != 'zcode' || zcodeText(_reward(a)['planId']));
 String _identity(PluginAccount a) =>
-    '${a.uid.isEmpty ? '身份未验证' : a.uid} · ${a.realm.isEmpty ? '地区未提供' : a.realm}';
+    '${a.uid.isEmpty ? '身份未验证' : AccountContacts.redactLabel(a.uid)} · ${a.realm.isEmpty ? '地区未提供' : a.realm}';
 String _unit(Map value) =>
     value['unit'] is String && (value['unit'] as String).isNotEmpty
     ? value['unit']

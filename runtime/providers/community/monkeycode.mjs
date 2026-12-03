@@ -8,7 +8,7 @@ export function monkeycode({ request, amount, today }) {
   return {
     async identity() {
       const { user } = await api('status')
-      return { id: user?.id, name: user?.nickname }
+      return { id: user?.id, name: user?.nickname, phone: user?.phone, email: user?.email }
     },
     async usage() {
       const wallet = await api('wallet')

@@ -17,7 +17,7 @@ export function quwork({ request, amount, today }) {
   return {
     async identity() {
       const info = await api('self')
-      return { id: info.id ?? info.uid, name: info.display_name || info.username }
+      return { id: info.id ?? info.uid, name: info.display_name || info.username, phone: info.phone || info.mobile, email: info.email }
     },
     async usage() {
       const info = await api('self'), entitlement = info.points_entitlement

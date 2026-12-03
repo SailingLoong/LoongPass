@@ -5153,6 +5153,18 @@ const makePlugin = (site) => async ({ client }) => {
     },
     auth: {
       provider: site.id,
+      async accountProfile(auth) {
+        const response = await fetch(site.hosts.auth + "/cloudide/api/v3/trae/GetUserInfo", {
+          method: "POST", redirect: "error", signal: AbortSignal.timeout(8000),
+          headers: { "Content-Type": "application/json", "X-Cloudide-Token": auth.access },
+          body: JSON.stringify({ ReqSource: "IDE", IDEVersion: site.ideVersion }),
+        })
+        if (!response.ok) return null
+        const body = await response.json()
+        if (body.ResponseMetadata?.Error) return null
+        const user = body.Result
+        return { uid: user?.UserID, phone: user?.NonPlainTextMobile, email: user?.NonPlainTextEmail }
+      },
       usage,
       checkin: (getAuth) => checkin(getAuth),
       ...(site.checkin ? { checkinStatus: (getAuth) => checkin(getAuth, true) } : {}),
