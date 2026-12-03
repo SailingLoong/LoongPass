@@ -1,5 +1,20 @@
+diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
+index af3d3a0..ca97108 100644
+--- a/runtime/vendor/magpie/host.js
++++ b/runtime/vendor/magpie/host.js
+@@ -3069,7 +3069,9 @@ async function authorize({ provider, method, inputs, account, proxy, context },
+   // opened (not OpenCode's) is a page the plugin's own CLI opened already:
+   // Grok Build's `grok login` opens it on macOS and Windows, and magpie's
+   // opening it too showed it twice (andyfmyth on X)
+-  return { ok: true, session, url: a.url ?? "", instructions: a.instructions ?? "", method: a.method, opened: a.opened === true }
++  return { ok: true, session, url: a.url ?? "", instructions: a.instructions ?? "", method: a.method, opened: a.opened === true,
++    ...(Number.isSafeInteger(a.deviceCodeExpiresAt) && a.deviceCodeExpiresAt > 0 && a.deviceCodeExpiresAt <= 8640000000000000
++      ? { deviceCodeExpiresAt: a.deviceCodeExpiresAt } : {}) }
+ }
+
+ // failed is a sign-in's failure, with why, where the plugin tells it
 diff --git a/runtime/vendor/plugins/minimax/index.mjs b/runtime/vendor/plugins/minimax/index.mjs
-index b344ed8..6ef653d 100644
+index b344ed8..8192fab 100644
 --- a/runtime/vendor/plugins/minimax/index.mjs
 +++ b/runtime/vendor/plugins/minimax/index.mjs
 @@ -23,7 +23,7 @@ const AUDIENCE = "agent-backend"
@@ -33,6 +48,22 @@ index b344ed8..6ef653d 100644
      intervalMs: byUser && interval !== undefined ? interval : (interval ?? 5) * 1000,
    }
  }
+@@ -1283,6 +1285,7 @@ function makePlugin(site) {
+               const d = await startDevice(site)
+               return {
+                 url: d.url,
++                deviceCodeExpiresAt: d.deadline,
+                 instructions: `Sign in to ${site.name} in the browser and confirm the code ${d.userCode}; this finishes by itself.`,
+                 method: "auto",
+                 async callback() {
+@@ -1305,6 +1308,7 @@ function makePlugin(site) {
+                       ...(who.name ? { name: who.name } : {}),
+                     }
+                   } catch (e) {
++                    if (e?.code === "expired_token") return { type: "failed", error: "authorization_code_expired" }
+                     return { type: "failed", error: `${site.name} sign-in: ${e?.message ?? e}` }
+                   }
+                 },
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
 index 88d797a..2e7d3de 100644
 --- a/runtime/vendor/plugins/trae/index.mjs

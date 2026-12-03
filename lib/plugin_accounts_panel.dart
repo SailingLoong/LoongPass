@@ -795,7 +795,8 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
                     ? () => _activate(selected)
                     : null,
               ),
-          if (_pendingActions.isNotEmpty) const FProgress(),
+          if (_pendingActions.any((action) => action != _PanelAction.authorize))
+            const FProgress(),
           if (_messages.values.lastOrNull case final message?)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),

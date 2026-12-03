@@ -68,7 +68,17 @@ class PluginSignInDialog extends StatefulWidget {
   State<PluginSignInDialog> createState() => _PluginSignInDialogState();
 }
 
-enum _Step { preparing, select, starting, prompt, key, code, waiting, failed }
+enum _Step {
+  preparing,
+  select,
+  starting,
+  prompt,
+  key,
+  code,
+  waiting,
+  expired,
+  failed,
+}
 
 class _PluginSignInDialogState extends State<PluginSignInDialog> {
   static const _channel = filesChannel;
@@ -91,6 +101,24 @@ class _PluginSignInDialogState extends State<PluginSignInDialog> {
     _ => null,
   };
   bool _useLocalDevice = false;
+
+  DateTime? get _codeExpiry {
+    final milliseconds = _authorization?['deviceCodeExpiresAt'];
+    return milliseconds is int
+        ? DateTime.fromMillisecondsSinceEpoch(milliseconds)
+        : null;
+  }
+
+  String _waitingMessage() {
+    final expiry = _codeExpiry;
+    if (expiry == null) return '请在官方页面完成授权，正在等待结果。';
+    final time = [
+      expiry.hour,
+      expiry.minute,
+      expiry.second,
+    ].map((part) => part.toString().padLeft(2, '0')).join(':');
+    return '请在浏览器完成登录。授权码有效至 $time，过期后可在这里获取新码。';
+  }
 
   bool get _selectedDeviceConflict =>
       _target != null &&
@@ -382,11 +410,23 @@ class _PluginSignInDialogState extends State<PluginSignInDialog> {
     try {
       _complete(await _signIn.finish());
     } catch (e) {
-      if (mounted && !_ended)
-        setState(() {
+      if (!mounted || _ended) return;
+      final expired =
+          e is PluginSignInFailure &&
+              e.message == 'authorization_code_expired' ||
+          e is PluginRuntimeFailure &&
+              e.code == 'request_timeout' &&
+              _codeExpiry?.isAfter(DateTime.now()) == false;
+      setState(() {
+        if (expired) {
+          _step = _Step.expired;
+          _authorization = null;
+          _browserError = null;
+        } else {
           _step = _Step.failed;
           _error = _bindingError(e) ?? '官方授权尚未完成或等待已结束，请重新开始。';
-        });
+        }
+      });
     }
   }
 
@@ -464,6 +504,13 @@ class _PluginSignInDialogState extends State<PluginSignInDialog> {
       unawaited(_run(_begin));
     }
   }
+
+  Future<void> _renewCode() => _run(() async {
+    _signIn.cancel();
+    _signIn = PluginSignIn(widget.accounts.runtime, onSaved: _saved);
+    setState(() => _step = _Step.starting);
+    await _begin();
+  });
 
   @override
   void dispose() {
@@ -789,10 +836,12 @@ class _PluginSignInDialogState extends State<PluginSignInDialog> {
                           _entry('官方验证码', secret: true),
                         ],
                         if (_step == _Step.waiting)
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 12),
-                            child: Text('请在官方页面完成授权，正在等待结果。'),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            child: Text(_waitingMessage()),
                           ),
+                        if (_step == _Step.expired)
+                          const Text('授权码已到期。可以先在浏览器完成登录，再获取新码。'),
                         if (_busy ||
                             _step == _Step.waiting ||
                             _step == _Step.preparing)
@@ -836,13 +885,17 @@ class _PluginSignInDialogState extends State<PluginSignInDialog> {
                     onPress: _busy ? null : _register,
                     child: const Text('邀请注册'),
                   ),
-                if (_step == _Step.failed)
+                if (_step == _Step.expired || _step == _Step.failed)
                   FButton(
                     variant: FButtonVariant.primary,
                     size: FButtonSizeVariant.sm,
                     mainAxisSize: MainAxisSize.min,
-                    child: const Text('重新开始'),
-                    onPress: _busy ? null : _restart,
+                    child: Text(_step == _Step.expired ? '获取新授权码' : '重新开始'),
+                    onPress: _busy
+                        ? null
+                        : _step == _Step.expired
+                        ? _renewCode
+                        : _restart,
                   )
                 else if (_step != _Step.waiting &&
                     _step != _Step.starting &&

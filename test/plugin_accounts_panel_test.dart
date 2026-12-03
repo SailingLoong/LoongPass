@@ -29,6 +29,7 @@ import '../lib/managed_app.dart';
 
 class _Runtime implements PluginRuntime {
   final calls = <(String, Map<String, Object?>)>[];
+  final authorization = <String, Object?>{};
   bool auto = false, cancelled = false;
   Completer<Object?>? callback;
   @override
@@ -73,16 +74,17 @@ class _Runtime implements PluginRuntime {
         'method': auto ? 'auto' : 'code',
         'url': 'https://fixture.invalid/authorize',
         'instructions': '请完成官方验证。',
+        ...authorization,
       };
     if (method == 'callback') {
       if (!auto) return {'ok': true, 'account': 'fixture#signed'};
-      callback = Completer<Object?>();
+      final pending = callback = Completer<Object?>();
       cancellation?.then((_) {
         cancelled = true;
-        if (!callback!.isCompleted)
-          callback!.completeError(StateError('Cancelled'));
+        if (!pending.isCompleted)
+          pending.completeError(StateError('Cancelled'));
       });
-      return callback!.future.timeout(timeout);
+      return pending.future.timeout(timeout);
     }
     if (method == 'apiKey') return {'ok': true, 'account': 'fixture#key'};
     throw StateError('Unexpected native operation: $method');
@@ -273,16 +275,17 @@ void main() {
     expect(saved, ['minimax-code-global#one']);
   });
 
-  Future<void> showTraeAccounts(
+  Future<void> showAppAccounts(
     WidgetTester tester,
     _Accounts accounts,
-    _Rewards rewards,
-  ) async {
+    _Rewards rewards, {
+    ManagedApp app = ManagedApp.traeCn,
+  }) async {
     final key = GlobalKey<PluginAccountsPanelState>();
     await tester.pumpWidget(
       DesktopTestApp(
         home: ApplicationDetail(
-          app: ManagedApp.traeCn,
+          app: app,
           tab: ApplicationTab.accounts,
           onTab: (_) {},
           openModel: (_) {},
@@ -291,8 +294,8 @@ void main() {
             key: key,
             accounts: accounts,
             rewards: rewards,
-            providerIds: ManagedApp.traeCn.nativeProviders,
-            title: ManagedApp.traeCn.label,
+            providerIds: app.nativeProviders,
+            title: app.label,
             workspaceHeader: true,
           ),
         ),
@@ -332,7 +335,7 @@ void main() {
       final gate = Completer<void>();
       final rewards = _Rewards(accounts)..refreshGate = gate;
       addTearDown(accounts.dispose);
-      await showTraeAccounts(tester, accounts, rewards);
+      await showAppAccounts(tester, accounts, rewards);
       await tester.tap(find.text('one'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('刷新额度'));
@@ -371,7 +374,7 @@ void main() {
         ..catalogReady = false
         ..refreshGate = gate;
       addTearDown(accounts.dispose);
-      await showTraeAccounts(tester, accounts, _Rewards(accounts));
+      await showAppAccounts(tester, accounts, _Rewards(accounts));
       try {
         await tester.tap(find.text('添加账号'));
         await tester.pump();
@@ -410,6 +413,68 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, null);
   });
+
+  testDesktopWidgets(
+    'MiniMax can issue a fresh code in the same dialog after the browser login takes too long',
+    (tester) async {
+      final runtime = _Runtime()..auto = true;
+      runtime.authorization['deviceCodeExpiresAt'] = DateTime.now()
+          .add(const Duration(minutes: 5))
+          .millisecondsSinceEpoch;
+      final accounts = _Accounts(
+        runtime,
+        providers: {
+          'minimax-code-global': {
+            'methods': [
+              {'type': 'oauth', 'label': 'MiniMax Global'},
+            ],
+          },
+        },
+      );
+      addTearDown(accounts.dispose);
+      final opened = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        if (call.method == 'openExternalHTTPS')
+          opened.add(call.arguments['url'] as String);
+        return null;
+      });
+      await showAppAccounts(
+        tester,
+        accounts,
+        _Rewards(accounts),
+        app: ManagedApp.minimax,
+      );
+      await tester.tap(find.text('添加账号'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+      expect(find.textContaining('授权码有效至').hitTestable(), findsOneWidget);
+      runtime.callback!.complete({
+        'ok': false,
+        'error': 'authorization_code_expired',
+      });
+      await tester.pumpAndSettle();
+      expect(opened, ['https://fixture.invalid/authorize']);
+      expect(find.text('打开授权页面'), findsNothing);
+      runtime.authorization['url'] = 'https://fixture.invalid/fresh';
+      await tester.tap(find.text('获取新授权码'));
+      await tester.pump();
+      await tester.pump();
+      expect(opened, [
+        'https://fixture.invalid/authorize',
+        'https://fixture.invalid/fresh',
+      ]);
+      runtime.callback!.complete({
+        'ok': true,
+        'account': 'minimax-code-global#fresh',
+      });
+      await tester.pumpAndSettle();
+      expect(accounts.saved, 'minimax-code-global#fresh');
+      expect(find.byType(PluginSignInDialog), findsNothing);
+    },
+  );
 
   testDesktopWidgets(
     'successive callbacks reuse the method and apply once to the saved batch',

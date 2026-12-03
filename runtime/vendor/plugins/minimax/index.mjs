@@ -1285,6 +1285,7 @@ function makePlugin(site) {
               const d = await startDevice(site)
               return {
                 url: d.url,
+                deviceCodeExpiresAt: d.deadline,
                 instructions: `Sign in to ${site.name} in the browser and confirm the code ${d.userCode}; this finishes by itself.`,
                 method: "auto",
                 async callback() {
@@ -1307,6 +1308,7 @@ function makePlugin(site) {
                       ...(who.name ? { name: who.name } : {}),
                     }
                   } catch (e) {
+                    if (e?.code === "expired_token") return { type: "failed", error: "authorization_code_expired" }
                     return { type: "failed", error: `${site.name} sign-in: ${e?.message ?? e}` }
                   }
                 },
