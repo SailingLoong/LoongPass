@@ -1,9 +1,13 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/plugin_accounts.dart';
 import '../lib/plugin_credit_balance.dart';
 import '../lib/plugin_model_catalog.dart';
 import '../lib/model_names.dart';
+import '../lib/model_directory_seed.g.dart';
+import '../lib/official_model_directory.dart';
 import '../lib/plugin_model_quota.dart';
 
 final now = DateTime.utc(2026, 11, 15, 2);
@@ -29,6 +33,79 @@ PluginModelGrant grant(
 );
 
 void main() {
+  test('withdrawing a preview ID cannot make its relabelled slot serve the stable release', () {
+    final data = jsonDecode(bundledModelDirectoryJson);
+    data['publishers']['stepfun']['models'].remove('step-5-preview');
+    final directory = OfficialModelDirectory.parse(jsonEncode(data));
+    final models = pluginModelCatalog(
+      [
+        grant('stable', 'workbuddy', [
+          {'id': 'step-5', 'name': 'Step-5'},
+        ]),
+        grant('preview', 'trae-cn', [
+          {'id': 'step-5-preview', 'name': 'Step-5'},
+        ]),
+      ],
+      {
+        'version': 4,
+        'published': {'step-5': true},
+      },
+      now,
+      directory: directory,
+    );
+    expect(
+      models.singleWhere((m) => m.published).bindings.map((b) => b.account.key),
+      ['stable'],
+    );
+    expect(
+      models.singleWhere((m) => !m.official).bindings.single.nativeId,
+      'step-5-preview',
+    );
+  });
+
+  test(
+    'official releases keep WorkBuddy wire IDs and TRAE Preview separate',
+    () {
+      final catalog = pluginModelCatalog(
+        [
+          grant('buddy', 'workbuddy', [
+            {'id': 'glm-5.4', 'name': 'GLM-5.4', 'apiId': 'glm-5.4'},
+            {'id': 'step-5', 'name': 'Step-5', 'apiId': 'step-5'},
+          ]),
+          grant('trae', 'trae-cn', [
+            {
+              'id': 'step-5-preview',
+              'name': 'Step-5',
+              'apiId': 'step-5-preview',
+            },
+            {
+              'id': 'step-5-preview-max',
+              'name': 'Step-5 (Max)',
+              'apiId': 'step-5-preview-max',
+            },
+          ]),
+        ],
+        {
+          'version': 4,
+          'published': {'step-5': true},
+        },
+        now,
+      );
+      expect(
+        {
+          for (final m in catalog.where((m) => m.official))
+            m.id: m.bindings.map((b) => b.native['apiId']).toSet(),
+        },
+        {
+          'glm-5.4': {'glm-5.4'},
+          'step-5': {'step-5'},
+          'step-5-preview': {'step-5-preview', 'step-5-preview-max'},
+        },
+      );
+      expect(catalog.where((m) => m.published).map((m) => m.id), ['step-5']);
+    },
+  );
+
   test('marketplace models group by publisher ID while native bindings keep their wire IDs', () {
     expect(officialModelId('bailucode', {'id': 'bailu-2.8'}), 'bailu-2.8');
     expect(officialModelId('bailucode', {'id': 'yuyu-2.9'}), 'yuyu-2.9');

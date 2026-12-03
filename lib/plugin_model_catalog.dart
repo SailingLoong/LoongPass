@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 
 import 'model_names.dart';
+import 'official_model_directory.dart';
 import 'plugin_accounts.dart';
 import 'plugin_credit_balance.dart';
 import 'plugin_model_quota.dart';
@@ -231,8 +232,9 @@ Map<String, dynamic> upgradeModelRouting(Map settings) {
 List<PluginModel> pluginModelCatalog(
   List<PluginModelGrant> grants,
   Map settings,
-  DateTime now,
-) {
+  DateTime now, {
+  OfficialModelDirectory? directory,
+}) {
   settings = upgradeModelRouting(settings);
   final legacy = settings['legacy'] as Map? ?? {};
   final previous = settings['previous'] as Map? ?? {};
@@ -256,7 +258,7 @@ List<PluginModel> pluginModelCatalog(
           grant.account.zcodeGiftOnly || appUsesGiftOnly(settings, provider);
       final fundingAllowed =
           !giftOnly || (_trialId(native['id']) && _trialId(native['apiId']));
-      final canonical = officialModelId(provider, native);
+      final canonical = officialModelId(provider, native, directory: directory);
       final id = canonical ?? unverifiedModelId(native);
       final oldId = legacyModelId(provider, native);
       final previousId = previousModelId(provider, native);
@@ -292,7 +294,7 @@ List<PluginModel> pluginModelCatalog(
     ...?previousOrder,
     ...previousPublished.keys.whereType<String>(),
   }) {
-    final id = officialModelIdForPreviousKey(key) ?? key;
+    final id = officialModelIdForPreviousKey(key, directory: directory) ?? key;
     if (byId.containsKey(id)) previousTargets.putIfAbsent(key, () => {id});
   }
   final previousIds = <String, Set<String>>{};

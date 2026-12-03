@@ -1,3 +1,5 @@
+import 'official_model_directory.dart';
+
 /// Official API IDs are the stable keys of the model view. Channel IDs remain
 /// on each binding and are the only IDs sent to the supplier host.
 /// Sources checked 2026-11-15:
@@ -123,42 +125,6 @@ final _previousOfficialByKey = {
   for (final id in ['glm-5.1', 'glm-5', 'glm-4.7', 'glm-4.6']) _key(id): id,
 };
 
-// Additional model IDs verified against the model publishers' API docs.
-// Qwen: help.aliyun.com/zh/model-studio/qwen4-max (and qwen4-max-preview)
-// Tencent: cloud.tencent.com/document/product/1823/130051
-// Kimi: kimi.com/code/docs/en/kimi-code/models.html and K2 0905 launch notes
-// Xiaomi: mimo.xiaomi.com/blog/mimo-v2-6-tool-call-repetition
-// StepFun: platform.stepfun.com/cookbook/step-5-tool-calling
-// Spark: xfyun.cn/doc/spark/Spark-X2.5.html
-// Ark: console.volcengine.com/ark/region:cn-beijing/docs/coding-plan-personal-model-release
-final _officialByKey = {
-  _key('qiniu/conatus-free'): 'qiniu/conatus-free',
-  ..._previousOfficialByKey,
-  for (final id in [
-    'doubao-seed-evolving',
-    'doubao-seed-2.1-pro',
-    'doubao-seed-2.1-turbo',
-    'doubao-seed-2.0-code',
-    'doubao-seed-code',
-    'glm-5v-turbo',
-    'hy3',
-    'hy4',
-    'hy4-flash',
-    'hy4-preview',
-    'kimi-for-coding',
-    'kimi-k2-0905-preview',
-    'mimo-v2.5',
-    'mimo-v2.6-flash',
-    'mimo-v2.6-pro',
-    'qwen3-coder-next',
-    'qwen4-max',
-    'qwen4-max-preview',
-    'spark-x2.5',
-    'step-5-preview',
-  ])
-    _key(id): id,
-};
-
 // IDs documented by the pinned supplier packages. They are scoped because a
 // provider's opaque alias says nothing about an identically named other one.
 const _previousQoderAliases = {
@@ -193,84 +159,87 @@ const _previousAliases = {
   'gemini-3-flash': 'gemini-3-flash-preview',
 };
 
-// Match whole names after normalizing presentation and verified aliases.
-final _officialAliasesByKey = {
-  for (final alias in _deepseekFlashAliases) _key(alias): 'deepseek-flash',
-  for (final entry in _previousAliases.entries) _key(entry.key): entry.value,
-  _key('kimi-k2-0905'): 'kimi-k2-0905-preview',
-  _key('kimi-k2.8-preview'): 'kimi-for-coding',
-  _key('qwen4.0-max-preview'): 'qwen4-max-preview',
-};
-
-String? _officialName(String value) {
-  final key = _key(value);
-  return _officialAliasesByKey[key] ?? _officialByKey[key];
-}
-
 String _withoutTraeMode(String id) =>
     id.replaceFirst(RegExp(r'(?:-auto)?-max$|-auto$'), '');
 
-String? _traeModel(String id, String name) {
+String? _traeModel(String id, String name, OfficialModelDirectory directory) {
+  String? resolve(String value) => directory.resolve(value, provider: 'trae');
   final label = name.replaceFirst(RegExp(r'\s+\(max\)$'), '');
-  final base = _withoutTraeMode(id);
-  // TRAE can reuse a Seed config name while changing the advertised model.
+  // TRAE reuses Seed slots; its live label identifies the current generation.
   if (id.startsWith('doubao-') || id == 'doubao_1_6') {
     final seed = label.startsWith('seed-') ? 'doubao-$label' : label;
-    final official = switch (seed) {
-      'doubao-seed-2.1-pro-0915' => 'doubao-seed-2.1-pro',
-      _ => _officialName(seed),
-    };
+    final official = resolve(seed);
     if (official != null) return official;
   }
-  return _officialName(id) ??
-      switch (base) {
-        'deepseek-v4-flash-official' => 'deepseek-flash',
-        'deepseek-v4-pro-official' => 'deepseek-v4-pro',
-        _ => _officialName(base) ?? _officialName(label),
-      };
+  return resolve(id) ?? resolve(_withoutTraeMode(id)) ?? resolve(label);
 }
 
-String? officialModelId(String provider, Map<String, dynamic> model) {
+final _preview = RegExp(
+  r'(?:^|[-._ /])preview(?:$|[-._ /])',
+  caseSensitive: false,
+);
+
+String _catalogId(Map<String, dynamic> model) {
+  final id = model['id'] as String? ?? '';
+  final wire = model['apiId'];
+  return wire is String && _preview.hasMatch(wire) && !_preview.hasMatch(id)
+      ? wire
+      : id;
+}
+
+// A verified alias may explicitly supersede a Preview ID. A channel's
+// cosmetic rename alone cannot turn a preview request into a stable release.
+String _catalogLabel(Map<String, dynamic> model, String id) {
+  final name = (model['name'] as String? ?? '').trim();
+  return _preview.hasMatch(id) && !_preview.hasMatch(name) ? '' : name;
+}
+
+String? officialModelId(
+  String provider,
+  Map<String, dynamic> model, {
+  OfficialModelDirectory? directory,
+}) {
+  final catalog = directory ?? OfficialModelDirectory.bundled;
   final channel = provider.replaceFirst(RegExp(r'-(cn|global)$'), '');
-  final id = (model['id'] as String? ?? '').trim().toLowerCase().replaceFirst(
-    RegExp(r'@\d+[km]$'),
-    '',
-  );
-  final name = (model['name'] as String? ?? '').trim().toLowerCase();
+  String? resolve(String value) => catalog.resolve(value, provider: channel);
+  final id = _catalogId(model)
+      .trim()
+      .toLowerCase()
+      .replaceFirst(RegExp(r'@\d+[km]$'), '');
+  final name = _catalogLabel(model, id).toLowerCase();
   return switch (channel) {
-    'trae' => _traeModel(id, name),
-    // Live labels identify the current model. The rolling Qwen slot has
-    // already served distinct model generations under the same native ID.
+    'trae' => _traeModel(id, name, catalog),
     'qoder' =>
-      _officialName(id) ??
-          _officialName(name) ??
+      resolve(id) ??
+          resolve(name) ??
           (id != 'qmodel_latest' && (name.isEmpty || name == id)
               ? _previousQoderAliases[id]
               : null),
-    'workbuddy' => switch (id.replaceFirst(RegExp(r'-sg$'), '')) {
-      'hy4std' => 'hy4',
-      'hy4flash-free' => 'hy4-flash',
-      final base =>
-        _officialName(base.replaceFirst(RegExp(r'-1m$'), '')) ??
-            _officialName(name),
-    },
+    'workbuddy' =>
+      resolve(
+            id
+                .replaceFirst(RegExp(r'-sg$'), '')
+                .replaceFirst(RegExp(r'-1m$'), ''),
+          ) ??
+          resolve(name),
     'zcode' =>
-      _officialName(id.replaceFirst(RegExp(r'-trial$'), '')) ??
-          _officialName(name),
-    'loomy' => _officialName(id) ?? _officialName(name.split(' (').first),
-    // BAILU publishes its own bailu-* and yuyu-* IDs in the authenticated API catalog.
+      resolve(id.replaceFirst(RegExp(r'-trial$'), '')) ?? resolve(name),
+    'loomy' => resolve(id) ?? resolve(name.split(' (').first),
+    // BAILU supplies its own IDs in its authenticated publisher catalog.
     'bailucode'
         when RegExp(r'^(?:bailu|yuyu)-[a-z0-9]+(?:[.-][a-z0-9]+)*$')
             .hasMatch(id) =>
       id,
-    _ => _officialName(id) ?? _officialName(name),
+    _ => resolve(id) ?? resolve(name),
   };
 }
 
-/// Old v2 fallback keys were derived from display names. Recover an official
-/// identity for an old preference even when that source is temporarily absent.
-String? officialModelIdForPreviousKey(String id) =>
-    _officialName(id.replaceFirst(RegExp(r'-\(max\)$'), ''));
+String? officialModelIdForPreviousKey(
+  String id, {
+  OfficialModelDirectory? directory,
+}) => (directory ?? OfficialModelDirectory.bundled).resolve(
+  id.replaceFirst(RegExp(r'-\(max\)$'), ''),
+);
 
 String legacyModelId(String provider, Map<String, dynamic> model) =>
     _previousOfficialModelId(provider, model, legacy: true) ??
@@ -278,7 +247,7 @@ String legacyModelId(String provider, Map<String, dynamic> model) =>
 
 String previousModelId(String provider, Map<String, dynamic> model) =>
     _previousOfficialModelId(provider, model, legacy: false) ??
-    unverifiedModelId(model);
+    unverifiedModelId(model, historical: true);
 
 String? _previousOfficialModelId(
   String provider,
@@ -315,13 +284,19 @@ String? _previousOfficialModelId(
 /// A supplier's complete display name groups its accounts even when the
 /// underlying official API model has not been identified. Native IDs remain
 /// on the bindings, and this fallback never claims an official model mapping.
-String unverifiedModelId(Map<String, dynamic> model) {
-  final name = (model['name'] as String? ?? '').trim();
+String unverifiedModelId(
+  Map<String, dynamic> model, {
+  bool historical = false,
+}) {
+  final native = historical ? model['id'] as String : _catalogId(model);
+  final name = historical
+      ? (model['name'] as String? ?? '').trim()
+      : _catalogLabel(model, native);
   final id = Uri.encodeComponent(
-    (name.isEmpty ? model['id'] as String : name)
-        .trim()
-        .toLowerCase()
-        .replaceAll(RegExp(r'\s+'), '-'),
+    (name.isEmpty ? native : name).trim().toLowerCase().replaceAll(
+      RegExp(r'\s+'),
+      '-',
+    ),
   );
   return id == 'auto' ? 'model-auto' : id;
 }
