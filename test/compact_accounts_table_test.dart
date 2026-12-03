@@ -94,6 +94,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       final today = DateTime.now();
       final expiry = DateTime(today.year, today.month, today.day + 2, 18, 45);
+      final confirmedAt = DateTime(2026, 11, 13, 9, 30);
       await tester.pumpWidget(
         DesktopTestApp(
           home: Scaffold(
@@ -107,12 +108,12 @@ void main() {
                     balance: '3899.96 credits',
                     status: '已保存',
                     details: const Text('明细'),
-                    credits: CreditSummary(3899.96, 3800, DateTime.now(), [
+                    credits: CreditSummary(3899.96, 3800, confirmedAt, [
                       CreditExpiry(expiry, 99.96),
                     ]),
                     receipt: ClaimReceipt(
                       amount: 100,
-                      confirmedAt: DateTime(2026, 11, 13, 9, 30),
+                      confirmedAt: confirmedAt,
                     ),
                   ),
                 ],
@@ -128,7 +129,8 @@ void main() {
       await tester.tap(find.byKey(const Key('account-one')));
       await tester.pumpAndSettle();
       expect(find.textContaining('18:45'), findsOneWidget);
-      expect(find.textContaining('09:30'), findsOneWidget);
+      expect(find.textContaining(RegExp(r'09:30$')), findsOneWidget);
+      expect(find.textContaining('09:30 查询'), findsOneWidget);
       expect(find.text('99.96 积分'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
