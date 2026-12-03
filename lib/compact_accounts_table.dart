@@ -190,71 +190,53 @@ class CompactAccountsTableState extends State<CompactAccountsTable> {
             ),
           WorkspaceList([
             for (final row in rows)
-              Column(
+              WorkspaceRow(
+                row.label,
                 key: ValueKey('account-${row.id}'),
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  WorkspaceRow(
-                    row.label,
-                    open: () => _details(row.id),
-                    marker: _source == null
-                        ? const WorkspaceMarker(FLucideIcons.userRound)
-                        : Image.asset(
-                            _source!.app.iconAsset,
-                            width: 28,
-                            height: 28,
-                          ),
-                    subtitle: [
-                      if (row.plan?.isNotEmpty == true) row.plan!,
-                      ?row.authorizationLabel,
-                      ?row.modelStatus,
-                    ].join(' · '),
-                    end: Wrap(
-                      spacing: 5,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        if (row.resolution case final action?)
-                          WorkspaceAction(
-                            action.label,
-                            action.run,
-                            showRewardNotice:
-                                row.rewardAction?.label == action.label,
-                          )
-                        else if (row.rewardAction case final reward?)
-                          WorkspaceAction(
-                            reward.label,
-                            reward.run,
-                            showRewardNotice: true,
-                          ),
-                        if (row.onActivate != null)
-                          WorkspaceAction(
-                            '切换客户端账号',
-                            row.activationEnabled ? row.onActivate : null,
-                          )
-                        else if (row.rewardAction == null &&
-                            row.resolution == null)
-                          WorkspaceAction(
-                            '账号详情',
-                            () => _details(row.id),
-                            link: true,
-                          ),
-                      ],
-                    ),
-                  ),
-                  if (row.modelAccess case final modelAccess?)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      child: FAccordion(
-                        children: [
-                          FAccordionItem(
-                            title: const Text('管理此账号的模型'),
-                            child: modelAccess,
-                          ),
-                        ],
+                open: () => _details(row.id),
+                marker: _source == null
+                    ? const WorkspaceMarker(FLucideIcons.userRound)
+                    : Image.asset(
+                        _source!.app.iconAsset,
+                        width: 28,
+                        height: 28,
                       ),
-                    ),
-                ],
+                subtitle: [
+                  if (row.plan?.isNotEmpty == true) row.plan!,
+                  ?row.authorizationLabel,
+                  ?row.modelStatus,
+                ].join(' · '),
+                end: Wrap(
+                  spacing: 5,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (row.resolution case final action?)
+                      WorkspaceAction(
+                        action.label,
+                        action.run,
+                        showRewardNotice:
+                            row.rewardAction?.label == action.label,
+                      )
+                    else if (row.rewardAction case final reward?)
+                      WorkspaceAction(
+                        reward.label,
+                        reward.run,
+                        showRewardNotice: true,
+                      ),
+                    if (row.onActivate != null)
+                      WorkspaceAction(
+                        '切换客户端账号',
+                        row.activationEnabled ? row.onActivate : null,
+                      )
+                    else if (row.rewardAction == null && row.resolution == null)
+                      WorkspaceAction(
+                        '账号详情',
+                        () => _details(row.id),
+                        link: true,
+                      ),
+                  ],
+                ),
               ),
             if (rows.isEmpty)
               WorkspaceRow(

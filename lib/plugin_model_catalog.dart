@@ -23,17 +23,9 @@ enum AutoRoutingPriority {
 }
 
 class PluginModelGrant {
-  PluginModelGrant(
-    this.account,
-    this.token,
-    this.enabled, {
-    this.selectedModels,
-  });
+  PluginModelGrant(this.account, this.token, this.enabled);
   final PluginAccount account;
   final String token;
-
-  /// Null keeps the existing broad grant and its per-model exclusions.
-  final Set<String>? selectedModels;
   final bool enabled;
   bool get authorizationRequired =>
       !account.active || account.error == 'authorization_required';
@@ -44,7 +36,6 @@ class PluginModelBinding {
   PluginModelBinding(
     this.grant,
     this.native,
-    this.participates,
     this.quota, {
     this.appAllowsModel = true,
     this.fundingAllowed = true,
@@ -52,8 +43,8 @@ class PluginModelBinding {
   });
   final PluginModelGrant grant;
   final Map<String, dynamic> native;
-  final bool participates, appAllowsModel, fundingAllowed, onlyGiftFunds;
-  bool get enabled => participates && appAllowsModel && fundingAllowed;
+  final bool appAllowsModel, fundingAllowed, onlyGiftFunds;
+  bool get enabled => appAllowsModel && fundingAllowed;
   final PluginModelQuota quota;
   PluginAccount get account => grant.account;
   String get nativeId => native['id'];
@@ -203,29 +194,33 @@ bool supportedNativeModel(Map<String, dynamic> model) {
       (outputs is! List || !outputs.contains('video'));
 }
 
-/// Keep the original per-alias choices until explicitly overridden. The legacy
-/// snapshot also covers accounts whose model catalog is temporarily unavailable.
+const modelRoutingVersion = 5;
+
+/// Keep historical publication and ordering, including models currently offline.
 Map<String, dynamic> upgradeModelRouting(Map settings) {
   final saved = Map<String, dynamic>.from(jsonDecode(jsonEncode(settings)));
-  if (saved['version'] == 4) return saved;
   final Map<String, dynamic> routing;
-  if (saved['version'] == 3) {
-    routing = saved;
-  } else if (saved['version'] == 2) {
-    routing = {'legacy': saved.remove('legacy') ?? {}, 'previous': saved};
-  } else {
-    routing = {'legacy': saved};
+  switch (saved['version']) {
+    case modelRoutingVersion:
+      return saved;
+    case 4:
+    case 3:
+      routing = saved;
+    case 2:
+      routing = {'legacy': saved.remove('legacy') ?? {}, 'previous': saved};
+    default:
+      routing = {'legacy': saved};
   }
-  // Oldest per-alias choices still govern the individual account bindings.
-  // Later model-wide Auto preferences never represented explicit publication.
   for (final layer in [
     routing,
     if (routing['previous'] is Map) routing['previous'] as Map,
+    if (routing['legacy'] is Map) routing['legacy'] as Map,
   ]) {
+    layer.remove('accounts');
     layer.remove('models');
     layer.remove('defaultModelEnabled');
   }
-  routing['version'] = 4;
+  routing['version'] = modelRoutingVersion;
   return routing;
 }
 
@@ -235,7 +230,9 @@ List<PluginModel> pluginModelCatalog(
   DateTime now, {
   OfficialModelDirectory? directory,
 }) {
-  settings = upgradeModelRouting(settings);
+  if (settings['version'] != modelRoutingVersion) {
+    settings = upgradeModelRouting(settings);
+  }
   final legacy = settings['legacy'] as Map? ?? {};
   final previous = settings['previous'] as Map? ?? {};
   final previousPublished = previous['published'] as Map? ?? {};
@@ -264,13 +261,6 @@ List<PluginModel> pluginModelCatalog(
       final previousId = previousModelId(provider, native);
       legacyTargets.putIfAbsent(oldId, () => {}).add(id);
       previousTargets.putIfAbsent(previousId, () => {}).add(id);
-      final oldEnabled = legacy['models']?[oldId] != false;
-      final accountEnabled =
-          grant.selectedModels?.contains(id) ??
-          settings['accounts']?[id]?[grant.account.key] ??
-          previous['accounts']?[previousId]?[grant.account.key] ??
-          (legacy['accounts']?[oldId]?[grant.account.key] != false &&
-              oldEnabled);
       if (canonical != null) official.add(id);
       names[id] = canonical ?? native['name'] as String? ?? native['id'];
       byId
@@ -279,7 +269,6 @@ List<PluginModel> pluginModelCatalog(
             PluginModelBinding(
               grant,
               native,
-              accountEnabled,
               pluginModelQuota(usage, native['id'], now),
               appAllowsModel: appModelAllowed(settings, provider, id),
               fundingAllowed: fundingAllowed,

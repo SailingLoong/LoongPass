@@ -13,13 +13,11 @@ class AccountModelPermissions extends StatelessWidget {
     required this.service,
     required this.account,
     this.openModel,
-    required this.reauthorize,
     this.openAppModels,
   });
   final PluginModelService service;
   final PluginAccount account;
   final ValueChanged<String>? openModel;
-  final VoidCallback reauthorize;
   final VoidCallback? openAppModels;
 
   @override
@@ -51,11 +49,7 @@ class AccountModelPermissions extends StatelessWidget {
             WorkspaceRow(
               '用于本机模型',
               marker: const WorkspaceMarker(FLucideIcons.keyRound),
-              subtitle: grant.selectedModels != null && grant.enabled
-                  ? '已允许此账号参与所选模型'
-                  : grant.enabled
-                  ? '已允许此账号提供模型'
-                  : '尚未授权，可在下方逐个开通模型',
+              subtitle: grant.enabled ? '按应用开放范围提供模型' : '未启用模型调用',
               end: AccountGrantAction(service, grant),
             ),
           ]),
@@ -68,20 +62,19 @@ class AccountModelPermissions extends StatelessWidget {
             ),
           ]),
           if (isZcode) ...[
-            ApplicationFundingRule(service, summary: true),
             WorkspaceList([
               WorkspaceRow(
-                account.zcodeGiftOnly ? '此账号仅用赠送' : '此账号跟随应用',
+                account.zcodeGiftOnly ? '此账号仅用赠送额度' : '账号额度跟随应用',
                 subtitle:
-                    '当前生效 · ${gift || account.zcodeGiftOnly ? giftFundsLabel : personalFundsLabel}',
+                    '应用额度范围 · ${gift ? giftFundsLabel : personalFundsLabel}',
                 marker: const WorkspaceMarker(FLucideIcons.userRound),
                 end: AccountFundingChoice(service, account),
               ),
             ]),
           ],
           WorkspaceSectionTitle(
-            '逐个模型的参与设置',
-            action: openAppModels == null ? null : '查看应用开放范围',
+            '此账号适配的模型',
+            action: openAppModels == null ? null : '管理开放模型',
             onAction: openAppModels,
           ),
           WorkspaceList([
@@ -98,13 +91,6 @@ class AccountModelPermissions extends StatelessWidget {
                     marker: const WorkspaceMarker(FLucideIcons.layers),
                     open: openModel == null ? null : () => openModel!(m.id),
                     subtitle: modelSourceStatus(m, bindings),
-                    end: ModelAccountAction(
-                      service,
-                      m,
-                      account,
-                      onReauthorize: reauthorize,
-                      key: ValueKey((account.registration, m.id)),
-                    ),
                   );
                 },
               ),

@@ -30,104 +30,101 @@ PluginAccount identity(
 
 void main() {
   test(
-    'undo restores a dormant grant and keeps an independently selected model',
+    'old and new accounts use their regional app model list after restart',
     () async {
+      const ids = ['deepseek-flash', 'MiniMax-M3'];
       final accounts = WorkspaceFixtureAccounts();
-      final a = identity('qoder-cn', 'primary', [
-        'deepseek-flash',
-        'MiniMax-M3',
-      ]);
+      final first = identity('trae-cn', 'first', ids);
+      final second = identity('trae-cn', 'second', ids);
+      final off = identity('trae-cn', 'off', ids);
+      final other = identity('workbuddy', 'other', ids);
       accounts.accounts
         ..clear()
-        ..add(a);
-      final service = PluginModelService(
+        ..addAll([first, second, off, other]);
+      final store = MemoryAccountStore('app-scope')
+        ..data = {
+          'version': 4,
+          'grants': {
+            for (final a in accounts.accounts)
+              a.key: {
+                'registrationId': a.registrationId,
+                'enabled': a != off,
+                'token': 'fixture-${a.key}',
+                if (a == first || a == off) 'selectedModels': ['MiniMax-M3'],
+              },
+            'absent': {
+              'selectedModels': ['MiniMax-M3'],
+              'enabled': false,
+            },
+          },
+          'routing': {
+            'version': 4,
+            'published': {for (final id in ids) id: true},
+            'applications': {
+              'trae-cn': {
+                'models': {'MiniMax-M3': false},
+              },
+            },
+            'accounts': {
+              'deepseek-flash': {'second': false},
+            },
+            'previous': {
+              'accounts': {
+                'deepseek-flash': {'other': false},
+              },
+            },
+            'legacy': {
+              'models': {'deepseek-flash': false},
+            },
+          },
+        };
+      var service = PluginModelService(
         accounts: accounts,
-        store: MemoryAccountStore('undo'),
+        store: store,
         port: 0,
       );
       await service.start();
-      addTearDown(service.close);
-      await service.enable(a.key, true);
-      final token = service.grants.single.token;
-      await service.enable(a.key, false);
-      final undo = await service.setSourceParticipation(
-        'deepseek-flash',
-        a.registration,
-        true,
+      addTearDown(() => service.close());
+      Set<String> sources(String model) => {
+        for (final b
+            in service.catalog.singleWhere((m) => m.id == model).bindings)
+          if (b.available) b.account.key,
+      };
+      expect(sources('deepseek-flash'), {'first', 'second', 'other'});
+      expect(sources('MiniMax-M3'), {'other'});
+      expect(MagpieModelRouting(service.catalog).accountModels.keys.toSet(), {
+        'first',
+        'second',
+        'other',
+      });
+      expect(
+        store.data['grants']['absent'].containsKey('selectedModels'),
+        isFalse,
       );
-      expect(service.grants.single.selectedModels, {'deepseek-flash'});
-      await undo();
-      expect(service.grants.single.enabled, isFalse);
-      expect(service.grants.single.selectedModels, isNull);
-      expect(service.grants.single.token, token);
-      final revert = await service.setSourceParticipation(
-        'deepseek-flash',
-        a.registration,
-        true,
-      );
-      await service.setSourceParticipation('MiniMax-M3', a.registration, true);
-      await revert();
-      expect(service.grants.single.enabled, isTrue);
-      expect(service.grants.single.selectedModels, {'MiniMax-M3'});
+      expect(store.data['grants']['first']['token'], 'fixture-first');
+      expect(store.data['routing'].containsKey('accounts'), isFalse);
+      expect(store.data['routing']['previous']?['accounts'], isNull);
+      expect(store.data['routing']['legacy']?['models'], isNull);
+      await service.close();
+      final revision = store.revision;
+      final added = identity('trae-cn', 'added', ids);
+      accounts.accounts.add(added);
+      service = PluginModelService(accounts: accounts, store: store, port: 0);
+      await service.start();
+      expect(store.revision, revision);
+      expect(sources('deepseek-flash'), {'first', 'second', 'other'});
+      await service.enable(added.key, true);
+      expect(sources('deepseek-flash'), {'first', 'second', 'other', 'added'});
+      expect(sources('MiniMax-M3'), {'other'});
+      await service.setAppModel('trae-cn', 'deepseek-flash', false);
+      expect(sources('deepseek-flash'), {'other'});
+      expect(service.grants.where((g) => g.enabled).length, 4);
+      await service.setAppModel('trae-cn', 'MiniMax-M3', true);
+      expect(sources('MiniMax-M3'), {'first', 'second', 'other', 'added'});
     },
   );
-  test('a first single-model grant is atomic, registration-bound and closed to future discoveries', () async {
-    final accounts = WorkspaceFixtureAccounts();
-    final a = identity('qoder-cn', 'account-one', [
-      'deepseek-flash',
-      'MiniMax-M3',
-    ]);
-    accounts.accounts
-      ..clear()
-      ..add(a);
-    final store = MemoryAccountStore('scope');
-    final service = PluginModelService(
-      accounts: accounts,
-      store: store,
-      port: 0,
-    );
-    await service.start();
-    addTearDown(service.close);
-    await service.setModelPublished('deepseek-flash', true);
-    await service.setModelPublished('MiniMax-M3', true);
-    store.beforeWrite = () => Future.error(StateError('storage unavailable'));
-    await expectLater(
-      service.setModelAccountEnabled('deepseek-flash', a.key, true),
-      throwsStateError,
-    );
-    expect(service.grants.single.enabled, isFalse);
-    store.beforeWrite = null;
-    await Future.wait([
-      for (var i = 0; i < 2; i++)
-        service.setModelAccountEnabled('deepseek-flash', a.key, true),
-    ]);
-    final original = service.grants.single.token;
-    expect(original, isNotEmpty);
-    a.models.add({'id': 'glm-5.3', 'apiId': 'glm-5.3'});
-    await service.setModelPublished('glm-5.3', true);
-    Set<String> routed() =>
-        MagpieModelRouting(service.catalog).groups.entries
-            .where((e) => e.key != MagpieModelRouting.autoGroupId)
-            .map((e) => e.value.name)
-            .toSet();
-    expect(routed(), {'deepseek-flash'});
-    await service.setModelAccountEnabled('MiniMax-M3', a.key, true);
-    expect(routed(), {'deepseek-flash', 'MiniMax-M3'});
-    await service.setModelAccountEnabled('deepseek-flash', a.key, false);
-    expect(routed(), {'MiniMax-M3'});
-    expect(service.grants.single.token, original);
-    final reopened = PluginModelService(
-      accounts: accounts,
-      store: store,
-      port: 0,
-    );
-    await reopened.start();
-    addTearDown(reopened.close);
-    expect(reopened.grants.single.selectedModels, {'MiniMax-M3'});
-    a.facts['registrationId'] = 'replacement';
-    expect(reopened.grants.single.enabled, isFalse);
-  });
-  test('regional model and ZCode funding restrictions preserve legacy account choices and publications', () async {
+
+  test('regional model policy respects personal ZCode funding limits and publication', () async {
     final accounts = WorkspaceFixtureAccounts();
     const trial = 'GLM-5.3-Flash-Trial', ordinary = 'GLM-5.3-Flash';
     final main = identity('zcode', 'main', [trial, ordinary, 'GLM-5.3']);
@@ -174,10 +171,10 @@ void main() {
         .map((b) => b.account.key)
         .toSet();
     expect(available('glm-5.3'), {'main', 'other'});
-    expect(available('glm-5.3-flash'), {'main'});
+    expect(available('glm-5.3-flash'), {'main', 'backup'});
     await service.setAppGiftOnly(true);
     expect(available('glm-5.3'), {'other'});
-    expect(available('glm-5.3-flash'), {'main'});
+    expect(available('glm-5.3-flash'), {'main', 'backup'});
     await service.setAppModel('qoder-cn', 'glm-5.3', false);
     expect(available('glm-5.3'), isEmpty);
     expect(

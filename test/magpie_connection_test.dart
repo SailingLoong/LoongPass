@@ -122,12 +122,9 @@ void main() {
         return 'LOONGPASS_OK';
       },
     );
-    final b = PluginModelBinding(
-      grant,
-      {'id': 'glm-5.3-trial'},
-      true,
-      pluginModelQuota(null, 'glm-5.3-trial', DateTime(2026, 11, 25)),
-    );
+    final b = PluginModelBinding(grant, {
+      'id': 'glm-5.3-trial',
+    }, pluginModelQuota(null, 'glm-5.3-trial', DateTime(2026, 11, 25)));
     expect(await client.testClaudeSource(b), isTrue);
     expect(calls, [
       ['status', '--json'],
