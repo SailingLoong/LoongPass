@@ -79,6 +79,10 @@ void main() {
     expect(read('ECONNREFUSED: Unable to connect', 502).failureReason, contains('连接被拒绝'));
     expect(read('LoongPass did not stream: unexpected reply: {"code":0,"msg":"","logid":"private"}', 502).failureReason,
         contains('客户端版本'));
+    expect(read('an empty reply: the whole output spent on reasoning', 502).failureReason,
+        '思考用尽输出额度，未返回正文');
+    expect(read('Too many requests for this free model', 502).failureReason,
+        '上游限制了请求频率');
     expect(read('unrecognized private value', 502).failureReason, 'HTTP 502');
     expect(read('', 499).status, '已取消');
     expect(read('', 200).failureReason, isNull);

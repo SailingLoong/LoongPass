@@ -56,8 +56,9 @@ class LedgerCall {
     this.finalAttempt,
     this.status,
     this.credits,
-    this.client, {this.failureReason}
-  );
+    this.client, {
+    this.failureReason,
+  });
   final DateTime at;
   final String model, account, requested, status, client;
   final int input, output;
@@ -88,6 +89,14 @@ class LedgerCall {
     if (text.contains('insufficient balance') || text.contains('active limited quota') ||
         text.contains('额度已用尽')) return '上游账号额度不足';
     if (text.contains('not a multimodal model')) return '上游本次选中的模型不支持图片';
+    if (text.contains('whole output spent on reasoning') ||
+        text.contains('whole output went on reasoning')) {
+      return '思考用尽输出额度，未返回正文';
+    }
+    if (text.contains('too many requests') || text.contains('频率限制')) {
+      return '上游限制了请求频率';
+    }
+    if (text.contains('模型服务当前繁忙')) return '上游模型服务繁忙';
     if (status == 429) return '上游限流或额度受限（HTTP 429）';
     if (text.contains('no_provider_error') || text.contains('模型服务暂时不可用')) return '上游暂无可用的模型服务';
     if (text.contains('native_runtime_unavailable')) return '本机原生插件未能完成请求';
