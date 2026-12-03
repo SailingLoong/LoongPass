@@ -283,12 +283,8 @@ void main() {
         await bridge.close();
         await bridgeDir.delete(recursive: true);
       }
-      // Reading either side of the many-to-many view uses the same grants.
-      await service.setModelAccountEnabled(
-        'deepseek-flash',
-        'fixture#a',
-        false,
-      );
+      // A regional app policy applies to discovery and admission for both grants.
+      await service.setAppModel('fixture', 'deepseek-flash', false);
       expect(
         (await request('/plugin/fetch', body: envelope('chat/completions'))).$1,
         429,
@@ -297,9 +293,9 @@ void main() {
         service.catalog
             .singleWhere((m) => m.id == 'deepseek-flash')
             .availableAccounts,
-        1,
+        0,
       );
-      await service.setModelAccountEnabled('deepseek-flash', 'fixture#a', true);
+      await service.setAppModel('fixture', 'deepseek-flash', true);
       accounts.authorizationError = 'authorization_required';
       expect(
         (await request('/plugin/fetch', body: envelope('chat/completions'))).$1,

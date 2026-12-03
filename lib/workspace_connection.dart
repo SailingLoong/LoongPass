@@ -81,6 +81,23 @@ class _ConnectionSteps extends StatelessWidget {
       );
   }
 
+  Widget _sourceAction(PluginModelBinding binding) {
+    final account = binding.account;
+    if (binding.grant.authorizationRequired && page.reauthorize != null) {
+      return WorkspaceAction('重新授权', () => page.reauthorize!(account));
+    }
+    if (!binding.appAllowsModel && page.openAppModels != null) {
+      return WorkspaceAction(
+        '管理开放模型',
+        () => page.openAppModels!(account.provider),
+      );
+    }
+    if (page.openAccount != null) {
+      return WorkspaceAction('查看账号', () => page.openAccount!(account));
+    }
+    return WorkspaceAction('查看来源', page.openModels);
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = page.application, connection = app.connection;
@@ -97,7 +114,6 @@ class _ConnectionSteps extends StatelessWidget {
             .where(
               (s) =>
                   !s.b.grant.enabled ||
-                  !s.b.participates ||
                   !s.b.appAllowsModel ||
                   s.b.grant.authorizationRequired ||
                   !s.b.fundingAllowed,
@@ -162,14 +178,7 @@ class _ConnectionSteps extends StatelessWidget {
                   sync
                       ? null
                       : !source && next != null
-                      ? ModelAccountAction(
-                          vm.service,
-                          next.model,
-                          next.b.account,
-                          onReauthorize: page.reauthorize == null
-                              ? null
-                              : () => page.reauthorize!(next.b.account),
-                        )
+                      ? _sourceAction(next.b)
                       : !source
                       ? WorkspaceAction(
                           catalog.isEmpty ? '添加账号' : '查看来源',

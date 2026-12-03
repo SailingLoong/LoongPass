@@ -191,15 +191,14 @@ void main() {
     );
   });
 
-  test('versioned preferences retain missing catalogs and prioritize explicit choices', () {
-    final legacy = {
-      'models': {'glm-5.3': false},
+  test('retired account and alias choices leave historical order and publication intact', () {
+    final saved = upgradeModelRouting({
       'accounts': {
-        'trae-cn/glm-5.3-max': {'cn': false},
+        'glm-5.3': {'cn': false},
       },
+      'models': {'trae-cn/glm-5.3-max': false},
       'order': ['trae-cn/glm-5.3-max', 'glm-5.3'],
-    };
-    final saved = upgradeModelRouting(legacy);
+    });
     expect(pluginModelCatalog([], saved, now), isEmpty);
     final grants = [
       grant('cn', 'trae-cn', [
@@ -207,82 +206,14 @@ void main() {
         {'id': 'glm-5.3-max'},
       ]),
     ];
-    final restored = pluginModelCatalog(grants, saved, now).single;
-    expect(restored.published, isFalse);
-    expect(restored.availableAccounts, 0);
-    expect(saved['legacy'], legacy);
-    saved['published'] = {'glm-5.3': true};
-    final enabled = pluginModelCatalog(grants, saved, now).single;
-    expect(enabled.availableAccounts, 0);
-    saved['accounts'] = {
-      'glm-5.3': {'cn': true},
-    };
-    expect(
-      pluginModelCatalog(
-        grants,
-        saved,
-        now,
-      ).single.bindings.every((b) => b.enabled),
-      isTrue,
-    );
-    saved['published'] = {'glm-5.3': false};
-    expect(pluginModelCatalog(grants, saved, now).single.published, isFalse);
+    final model = pluginModelCatalog(grants, saved, now).single;
+    expect(model.published, isFalse);
+    expect(model.bindings.where((b) => b.available).map((b) => b.nativeId), [
+      'glm-5.3',
+      'glm-5.3-max',
+    ]);
+    expect(saved['legacy']['order'], ['trae-cn/glm-5.3-max', 'glm-5.3']);
   });
-
-  test(
-    'legacy alias participation survives grouping and explicit new choices',
-    () {
-      final grants = [
-        grant('cn', 'trae-cn', [
-          {'id': 'glm-5.3'},
-          {'id': 'glm-5.3-max'},
-        ]),
-      ];
-      for (final (disabled, enabled) in [
-        ('trae-cn/glm-5.3-max', 'glm-5.3'),
-        ('glm-5.3', 'trae-cn/glm-5.3-max'),
-      ]) {
-        final settings = {
-          'models': {disabled: false, enabled: true},
-        };
-        final model = pluginModelCatalog(grants, settings, now).single;
-        expect(model.published, isFalse);
-        expect(model.availableAccounts, 1);
-        expect(model.bindings.where((b) => b.enabled).map((b) => b.nativeId), [
-          disabled == 'glm-5.3' ? 'glm-5.3-max' : 'glm-5.3',
-        ]);
-        final retained = upgradeModelRouting(settings)
-          ..['published'] = {'glm-5.3': true};
-        expect(
-          pluginModelCatalog(
-            grants,
-            retained,
-            now,
-          ).single.bindings.where((b) => b.enabled).map((b) => b.nativeId),
-          model.bindings.where((b) => b.enabled).map((b) => b.nativeId),
-        );
-      }
-      final allDisabled = upgradeModelRouting({
-        'models': {'glm-5.3': false, 'trae-cn/glm-5.3-max': false},
-      });
-      expect(
-        pluginModelCatalog(grants, allDisabled, now).single.published,
-        isFalse,
-      );
-      allDisabled['published'] = {'glm-5.3': true};
-      expect(
-        pluginModelCatalog(grants, allDisabled, now).single.availableAccounts,
-        0,
-      );
-      allDisabled['accounts'] = {
-        'glm-5.3': {'cn': true},
-      };
-      expect(
-        pluginModelCatalog(grants, allDisabled, now).single.availableAccounts,
-        1,
-      );
-    },
-  );
 
   test('published TRAE aliases merge without changing account request IDs', () {
     final grants = [
@@ -336,7 +267,7 @@ void main() {
     expect(flash.bindings.first.native['apiId'], 'trae-max-wire');
     expect(flash.bindings.first.expiry!.amount!.amount, 12.5);
     expect(flash.bindings.first.expiry!.amount!.unit, 'credits');
-    expect(flash.bindings.last.enabled, isFalse);
+    expect(flash.bindings.last.enabled, isTrue);
 
     final edited = upgradeModelRouting(settings)
       ..['published'] = {'deepseek-flash': false};
@@ -416,7 +347,7 @@ void main() {
     },
   );
 
-  test('a retained group does not enable a disabled alias when another catalog disappears', () {
+  test('an app rule covers all native aliases when a catalog disappears', () {
     final grants = [
       grant('base', 'trae-cn', [
         {'id': 'glm-5.3'},
@@ -425,12 +356,18 @@ void main() {
         {'id': 'glm-5.3-max'},
       ]),
     ];
-    final settings = upgradeModelRouting({
-      'models': {'trae-cn/glm-5.3-max': false},
-    })..['published'] = {'glm-5.3': true};
+    final settings = {
+      'version': modelRoutingVersion,
+      'applications': {
+        'trae-cn': {
+          'models': {'glm-5.3': false},
+        },
+      },
+      'published': {'glm-5.3': true},
+    };
     expect(
       pluginModelCatalog(grants, settings, now).single.availableAccounts,
-      1,
+      0,
     );
     grants.first.account.models.clear();
     final remaining = pluginModelCatalog(grants, settings, now).single;
@@ -502,11 +439,8 @@ void main() {
     }, now).single;
     expect(migrated.published, isFalse);
     expect(migrated.preferred, isNull);
-    expect(migrated.bindings.first.account.key, 'global');
-    expect(
-      migrated.bindings.singleWhere((b) => b.account.key == 'cn').enabled,
-      isFalse,
-    );
+    expect(migrated.bindings.first.account.key, 'cn');
+    expect(migrated.availableAccounts, 2);
   });
 
   test('renewable refused windows recover at reset while expired credits stay unavailable', () {
@@ -978,7 +912,7 @@ void main() {
     );
   });
 
-  test('order and per-model account preferences preserve the many-to-many relationship', () {
+  test('app model policy preserves order and the account for other supported models', () {
     final models = pluginModelCatalog(
       [
         grant('same', 'qoder', [
@@ -990,8 +924,10 @@ void main() {
         'version': 4,
         'published': {'deepseek-v4-pro': true},
         'order': ['deepseek-v4-pro', 'deepseek-flash'],
-        'accounts': {
-          'deepseek-flash': {'same': false},
+        'applications': {
+          'qoder': {
+            'models': {'deepseek-flash': false},
+          },
         },
       },
       now,

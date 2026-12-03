@@ -26,6 +26,7 @@ class PluginModelService extends ChangeNotifier {
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now;
   final PluginAccounts accounts;
+  static const _settingsVersion = 5;
   final AccountDocumentStore store;
   final ValueListenable<OfficialModelDirectory>? directory;
   final int port;
@@ -98,23 +99,16 @@ class PluginModelService extends ChangeNotifier {
         _rows[account.key]?['token'] ?? '',
         _rows[account.key]?['enabled'] == true &&
             _rows[account.key]?['registrationId'] == account.registrationId,
-        selectedModels:
-            _rows[account.key]?['registrationId'] == account.registrationId
-            ? (_rows[account.key]?['selectedModels'] as List?)
-                  ?.whereType<String>()
-                  .toSet()
-            : null,
       ),
   ]);
 
   Future<void> start() async {
     final saved = await store.read();
     _data = saved.data;
-    final upgradeService = _data['version'] != 4;
+    final version = _data['version'];
+    final upgradeService = version != _settingsVersion;
     final routing = _data['routing'];
-    if (upgradeService) {
-      if (_data.isNotEmpty && !{1, 2, 3}.contains(_data['version']))
-        throw StateError('Unsupported model settings');
+    if (_data.isEmpty || const {1, 2, 3}.contains(version)) {
       final rows = <String, dynamic>{};
       for (final account in accounts.accounts) {
         final legacy = (_data['bindings'] as Map? ?? {}).values.where(
@@ -131,7 +125,7 @@ class PluginModelService extends ChangeNotifier {
         };
       }
       _data = {
-        'version': 4,
+        'version': _settingsVersion,
         'enabled': _data['enabled'] == true,
         'grants': rows,
         'legacyKeys': [
@@ -140,8 +134,16 @@ class PluginModelService extends ChangeNotifier {
             if (row['key'] is String) row['key'],
         ],
       };
+    } else if (version == 4) {
+      for (final grant in _rows.values.whereType<Map>()) {
+        grant.remove('selectedModels');
+      }
+      _data['version'] = _settingsVersion;
+    } else if (upgradeService) {
+      throw StateError('Unsupported model settings');
     }
-    final upgradeRouting = routing is Map && routing['version'] != 4;
+    final upgradeRouting =
+        routing is Map && routing['version'] != modelRoutingVersion;
     if (routing is Map && (upgradeService || upgradeRouting)) {
       _data['routing'] = upgradeModelRouting(routing);
     }
@@ -182,7 +184,7 @@ class PluginModelService extends ChangeNotifier {
         try {
           _data = (await store.read()).data;
         } catch (_) {
-          _data = {'version': 4, 'enabled': false, 'grants': {}};
+          _data = {'version': _settingsVersion, 'enabled': false, 'grants': {}};
           error = 'settings_unavailable';
         }
         _changed();
@@ -220,9 +222,6 @@ class PluginModelService extends ChangeNotifier {
         }
         final old = rows[ref.key] as Map?;
         rows[ref.key] = {
-          if (old?['registrationId'] == ref.id &&
-              old?['selectedModels'] != null)
-            'selectedModels': old!['selectedModels'],
           'token': old?['registrationId'] == ref.id ? old!['token'] : _token(),
           'enabled': value,
           'registrationId': ref.id,
@@ -264,109 +263,6 @@ class PluginModelService extends ChangeNotifier {
     final apps =
         _routingForEdit(data).putIfAbsent('applications', () => {}) as Map;
     return apps.putIfAbsent(provider, () => {}) as Map;
-  }
-
-  Future<void> setModelAccountEnabled(String id, String account, bool value) {
-    final registration = accounts.accounts
-        .singleWhere((a) => a.key == account)
-        .registration;
-    return setSourceParticipation(id, registration, value).then((_) {});
-  }
-
-  /// Saves this account/model pair. Undo is bound to the observed registration
-  /// and restores a dormant grant only while no other model was added to it.
-  Future<Future<void> Function()> setSourceParticipation(
-    String id,
-    AccountRegistration registration,
-    bool value,
-  ) async {
-    final key = registration.key;
-    Map? previous, written;
-    Map? copy(Map? row) =>
-        row == null ? null : jsonDecode(jsonEncode(row)) as Map;
-    Map? member(Map data) => (data['grants'] as Map?)?[key] as Map?;
-    bool? previousOverride;
-    void toggle(Map<String, dynamic> data, bool active) {
-      final group = data['grants'] as Map;
-      final row = member(data);
-      final same = row?['registrationId'] == registration.id;
-      if (!same || row?['enabled'] != true) {
-        if (active)
-          group[key] = {
-            'registrationId': registration.id,
-            'enabled': true,
-            'token': same ? row!['token'] : _token(),
-            'selectedModels': [id],
-          };
-      } else if (row!['selectedModels'] case final List selected) {
-        final ids = selected.whereType<String>().toSet();
-        active ? ids.add(id) : ids.remove(id);
-        row['selectedModels'] = ids.toList();
-        if (ids.isEmpty) row['enabled'] = false;
-      } else {
-        final byModel =
-            _routingForEdit(data).putIfAbsent('accounts', () => {}) as Map;
-        (byModel.putIfAbsent(id, () => {}) as Map)[key] = active;
-      }
-    }
-
-    await _edit((data) {
-      final sources = _catalogAt(_now())
-          .where((m) => m.id == id && m.official)
-          .expand((m) => m.bindings)
-          .where((b) => b.account.registration == registration);
-      if (sources.isEmpty ||
-          value &&
-              !sources.any(
-                (b) =>
-                    !b.grant.authorizationRequired &&
-                    b.appAllowsModel &&
-                    b.fundingAllowed &&
-                    b.account.catalogObserved &&
-                    b.status != ModelQuotaStatus.exhausted &&
-                    b.status != ModelQuotaStatus.expired,
-              ))
-        throw StateError('Account cannot serve this model');
-      previous = copy(member(data));
-      previousOverride = data['routing']?['accounts']?[id]?[key] as bool?;
-      toggle(data, value);
-      written = copy(member(data));
-    });
-    return () => _edit((data) {
-      final row = member(data);
-      if (!accounts.accounts.any((a) => a.registration == registration) ||
-          row?['registrationId'] != registration.id)
-        throw StateError('Account registration changed');
-      if (jsonEncode(row) == jsonEncode(written)) {
-        if (written?['selectedModels'] is List) {
-          final rows = data['grants'] as Map;
-          if (previous == null ||
-              previous!['registrationId'] != registration.id) {
-            rows.remove(key);
-          } else {
-            rows[key] = previous;
-          }
-        } else {
-          final rules = _routingForEdit(data)['accounts']?[id] as Map?;
-          if (rules?[key] != value)
-            throw StateError('Account participation changed');
-          if (previousOverride == null) {
-            rules?.remove(key);
-          } else {
-            rules![key] = previousOverride;
-          }
-        }
-      } else {
-        // Preserve independent choices made since this edit. A whole-account
-        // authorization or identity replacement supersedes the old undo.
-        final ids = row?['selectedModels'];
-        if (row?['enabled'] != true ||
-            ids is! List ||
-            ids.contains(id) != value)
-          throw StateError('Account participation changed');
-        toggle(data, !value);
-      }
-    });
   }
 
   // Magpie owns display order. Keep its last observed order for offline views

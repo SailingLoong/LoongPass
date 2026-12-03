@@ -28,12 +28,10 @@ void main() {
       models: const [],
       usage: usage,
     );
-    return PluginModelBinding(
-      PluginModelGrant(account, 'fixture', granted),
-      {'id': 'chat', 'rate': 1},
-      true,
-      pluginModelQuota(usage, 'chat', now),
-    );
+    return PluginModelBinding(PluginModelGrant(account, 'fixture', granted), {
+      'id': 'chat',
+      'rate': 1,
+    }, pluginModelQuota(usage, 'chat', now));
   }
 
   Map<String, dynamic> credit(num amount, {String unit = 'credits'}) => {

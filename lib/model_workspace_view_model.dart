@@ -10,7 +10,7 @@ class ModelWorkspaceViewModel extends ChangeNotifier {
   bool busy = false;
   bool showAll = false;
   String query = '';
-  ({String message, String? accountKey})? error;
+  String? error;
   bool _disposed = false;
 
   void search(String text) {
@@ -45,10 +45,7 @@ class ModelWorkspaceViewModel extends ChangeNotifier {
     );
   }
 
-  Future<void> _save(
-    Future<void> Function() action, {
-    String? accountKey,
-  }) async {
+  Future<void> _save(Future<void> Function() action) async {
     if (busy) return;
     busy = true;
     error = null;
@@ -56,7 +53,7 @@ class ModelWorkspaceViewModel extends ChangeNotifier {
     try {
       await action();
     } catch (_) {
-      error = (message: '设置保存失败，请重试。', accountKey: accountKey);
+      error = '设置保存失败，请重试。';
     } finally {
       busy = false;
       if (!_disposed) notifyListeners();
@@ -67,16 +64,10 @@ class ModelWorkspaceViewModel extends ChangeNotifier {
       _save(() => service.setModelPublished(id, value));
   Future<void> selectPriority(AutoRoutingPriority priority) =>
       _save(() => service.setAutoRoutingPriority(priority));
-  Future<void> authorize(String key, bool value) =>
-      _save(() => service.enable(key, value), accountKey: key);
   Future<void> authorizeRegistrations(
     Set<AccountRegistration> registrations,
     bool value,
   ) => _save(() => service.enableRegistrations(registrations, value));
-  Future<void> enableSource(String id, String key, bool value) => _save(
-    () => service.setModelAccountEnabled(id, key, value),
-    accountKey: key,
-  );
   Future<void> enableService(bool value) =>
       _save(() => service.setEnabled(value));
   @override

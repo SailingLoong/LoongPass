@@ -2,9 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
 import 'managed_app.dart';
-import 'model_access_controls.dart';
 import 'model_plan_quota.dart';
-import 'model_workspace_view_model.dart';
 import 'plugin_accounts.dart';
 import 'plugin_credit_balance.dart';
 import 'plugin_model_catalog.dart';
@@ -51,8 +49,6 @@ String modelSourceStatus(PluginModel model, List<PluginModelBinding> bindings) {
       ? '额度范围受限'
       : !binding.grant.enabled
       ? '未开放模型权限'
-      : !binding.participates
-      ? '已暂停参与'
       : !model.published
       ? '模型未发布'
       : !bindings.any((b) => b.available)
@@ -66,14 +62,12 @@ class PluginModelAccounts extends StatefulWidget {
   const PluginModelAccounts({
     super.key,
     required this.model,
-    required this.vm,
     this.onOpenAccount,
     this.onReauthorize,
     this.plan,
   });
   final PluginModel model;
   final AccountPlan? plan;
-  final ModelWorkspaceViewModel vm;
   final ValueChanged<PluginAccount>? onOpenAccount, onReauthorize;
   @override
   State<PluginModelAccounts> createState() => _PluginModelAccountsState();
@@ -81,7 +75,7 @@ class PluginModelAccounts extends StatefulWidget {
 
 class _PluginModelAccountsState extends State<PluginModelAccounts> {
   final _expanded = <String>{};
-  // Keep the row under the pointer when an edit changes routing priority.
+  // Keep source rows stable as availability changes.
   late final _accountOrder = _sourceKeys;
   Iterable<PluginModelBinding> get _bindings => widget.plan == null
       ? widget.model.bindings
@@ -112,7 +106,6 @@ class _PluginModelAccountsState extends State<PluginModelAccounts> {
     final muted = context.theme.typography.body.xs.copyWith(
       color: context.theme.colors.mutedForeground,
     );
-    final vm = widget.vm;
     final openAccount = widget.onOpenAccount == null
         ? null
         : () => widget.onOpenAccount!(account);
@@ -141,16 +134,9 @@ class _PluginModelAccountsState extends State<PluginModelAccounts> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               WorkspacePill(status, good: bindings.any((b) => b.available)),
-              ModelAccountAction(
-                vm.service,
-                widget.model,
-                account,
-                key: ValueKey((widget.model.id, account.registration)),
-                onAccount: openAccount,
-                onReauthorize: widget.onReauthorize == null
-                    ? null
-                    : () => widget.onReauthorize!(account),
-              ),
+              if (binding.grant.authorizationRequired &&
+                  widget.onReauthorize != null)
+                WorkspaceAction('重新授权', () => widget.onReauthorize!(account)),
               WorkspaceAction(
                 expanded ? '收起' : '来源详情',
                 () => setState(() {
@@ -163,14 +149,6 @@ class _PluginModelAccountsState extends State<PluginModelAccounts> {
             ],
           ),
         ),
-        if (vm.error case final error? when error.accountKey == account.key)
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              error.message,
-              style: muted.copyWith(color: context.theme.colors.destructive),
-            ),
-          ),
         if (expanded)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),

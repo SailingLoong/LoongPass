@@ -60,29 +60,6 @@ class _Service extends ChangeNotifier implements PluginModelService {
   List<PluginModel> get catalog =>
       pluginModelCatalog(grants, settings, DateTime.now());
   @override
-  Future<Future<void> Function()> setSourceParticipation(
-    String id,
-    AccountRegistration registration,
-    bool value,
-  ) async {
-    await setModelAccountEnabled(id, registration.key, value);
-    return () => setModelAccountEnabled(id, registration.key, !value);
-  }
-
-  @override
-  Future<void> setModelAccountEnabled(
-    String id,
-    String account,
-    bool value,
-  ) async {
-    changes++;
-    settings['accounts'] = {
-      id: {account: value},
-    };
-    publish();
-  }
-
-  @override
   Future<void> enableRegistrations(
     Set<AccountRegistration> registrations,
     bool enabled,
@@ -119,7 +96,7 @@ class _Application implements PluginApplication {
 void main() {
   for (final width in [480.0, 1080.0]) {
     testDesktopWidgets(
-      'open a Loomy model source from its row at width $width',
+      'inspect a Loomy source and open its regional model settings at width $width',
       (tester) async {
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = Size(width, 850);
@@ -142,11 +119,12 @@ void main() {
           ..accounts.removeWhere((a) => a.provider != 'minimax-code-global')
           ..accounts.add(loomy);
         final store = MemoryAccountStore('model-access');
-        var service = PluginModelService(accounts: accounts, store: store);
+        final service = PluginModelService(accounts: accounts, store: store);
         await service.start();
         await service.setModelPublished('deepseek-flash', true);
         await service.setModelPublished('glm-5.3-flash', true);
         final app = _Application(service);
+        String? openedProvider;
         try {
           await tester.pumpWidget(
             DesktopTestApp(
@@ -154,64 +132,36 @@ void main() {
                 body: PluginModelServicesPage(
                   application: app,
                   selectedModelId: 'deepseek-flash',
+                  onOpenProvider: (p) => openedProvider = p,
                 ),
               ),
             ),
           );
           final row = find.byKey(ValueKey(loomy.key));
-          Finder action(String label) =>
-              find.descendant(of: row, matching: find.text(label));
-          Future<void> invoke(String label) async {
-            final target = action(label);
-            await tester.ensureVisible(target);
-            await tester.tap(target);
-            await tester.pumpAndSettle();
-          }
-
-          expect(find.text(loomy.label), findsOneWidget);
-          store.beforeWrite = () async => throw StateError('write rejected');
-          await invoke('开通此模型');
-          expect(action('保存失败，重试'), findsOneWidget);
+          final scrollable = find
+              .ancestor(
+                of: find.text('按应用看来源'),
+                matching: find.byType(Scrollable),
+              )
+              .first;
+          await tester.scrollUntilVisible(row, 250, scrollable: scrollable);
+          expect(
+            find.descendant(of: row, matching: find.text('未开放模型权限')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: row, matching: find.text('开通此模型')),
+            findsNothing,
+          );
+          final loomyLink = find.text('Loomy · 国内版');
+          await tester.scrollUntilVisible(
+            loomyLink,
+            -250,
+            scrollable: scrollable,
+          );
+          await tester.tap(loomyLink);
+          expect(openedProvider, 'loomy');
           expect(service.grants.any((g) => g.enabled), isFalse);
-          store.beforeWrite = null;
-          await invoke('保存失败，重试');
-          expect(
-            service.catalog
-                .singleWhere((m) => m.id == 'deepseek-flash')
-                .availableAccounts,
-            1,
-          );
-          expect(
-            service.catalog
-                .singleWhere((m) => m.id == 'glm-5.3-flash')
-                .availableAccounts,
-            0,
-          );
-          await invoke('撤销');
-          expect(service.grants.any((g) => g.enabled), isFalse);
-          await invoke('开通此模型');
-          await tester.pumpWidget(const SizedBox.shrink());
-          await service.close();
-          service = PluginModelService(accounts: accounts, store: store);
-          await service.start();
-          expect(
-            service.grants.singleWhere((g) => g.enabled).account.key,
-            loomy.key,
-          );
-          expect(
-            service.catalog
-                .singleWhere((m) => m.id == 'deepseek-flash')
-                .preferred
-                ?.account
-                .key,
-            loomy.key,
-          );
-          expect(
-            service.catalog
-                .singleWhere((m) => m.id == 'glm-5.3-flash')
-                .preferred,
-            isNull,
-          );
           expect(tester.takeException(), isNull);
         } finally {
           await tester.pumpWidget(const SizedBox.shrink());
@@ -605,7 +555,7 @@ void main() {
       await tester.tap(find.text(modelName));
       await tester.pumpAndSettle();
       await tester.dragUntilVisible(
-        find.text(accountName).first,
+        find.text(accountName),
         find.byType(Scrollable).first,
         const Offset(0, -300),
       );
@@ -657,20 +607,7 @@ void main() {
       await tester.tap(find.text('Demo account').hitTestable());
       expect(identical(opened, service.grants.first.account), isTrue);
       expect(service.changes, 0);
-      final control = find.text('暂停参与');
-      await tester.ensureVisible(control);
-      expect(
-        tester
-            .getSemantics(control)
-            .getSemanticsData()
-            .flagsCollection
-            .isButton,
-        isTrue,
-      );
-      await tester.tap(control);
-      await tester.pumpAndSettle();
-      expect(service.catalog.first.bindings.every((b) => !b.enabled), isTrue);
-      expect(service.catalog.last.bindings.every((b) => b.enabled), isTrue);
+      expect(find.text('暂停参与'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

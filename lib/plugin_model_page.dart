@@ -15,7 +15,6 @@ import 'plugin_model_accounts.dart';
 import 'managed_app.dart';
 import 'plugin_model_catalog.dart';
 import 'plugin_model_service.dart';
-import 'model_access_controls.dart';
 import 'model_coverage_matrix.dart';
 import 'workspace_controls.dart';
 import 'workspace_rows.dart';
@@ -235,12 +234,7 @@ class PluginModelServicesPageState extends State<PluginModelServicesPage> {
             if (app.connection.busy) const Text('正在更新 Magpie 连接…'),
             if (app.connection.error != null)
               const Text('Magpie 连接配置尚未同步完成。已连接的配置会自动重试，也可在连接设置中重新连接。'),
-            if (vm.error case final error?
-                when selected == null ||
-                    !selected.bindings.any(
-                      (b) => b.account.key == error.accountKey,
-                    ))
-              Text(error.message),
+            if (vm.error case final error?) Text(error),
             if (selected != null) ...[
               WorkspaceFigures([
                 (
@@ -250,18 +244,6 @@ class PluginModelServicesPageState extends State<PluginModelServicesPage> {
                 ('近 7 天实际调用', app.usage.modelCallCountLabel(selected.id)),
                 ('Magpie / Auto', selected.published ? '已发布' : '未发布'),
               ]),
-              WorkspaceSectionTitle(
-                '来源账号',
-                action: widget.onUsage == null ? null : '查看此模型的调用',
-                onAction: () => widget.onUsage?.call(selected.id),
-              ),
-              PluginModelAccounts(
-                key: ValueKey(('sources', selected.id)),
-                model: selected,
-                vm: vm,
-                onOpenAccount: widget.onOpenAccount,
-                onReauthorize: widget.onReauthorize,
-              ),
               const WorkspaceSectionTitle('按应用看来源'),
               WorkspaceList([
                 for (final provider
@@ -282,18 +264,22 @@ class PluginModelServicesPageState extends State<PluginModelServicesPage> {
                     subtitle: vm.service.allowsModel(provider, selected.id)
                         ? '应用已开放'
                         : '应用未开放',
-                    end: Wrap(
-                      spacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        WorkspacePill(
-                          '${selected.bindings.where((b) => b.account.provider == provider && b.available).map((b) => b.account.key).toSet().length} / ${selected.bindings.where((b) => b.account.provider == provider).map((b) => b.account.key).toSet().length} 个可提供',
-                        ),
-                        ApplicationModelRule(vm.service, provider, selected),
-                      ],
+                    end: WorkspacePill(
+                      '${selected.bindings.where((b) => b.account.provider == provider && b.available).map((b) => b.account.key).toSet().length} / ${selected.bindings.where((b) => b.account.provider == provider).map((b) => b.account.key).toSet().length} 个可提供',
                     ),
                   ),
               ]),
+              WorkspaceSectionTitle(
+                '来源账号',
+                action: widget.onUsage == null ? null : '查看此模型的调用',
+                onAction: () => widget.onUsage?.call(selected.id),
+              ),
+              PluginModelAccounts(
+                key: ValueKey(('sources', selected.id)),
+                model: selected,
+                onOpenAccount: widget.onOpenAccount,
+                onReauthorize: widget.onReauthorize,
+              ),
               FAccordion(
                 children: [
                   FAccordionItem(
@@ -301,7 +287,7 @@ class PluginModelServicesPageState extends State<PluginModelServicesPage> {
                     child: ModelPlansView(
                       key: ValueKey(selected.id),
                       model: selected,
-                      vm: vm,
+                      service: vm.service,
                       onOpenAccount: widget.onOpenAccount,
                     ),
                   ),
@@ -421,7 +407,6 @@ class PluginModelServicesPageState extends State<PluginModelServicesPage> {
                   provider: _coverageProvider,
                   onModel: _select,
                   onAccount: widget.onOpenAccount,
-                  onReauthorize: widget.onReauthorize,
                 )
               else
                 PluginModelList(

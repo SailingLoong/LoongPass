@@ -4,7 +4,7 @@ import 'package:forui/forui.dart';
 import 'account_amount.dart';
 import 'managed_app.dart';
 import 'model_plan_quota.dart';
-import 'model_workspace_view_model.dart';
+import 'plugin_model_service.dart';
 import 'plugin_accounts.dart';
 import 'plugin_model_accounts.dart';
 import 'plugin_model_catalog.dart';
@@ -14,11 +14,11 @@ class ModelPlansView extends StatelessWidget {
   const ModelPlansView({
     super.key,
     required this.model,
-    required this.vm,
+    required this.service,
     this.onOpenAccount,
   });
   final PluginModel model;
-  final ModelWorkspaceViewModel vm;
+  final PluginModelService service;
   final ValueChanged<PluginAccount>? onOpenAccount;
 
   void _open(BuildContext context, AccountPlan plan) =>
@@ -28,19 +28,14 @@ class ModelPlansView extends StatelessWidget {
           transitionDuration: Duration.zero,
           reverseTransitionDuration: Duration.zero,
           pageBuilder: (context, _, _) => ListenableBuilder(
-            listenable: Listenable.merge([vm, vm.service]),
+            listenable: service,
             builder: (context, _) {
-              final current = vm.service.catalog
+              final current = service.catalog
                   .where((m) => m.id == model.id)
                   .firstOrNull;
               final members = current == null
                   ? const <PluginModelBinding>[]
                   : modelPlans(current)[plan] ?? const <PluginModelBinding>[];
-              final pending = {
-                for (final b in members)
-                  if (!b.grant.enabled && !b.grant.authorizationRequired)
-                    b.account.registration,
-              };
               return WorkspacePage(
                 title: plan.name ?? '套餐待核实',
                 subtitle: modelSourceName(plan.provider),
@@ -52,25 +47,10 @@ class ModelPlansView extends StatelessWidget {
                   child: const Text('返回模型'),
                 ),
                 children: [
-                  if (pending.isNotEmpty)
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: FButton(
-                        size: FButtonSizeVariant.sm,
-                        mainAxisSize: MainAxisSize.min,
-                        onPress: vm.busy
-                            ? null
-                            : () => vm.authorizeRegistrations(pending, true),
-                        child: Text('为 ${pending.length} 个账号开放模型权限'),
-                      ),
-                    ),
-                  if (vm.error case final error? when error.accountKey == null)
-                    Text(error.message),
                   if (current != null && members.isNotEmpty)
                     PluginModelAccounts(
                       model: current,
                       plan: plan,
-                      vm: vm,
                       onOpenAccount: onOpenAccount,
                     )
                   else
@@ -111,7 +91,7 @@ class ModelPlansView extends StatelessWidget {
                 else if (quota.exhausted)
                   '适用额度已用完或到期'
                 else if (bindings.every((b) => !b.enabled))
-                  '未参与此模型'
+                  '应用模型或额度范围受限'
                 else if (quota.shared)
                   '额度共享范围待核实'
                 else if (quota.amounts.isEmpty)

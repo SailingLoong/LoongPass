@@ -594,7 +594,6 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
       account: a,
       openModel: widget.onSelectModel,
       openAppModels: widget.onAppModels,
-      reauthorize: () => reauthorize(a),
     );
   }
 
@@ -929,19 +928,16 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
                       link: true,
                     )
                   else
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(o.model.name),
-                        ModelAccountAction(
-                          widget.models!,
-                          o.model,
-                          a,
-                          key: ValueKey((a.registration, o.model.id)),
-                          onReauthorize: () => reauthorize(a),
-                        ),
-                      ],
-                    ),
+                    Text(o.model.name),
+                if (batch.value.any((o) => !o.usable))
+                  AccountGrantAction(
+                    widget.models!,
+                    batch.value.first.model.bindings
+                        .firstWhere(
+                          (b) => b.account.registration == a.registration,
+                        )
+                        .grant,
+                  ),
               ],
             ),
       },

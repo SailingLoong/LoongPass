@@ -7,7 +7,6 @@ import 'plugin_accounts.dart';
 import 'plugin_model_service.dart';
 import 'plugin_model_catalog.dart';
 import 'plugin_model_accounts.dart';
-import 'model_access_controls.dart';
 import 'workspace_rows.dart';
 
 class ModelCoverageMatrix extends StatelessWidget {
@@ -19,14 +18,13 @@ class ModelCoverageMatrix extends StatelessWidget {
     this.provider,
     required this.onModel,
     this.onAccount,
-    this.onReauthorize,
   });
   final PluginModelService service;
   final List<PluginModel> models;
   final String query;
   final String? provider;
   final ValueChanged<String> onModel;
-  final ValueChanged<PluginAccount>? onAccount, onReauthorize;
+  final ValueChanged<PluginAccount>? onAccount;
   @override
   Widget build(BuildContext context) {
     final q = query.trim().toLowerCase();
@@ -96,7 +94,7 @@ class ModelCoverageMatrix extends StatelessWidget {
           118.0 * scale,
           (b.maxWidth - lead - 3) / columns.length,
         );
-        final h = 82.0 * math.max(1, scale), header = 68.0 * math.max(1, scale);
+        final h = 58.0 * math.max(1, scale), header = 68.0 * math.max(1, scale);
         return Container(
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
@@ -186,34 +184,9 @@ class ModelCoverageMatrix extends StatelessWidget {
                                     h,
                                     src.isEmpty
                                         ? Text('未适配', style: small)
-                                        : Column(
-                                            mainAxisSize: MainAxisSize.min,
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              WorkspacePill(
-                                                modelSourceStatus(m, src),
-                                                good: src.any(
-                                                  (b) => b.available,
-                                                ),
-                                              ),
-                                              ModelAccountAction(
-                                                service,
-                                                m,
-                                                a,
-                                                key: ValueKey((
-                                                  m.id,
-                                                  a.registration,
-                                                )),
-                                                onAccount: onAccount == null
-                                                    ? null
-                                                    : () => onAccount!(a),
-                                                onReauthorize:
-                                                    onReauthorize == null
-                                                    ? null
-                                                    : () => onReauthorize!(a),
-                                              ),
-                                            ],
+                                        : WorkspacePill(
+                                            modelSourceStatus(m, src),
+                                            good: src.any((b) => b.available),
                                           ),
                                   );
                                 },
