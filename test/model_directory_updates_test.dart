@@ -153,5 +153,22 @@ void main() {
     await clean.start();
     expect(clean.value.revision, seed.revision);
     expect(await clean.refresh(), false);
+
+    final damagedHeader = jsonDecode(utf8.decode(lastGood)) as Map;
+    damagedHeader['etag'] = 'invalid\r\nheader';
+    await cache.writeAsString(jsonEncode(damagedHeader));
+    unavailable = false;
+    etag = '"4"';
+    await serve(seed.revision + 2);
+    final recovered = ModelDirectoryUpdates(
+      cache,
+      endpoint: uri,
+      publicKey: publicKey,
+    );
+    addTearDown(recovered.dispose);
+    await recovered.start();
+    expect(await recovered.refresh(), true);
+    expect(validator, isNull);
+    expect(recovered.value.revision, seed.revision + 2);
   });
 }

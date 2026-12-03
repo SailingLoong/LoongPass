@@ -24,6 +24,11 @@ class ModelDirectoryUpdates extends ValueNotifier<OfficialModelDirectory> {
   final String publicKey;
   static const _limit = 1024 * 1024;
   static const _timeout = Duration(seconds: 10);
+  static final _entityTag = RegExp(r'^(?:W/)?"[!\x23-\x7e]*"$');
+  static String? _validator(Object? value) =>
+      value is String && value.length <= 256 && _entityTag.hasMatch(value)
+      ? value
+      : null;
   final _client = HttpClient()..connectionTimeout = _timeout;
   String _digest = sha256
       .convert(utf8.encode(bundledModelDirectoryJson))
@@ -46,7 +51,7 @@ class ModelDirectoryUpdates extends ValueNotifier<OfficialModelDirectory> {
         final digest = sha256.convert(bytes).toString();
         if (!_closed && _accepts(directory, digest)) {
           _digest = digest;
-          _etag = saved['etag'] as String?;
+          _etag = _validator(saved['etag']);
           value = directory;
         }
       }
@@ -93,7 +98,7 @@ class ModelDirectoryUpdates extends ValueNotifier<OfficialModelDirectory> {
     }
     return (
       status: response.statusCode,
-      etag: response.headers.value(HttpHeaders.etagHeader),
+      etag: _validator(response.headers.value(HttpHeaders.etagHeader)),
       bytes: bytes.takeBytes(),
     );
   }

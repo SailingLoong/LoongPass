@@ -1,9 +1,13 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/plugin_accounts.dart';
 import '../lib/plugin_credit_balance.dart';
 import '../lib/plugin_model_catalog.dart';
 import '../lib/model_names.dart';
+import '../lib/model_directory_seed.g.dart';
+import '../lib/official_model_directory.dart';
 import '../lib/plugin_model_quota.dart';
 
 final now = DateTime.utc(2026, 11, 15, 2);
@@ -29,6 +33,36 @@ PluginModelGrant grant(
 );
 
 void main() {
+  test('withdrawing a preview ID cannot make its relabelled slot serve the stable release', () {
+    final data = jsonDecode(bundledModelDirectoryJson);
+    data['publishers']['stepfun']['models'].remove('step-5-preview');
+    final directory = OfficialModelDirectory.parse(jsonEncode(data));
+    final models = pluginModelCatalog(
+      [
+        grant('stable', 'workbuddy', [
+          {'id': 'step-5', 'name': 'Step-5'},
+        ]),
+        grant('preview', 'trae-cn', [
+          {'id': 'step-5-preview', 'name': 'Step-5'},
+        ]),
+      ],
+      {
+        'version': 4,
+        'published': {'step-5': true},
+      },
+      now,
+      directory: directory,
+    );
+    expect(
+      models.singleWhere((m) => m.published).bindings.map((b) => b.account.key),
+      ['stable'],
+    );
+    expect(
+      models.singleWhere((m) => !m.official).bindings.single.nativeId,
+      'step-5-preview',
+    );
+  });
+
   test(
     'official releases keep WorkBuddy wire IDs and TRAE Preview separate',
     () {

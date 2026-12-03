@@ -174,6 +174,26 @@ String? _traeModel(String id, String name, OfficialModelDirectory directory) {
   return resolve(id) ?? resolve(_withoutTraeMode(id)) ?? resolve(label);
 }
 
+final _preview = RegExp(
+  r'(?:^|[-._ /])preview(?:$|[-._ /])',
+  caseSensitive: false,
+);
+
+String _catalogId(Map<String, dynamic> model) {
+  final id = model['id'] as String? ?? '';
+  final wire = model['apiId'];
+  return wire is String && _preview.hasMatch(wire) && !_preview.hasMatch(id)
+      ? wire
+      : id;
+}
+
+// A verified alias may explicitly supersede a Preview ID. A channel's
+// cosmetic rename alone cannot turn a preview request into a stable release.
+String _catalogLabel(Map<String, dynamic> model, String id) {
+  final name = (model['name'] as String? ?? '').trim();
+  return _preview.hasMatch(id) && !_preview.hasMatch(name) ? '' : name;
+}
+
 String? officialModelId(
   String provider,
   Map<String, dynamic> model, {
@@ -182,11 +202,11 @@ String? officialModelId(
   final catalog = directory ?? OfficialModelDirectory.bundled;
   final channel = provider.replaceFirst(RegExp(r'-(cn|global)$'), '');
   String? resolve(String value) => catalog.resolve(value, provider: channel);
-  final id = (model['id'] as String? ?? '').trim().toLowerCase().replaceFirst(
-    RegExp(r'@\d+[km]$'),
-    '',
-  );
-  final name = (model['name'] as String? ?? '').trim().toLowerCase();
+  final id = _catalogId(model)
+      .trim()
+      .toLowerCase()
+      .replaceFirst(RegExp(r'@\d+[km]$'), '');
+  final name = _catalogLabel(model, id).toLowerCase();
   return switch (channel) {
     'trae' => _traeModel(id, name, catalog),
     'qoder' =>
@@ -227,7 +247,7 @@ String legacyModelId(String provider, Map<String, dynamic> model) =>
 
 String previousModelId(String provider, Map<String, dynamic> model) =>
     _previousOfficialModelId(provider, model, legacy: false) ??
-    unverifiedModelId(model);
+    unverifiedModelId(model, historical: true);
 
 String? _previousOfficialModelId(
   String provider,
@@ -264,13 +284,19 @@ String? _previousOfficialModelId(
 /// A supplier's complete display name groups its accounts even when the
 /// underlying official API model has not been identified. Native IDs remain
 /// on the bindings, and this fallback never claims an official model mapping.
-String unverifiedModelId(Map<String, dynamic> model) {
-  final name = (model['name'] as String? ?? '').trim();
+String unverifiedModelId(
+  Map<String, dynamic> model, {
+  bool historical = false,
+}) {
+  final native = historical ? model['id'] as String : _catalogId(model);
+  final name = historical
+      ? (model['name'] as String? ?? '').trim()
+      : _catalogLabel(model, native);
   final id = Uri.encodeComponent(
-    (name.isEmpty ? model['id'] as String : name)
-        .trim()
-        .toLowerCase()
-        .replaceAll(RegExp(r'\s+'), '-'),
+    (name.isEmpty ? native : name).trim().toLowerCase().replaceAll(
+      RegExp(r'\s+'),
+      '-',
+    ),
   );
   return id == 'auto' ? 'model-auto' : id;
 }
