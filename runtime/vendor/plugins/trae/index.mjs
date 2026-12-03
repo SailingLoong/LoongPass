@@ -432,7 +432,7 @@ function accountOf(info) {
   return out
 }
 
-const SIGN_IN_TIMEOUT = 10 * 60 * 1000
+const SIGN_IN_TIMEOUT = Number(process.env.LOONGPASS_BROWSER_LOGIN_TIMEOUT_MS) || 10 * 60 * 1000
 const EARLY_MS = 2 * 60 * 1000 // a token this close to its end is renewed before a request
 const LEAD_MS = 10 * 60 * 1000 // and this close, magpie renews it ahead of time (auth.refresh)
 const DAY = 24 * 3600 * 1000

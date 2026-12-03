@@ -35,7 +35,8 @@ export function accountPlugin({ id, name, login, origins, readPath, adapter, ver
     authorizing.add(key)
     let browser
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 5 * 60_000)
+    const loginTimeoutMs = Number(process.env.LOONGPASS_BROWSER_LOGIN_TIMEOUT_MS) || 5 * 60_000
+    const timer = setTimeout(() => controller.abort(), loginTimeoutMs)
     const abort = () => controller.abort()
     async function discard() {
       clearTimeout(timer)
@@ -54,7 +55,7 @@ export function accountPlugin({ id, name, login, origins, readPath, adapter, ver
       // its window and removes its unbound profile even without a callback.
       const result = (async () => {
         try {
-          const identity = await browser.waitFor(origins, inPage, ['identity'], 5 * 60_000, value => Boolean(value?.uid))
+          const identity = await browser.waitFor(origins, inPage, ['identity'], loginTimeoutMs, value => Boolean(value?.uid))
           if (controller.signal.aborted || !identity.uid) throw new Error('登录已取消')
           await browser.close()
           clearTimeout(timer)

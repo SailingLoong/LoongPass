@@ -65,6 +65,65 @@ void main() {
     await directory.delete(recursive: true);
   });
 
+  test('the packaged MiniMax host exposes code expiry and accepts a new authorization attempt', () async {
+    final issuer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => issuer.close(force: true));
+    var attempts = 0;
+    issuer.listen((request) async {
+      attempts++;
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(
+        jsonEncode({
+          'device_code': 'fixture-device-$attempts',
+          'user_code': 'fixture-user-$attempts',
+          'verification_uri': 'https://fixture.invalid/verify/$attempts',
+          'expires_in': attempts == 1 ? 0 : 300,
+        }),
+      );
+      await request.response.close();
+    });
+    final upstream = File('runtime/vendor/plugins/minimax/index.mjs')
+        .absolute
+        .uri;
+    final plugin = File('${directory.path}/minimax.mjs');
+    await plugin.writeAsString('''
+import { MiniMaxCodeGlobalAuthPlugin, _internal } from ${jsonEncode(upstream.toString())}
+_internal.SITES['minimax-code-global'].account = 'http://127.0.0.1:${issuer.port}'
+export { MiniMaxCodeGlobalAuthPlugin }
+''');
+    runtime = await PluginRuntime.start(
+      executable: Platform.environment['LOONGPASS_BUN'] ?? 'bun',
+      hostPath: File('runtime/vendor/magpie/host.js').absolute.path,
+      launcherPath: File('runtime/launcher.mjs').absolute.path,
+      directory: directory.path,
+      plugins: [
+        {'spec': 'fixture', 'target': plugin.path},
+      ],
+    );
+    Future<Map> begin() async => await runtime!.call('authorize', {
+      'provider': 'minimax-code-global',
+      'method': 0,
+      'account': 'new',
+    }) as Map;
+    final first = await begin();
+    expect(first['deviceCodeExpiresAt'], isA<int>());
+    expect(await runtime!.call('callback', {'session': first['session']}), {
+      'ok': false,
+      'error': 'authorization_code_expired',
+    });
+    final before = DateTime.now().millisecondsSinceEpoch;
+    final next = await begin();
+    expect(
+      next['deviceCodeExpiresAt'],
+      inInclusiveRange(
+        before + 300000,
+        DateTime.now().millisecondsSinceEpoch + 300000,
+      ),
+    );
+    expect(next['url'], 'https://fixture.invalid/verify/2');
+    expect(attempts, 2);
+  });
+
   test(
     'cancelled native authorization never publishes a late credential',
     () async {

@@ -159,7 +159,10 @@ void main() {
       'codexActivate',
       'codexRemove',
     ]);
-    expect(calls.take(4).every((c) => c.arguments == null), isTrue);
+    expect(calls[0].arguments, isNull);
+    expect(calls[1].arguments, isNull);
+    expect(calls[2].arguments, {'timeoutSeconds': 1800});
+    expect(calls[3].arguments, isNull);
     expect(calls[4].arguments, {'id': 'official-b'});
     expect(calls[5].arguments, {'id': 'official-a'});
   });

@@ -3070,7 +3070,9 @@ async function authorize({ provider, method, inputs, account, proxy, context }, 
   // opened (not OpenCode's) is a page the plugin's own CLI opened already:
   // Grok Build's `grok login` opens it on macOS and Windows, and magpie's
   // opening it too showed it twice (andyfmyth on X)
-  return { ok: true, session, url: a.url ?? "", instructions: a.instructions ?? "", method: a.method, opened: a.opened === true }
+  return { ok: true, session, url: a.url ?? "", instructions: a.instructions ?? "", method: a.method, opened: a.opened === true,
+    ...(Number.isSafeInteger(a.deviceCodeExpiresAt) && a.deviceCodeExpiresAt > 0 && a.deviceCodeExpiresAt <= 8640000000000000
+      ? { deviceCodeExpiresAt: a.deviceCodeExpiresAt } : {}) }
 }
 
 // failed is a sign-in's failure, with why, where the plugin tells it

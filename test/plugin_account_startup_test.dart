@@ -34,6 +34,9 @@ class _Host implements PluginRuntime {
     Future<void>? cancellation,
   }) async {
     switch (method) {
+      case 'signOut':
+        keys.remove(params['account']);
+        return null;
       case 'authSnapshot':
         if (unreadable) throw StateError('unreadable local data');
         return <String, dynamic>{
@@ -135,11 +138,17 @@ void main() {
     'saved accounts are ready while provider discovery is blocked',
     () async {
       var ready = false;
+      var loginMethodsPublished = false;
+      accounts.addListener(() {
+        if (accounts.providers.containsKey('fast'))
+          loginMethodsPublished = true;
+      });
       final startup = accounts.start().then((_) => ready = true);
       try {
         await host.catalogRequested.future;
         await pumpEventQueue();
         expect(ready, isTrue);
+        expect(loginMethodsPublished, isTrue);
         expect(
           accounts.accounts.map((a) => a.label),
           host.keys.map((k) => 'Saved $k'),
@@ -161,6 +170,25 @@ void main() {
       } finally {
         host.release();
         await startup;
+      }
+    },
+  );
+
+  test(
+    'removal completes after sign-out while other accounts are loading',
+    () async {
+      await accounts.start();
+      await host.catalogRequested.future;
+      var removed = false;
+      final removal = accounts.remove('fast#1').then((_) => removed = true);
+      try {
+        await pumpEventQueue();
+        expect(host.keys, isNot(contains('fast#1')));
+        expect(accounts.accounts.map((a) => a.key), isNot(contains('fast#1')));
+        expect(removed, isTrue);
+      } finally {
+        host.release();
+        await removal;
       }
     },
   );

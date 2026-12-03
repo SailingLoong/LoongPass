@@ -33,13 +33,15 @@ export function codelyPlugin(_host, options = {}) {
     const init = await api('/auth/device/initiate', { body: { provider: 'unity', client_name: 'LoongPass', auth_from: 'loongpass' }, signal })
     const url = new URL(init.verification_uri_complete || init.verification_uri)
     if (url.origin !== origin || !init.auth_request_token || !init.user_code) throw new Error('授权地址无法核对')
-    const end = Date.now() + Math.min(Number(init.expires_in) || 0, 900) * 1000
+    const loginTimeoutMs = Number(process.env.LOONGPASS_BROWSER_LOGIN_TIMEOUT_MS) || 900_000
+    const end = Date.now() + Math.min((Number(init.expires_in) || 0) * 1000, loginTimeoutMs)
     return { url: url.href, method: 'auto', instructions: '请在团结引擎核对授权码 ' + init.user_code, async callback(_code, context = {}) {
       const cancellation = [signal, context.signal].filter(Boolean)
       const stop = cancellation.length ? AbortSignal.any(cancellation) : undefined
       let wait = Math.max(2, Number(init.interval) || 2)
       while (Date.now() < end) {
-        await delay(wait * 1000, undefined, { signal: stop })
+        await delay(Math.min(wait * 1000, end - Date.now()), undefined, { signal: stop })
+        if (Date.now() >= end) break
         const result = await api('/auth/device/poll?' + new URLSearchParams({ auth_request_token: init.auth_request_token }), { signal: stop })
         if (result.status === 'pending') continue
         if (result.status === 'slow_down') { wait = Math.max(wait + 5, Number(result.interval) || 0); continue }

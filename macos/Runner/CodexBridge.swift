@@ -63,8 +63,17 @@ import FlutterMacOS
         guard call.method != "codexAccountsStatus" else { result(snapshot()); return true }
         let args = call.arguments as? [String: Any] ?? [:]
         let id = args["id"] as? String
-        guard ["codexActivate", "codexRemove"].contains(call.method) ?
-            (args.count == 1 && id?.isEmpty == false && (id?.utf8.count ?? 0) <= 128) : args.isEmpty else {
+        let timeout = args["timeoutSeconds"] as? Int32
+        let valid: Bool
+        switch call.method {
+        case "codexActivate", "codexRemove":
+            valid = args.count == 1 && id?.isEmpty == false && (id?.utf8.count ?? 0) <= 128
+        case "codexStartLogin":
+            valid = args.isEmpty || (args.count == 1 && (timeout ?? 0) > 0)
+        default:
+            valid = args.isEmpty
+        }
+        guard valid else {
             result(FlutterError(code: "codex_invalid_arguments", message: nil, details: nil)); return true
         }
         if call.method == "codexCancelLogin" {
@@ -81,7 +90,7 @@ import FlutterMacOS
             loginPending = true; message = "正在打开 Codex 官方授权。"; outcome = nil
             loginTask = Task { @MainActor [weak self] in
                 guard let self else { return }
-                await self.authorize()
+                await self.authorize(timeout: TimeInterval(timeout ?? 300))
             }
             result(snapshot()); return true
         }
@@ -143,7 +152,7 @@ import FlutterMacOS
         return URL(fileURLWithPath: String(cString: created))
     }
 
-    private func authorize() async {
+    private func authorize(timeout: TimeInterval) async {
         var server: CodexAppServer?, scratch: URL?
         do {
             try Task.checkCancellation()
@@ -160,7 +169,7 @@ import FlutterMacOS
                 parts.user == nil, parts.password == nil, parts.port == nil || parts.port == 443,
                 let url = parts.url, NSWorkspace.shared.open(url) else { throw CodexRuntimeFailure.loginFailed }
             message = "请在浏览器中完成 Codex 官方授权；完成后会保存账号。"
-            guard try await child.waitForLogin(id) else { throw CodexRuntimeFailure.loginFailed }
+            guard try await child.waitForLogin(id, timeout: timeout) else { throw CodexRuntimeFailure.loginFailed }
             await child.close()
             try Task.checkCancellation()
             guard let bytes = try CodexAuthFile(root: directory).read(), let accounts else { throw CodexRuntimeFailure.loginFailed }

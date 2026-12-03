@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'browser_authorization.dart';
 import 'operation_channel.dart';
 
 import 'package:flutter/foundation.dart';
@@ -209,12 +210,20 @@ class CodexAccounts extends ChangeNotifier {
   }
 
   Future<void> importCurrent() => _mutate('codexImportCurrent');
-  Future<void> startLogin() => _mutate('codexStartLogin');
+  Future<void> startLogin() => _mutate(
+    'codexStartLogin',
+    arguments: {'timeoutSeconds': browserAuthorizationTimeout.inSeconds},
+  );
   Future<void> cancelLogin() => _mutate('codexCancelLogin', cancel: true);
   Future<void> activate(String id) => _mutate('codexActivate', id: id);
   Future<void> remove(String id) => _mutate('codexRemove', id: id);
 
-  Future<void> _mutate(String method, {String? id, bool cancel = false}) async {
+  Future<void> _mutate(
+    String method, {
+    String? id,
+    bool cancel = false,
+    Map<String, Object>? arguments,
+  }) async {
     if (!(cancel ? canCancelLogin : canMutate)) return;
     if (id != null && !_snapshot.accounts.any((a) => a.id == id)) return;
     _mutating = true;
@@ -224,7 +233,7 @@ class CodexAccounts extends ChangeNotifier {
     try {
       final value = await _channel.invokeMethod<Object?>(
         method,
-        id == null ? null : {'id': id},
+        id == null ? arguments : {'id': id},
       );
       if (!_disposed) _apply(value);
     } catch (_) {
