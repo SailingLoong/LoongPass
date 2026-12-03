@@ -23,9 +23,7 @@ class ApplicationModelRule extends StatelessWidget {
   final PluginModel model;
   @override
   Widget build(BuildContext context) {
-    final allowed = model.bindings
-        .firstWhere((b) => b.account.provider == provider)
-        .appAllowsModel;
+    final allowed = service.allowsModel(provider, model.id);
     final app = ManagedApp.forProvider(provider);
     final name = app == null
         ? provider

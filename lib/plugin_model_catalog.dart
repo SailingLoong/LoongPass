@@ -153,6 +153,7 @@ class PluginModel {
     this.bindings, {
     this.published = false,
     this.previousPublishedIds = const {},
+    this.planRestrictedAccounts = const [],
   });
   final String id;
   final String name;
@@ -160,6 +161,19 @@ class PluginModel {
   final bool published;
   final Set<String> previousPublishedIds;
   final List<PluginModelBinding> bindings;
+  final List<PluginAccount> planRestrictedAccounts;
+  late final List<PluginAccount> listedAccounts = List.unmodifiable(
+    {
+      for (final b in bindings) b.account.registration: b.account,
+      for (final a in planRestrictedAccounts) a.registration: a,
+    }.values,
+  );
+  late final Set<String> sourceProviders = Set.unmodifiable(
+    listedAccounts.map((a) => a.provider),
+  );
+  bool restrictedFor(PluginAccount account) =>
+      planRestrictedAccounts.any((a) => a.registration == account.registration);
+
   String get groupId => groupIdFor(id);
   static String groupIdFor(String id) =>
       'loongpass-${sha256.convert(utf8.encode(id)).toString().substring(0, 20)}';
@@ -173,7 +187,7 @@ class PluginModel {
   PluginModelBinding? get preferred =>
       published ? bindings.where((b) => b.available).firstOrNull : null;
   String get searchText =>
-      '$id $name ${bindings.map((b) => '${b.nativeId} ${b.native['name'] ?? ''} ${b.account.plans.map((p) => p.name ?? '').join(' ')} ${b.account.provider} ${b.account.label} ${b.account.realm}').join(' ')}'
+      '$id $name ${planRestrictedAccounts.map((a) => '${a.provider} ${a.label}').join(' ')} ${bindings.map((b) => '${b.nativeId} ${b.native['name'] ?? ''} ${b.account.plans.map((p) => p.name ?? '').join(' ')} ${b.account.provider} ${b.account.label} ${b.account.realm}').join(' ')}'
           .toLowerCase();
 }
 
@@ -240,6 +254,7 @@ List<PluginModel> pluginModelCatalog(
   final legacyTargets = <String, Set<String>>{};
   final previousTargets = <String, Set<String>>{};
   final byId = <String, List<PluginModelBinding>>{};
+  final restricted = <String, Map<AccountRegistration, PluginAccount>>{};
   final names = <String, String>{};
   final official = <String>{};
   for (final grant in grants) {
@@ -249,6 +264,18 @@ List<PluginModel> pluginModelCatalog(
       grant.account.usage,
       now,
     );
+    for (final native in grant.account.planRestrictedModels) {
+      final id = officialModelId(
+        grant.account.provider,
+        native,
+        directory: directory,
+      );
+      if (id == null) continue;
+      (restricted[id] ??= {})[grant.account.registration] = grant.account;
+      byId.putIfAbsent(id, () => []);
+      names[id] = id;
+      official.add(id);
+    }
     for (final native in grant.account.models.where(supportedNativeModel)) {
       final provider = grant.account.provider;
       final giftOnly =
@@ -261,7 +288,10 @@ List<PluginModel> pluginModelCatalog(
       final previousId = previousModelId(provider, native);
       legacyTargets.putIfAbsent(oldId, () => {}).add(id);
       previousTargets.putIfAbsent(previousId, () => {}).add(id);
-      if (canonical != null) official.add(id);
+      if (canonical != null) {
+        official.add(id);
+        restricted[id]?.remove(grant.account.registration);
+      }
       names[id] = canonical ?? native['name'] as String? ?? native['id'];
       byId
           .putIfAbsent(id, () => [])
@@ -315,12 +345,18 @@ List<PluginModel> pluginModelCatalog(
             return account != 0 ? account : a.nativeId.compareTo(b.nativeId);
           }),
         ),
+        planRestrictedAccounts: List.unmodifiable(
+          restricted[id]?.values ?? const <PluginAccount>[],
+        ),
         published:
             official.contains(id) &&
             (settings['published']?[id] ??
-                previousIds[id]!.any((key) => previousPublished[key] == true)),
+                (previousIds[id]?.any(
+                      (key) => previousPublished[key] == true,
+                    ) ??
+                    false)),
         previousPublishedIds: {
-          for (final key in previousIds[id]!)
+          for (final key in previousIds[id] ?? const <String>{})
             if (key != id &&
                 !byId.containsKey(key) &&
                 previousTargets[key]!.length == 1 &&

@@ -6,6 +6,7 @@ import '../lib/plugin_accounts.dart';
 import '../lib/plugin_credit_balance.dart';
 import '../lib/plugin_model_catalog.dart';
 import '../lib/model_names.dart';
+import '../lib/magpie_model_routing.dart';
 import '../lib/model_directory_seed.g.dart';
 import '../lib/official_model_directory.dart';
 import '../lib/plugin_model_quota.dart';
@@ -17,6 +18,7 @@ PluginModelGrant grant(
   String provider,
   List<Map<String, dynamic>> models, {
   List<Map<String, dynamic>> windows = const [],
+  List<Map<String, dynamic>> restricted = const [],
   bool enabled = true,
   String? error,
 }) => PluginModelGrant(
@@ -25,6 +27,7 @@ PluginModelGrant grant(
     facts: {'provider': provider, 'label': key, 'registrationId': key},
     active: true,
     models: models,
+    planRestrictedModels: restricted,
     usage: {'windows': windows},
     error: error,
   ),
@@ -33,6 +36,49 @@ PluginModelGrant grant(
 );
 
 void main() {
+  test(
+    'reported plan restrictions add app sources without granting a route',
+    () {
+      final restricted = [
+        {'id': 'glm-5.4', 'name': 'GLM-5.4'},
+        {'id': 'kimi-k3.1-pro', 'name': 'Kimi-K3.1-Pro'},
+      ];
+      final trae = grant('trae', 'trae-cn', [
+        {'id': 'deepseek-flash'},
+      ], restricted: restricted);
+      final work = grant('work', 'workbuddy', [
+        {'id': 'glm-5.4'},
+        {'id': 'deepseek-flash'},
+      ]);
+      final catalog = pluginModelCatalog(
+        [trae, work],
+        {
+          'version': modelRoutingVersion,
+          'published': {'glm-5.4': true, 'kimi-k3.1-pro': true},
+        },
+        now,
+      );
+      final glm = catalog.singleWhere((m) => m.id == 'glm-5.4');
+      expect(glm.sourceProviders, {'trae-cn', 'workbuddy'});
+      expect(glm.restrictedFor(trae.account), isTrue);
+      expect(glm.availableAccounts, 1);
+      final kimi = catalog.singleWhere((m) => m.id == 'kimi-k3.1-pro');
+      expect(kimi.sourceProviders, {'trae-cn'});
+      expect(kimi.bindings, isEmpty);
+      final routing = MagpieModelRouting(catalog);
+      expect(routing.accountModels.keys, ['work']);
+      expect(routing.groups.containsKey(kimi.groupId), isFalse);
+      trae.account.models.add({'id': 'glm-5.4'});
+      final upgraded = pluginModelCatalog(
+        [trae, work],
+        {},
+        now,
+      ).singleWhere((m) => m.id == 'glm-5.4');
+      expect(upgraded.availableAccounts, 2);
+      expect(upgraded.planRestrictedAccounts, isEmpty);
+    },
+  );
+
   test('withdrawing a preview ID cannot make its relabelled slot serve the stable release', () {
     final data = jsonDecode(bundledModelDirectoryJson);
     data['publishers']['stepfun']['models'].remove('step-5-preview');
@@ -63,48 +109,54 @@ void main() {
     );
   });
 
-  test(
-    'official releases keep WorkBuddy wire IDs and TRAE Preview separate',
-    () {
-      final catalog = pluginModelCatalog(
-        [
-          grant('buddy', 'workbuddy', [
-            {'id': 'glm-5.4', 'name': 'GLM-5.4', 'apiId': 'glm-5.4'},
-            {'id': 'step-5', 'name': 'Step-5', 'apiId': 'step-5'},
-          ]),
-          grant('trae', 'trae-cn', [
-            {
-              'id': 'step-5-preview',
-              'name': 'Step-5',
-              'apiId': 'step-5-preview',
-            },
-            {
-              'id': 'step-5-preview-max',
-              'name': 'Step-5 (Max)',
-              'apiId': 'step-5-preview-max',
-            },
-          ]),
-        ],
-        {
-          'version': 4,
-          'published': {'step-5': true},
-        },
-        now,
-      );
+  test('TRAE CN and WorkBuddy serve the documented Step 5 release with their native request IDs', () {
+    final catalog = pluginModelCatalog(
+      [
+        grant('buddy', 'workbuddy', [
+          {'id': 'glm-5.4', 'name': 'GLM-5.4', 'apiId': 'glm-5.4'},
+          {'id': 'step-5', 'name': 'Step-5', 'apiId': 'step-5'},
+        ]),
+        grant('trae', 'trae-cn', [
+          {'id': 'step-5-preview', 'name': 'Step-5', 'apiId': 'step-5-preview'},
+          {
+            'id': 'step-5-preview-max',
+            'name': 'Step-5 (Max)',
+            'apiId': 'step-5-preview-max',
+          },
+        ]),
+      ],
+      {
+        'version': 4,
+        'published': {'step-5': true},
+      },
+      now,
+    );
+    expect(
+      {
+        for (final m in catalog.where((m) => m.official))
+          m.id: m.bindings.map((b) => b.native['apiId']).toSet(),
+      },
+      {
+        'glm-5.4': {'glm-5.4'},
+        'step-5': {'step-5', 'step-5-preview', 'step-5-preview-max'},
+      },
+    );
+    expect(catalog.where((m) => m.published).map((m) => m.id), ['step-5']);
+    for (final (provider, label) in [
+      ('trae-cn', 'Step-5-Preview'),
+      ('trae-global', 'Step-5'),
+      ('workbuddy', 'Step-5'),
+    ]) {
       expect(
-        {
-          for (final m in catalog.where((m) => m.official))
-            m.id: m.bindings.map((b) => b.native['apiId']).toSet(),
-        },
-        {
-          'glm-5.4': {'glm-5.4'},
-          'step-5': {'step-5'},
-          'step-5-preview': {'step-5-preview', 'step-5-preview-max'},
-        },
+        officialModelId(provider, {
+          'id': 'step-5-preview',
+          'name': label,
+          'apiId': 'step-5-preview',
+        }),
+        'step-5-preview',
       );
-      expect(catalog.where((m) => m.published).map((m) => m.id), ['step-5']);
-    },
-  );
+    }
+  });
 
   test('marketplace models group by publisher ID while native bindings keep their wire IDs', () {
     expect(officialModelId('bailucode', {'id': 'bailu-2.8'}), 'bailu-2.8');

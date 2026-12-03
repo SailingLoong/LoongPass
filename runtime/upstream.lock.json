@@ -109,7 +109,7 @@
       "source": "magpie",
       "path": "internal/plugin/host.js",
       "target": "vendor/magpie/host.js",
-      "sha256": "fa52696eacaac8e9e917d1804eb88a3e8900a524d7430ad34cf42d12a8184fe1",
+      "sha256": "8a833b41b73c25ce045f63751739ba363b5b25ec8063428626f6df0e3076c89d",
       "upstreamSha256": "1b7c2ffe2931ea0b2425ab24bcc79da4a8ba3cd84818d7c1fda6cb962e7b4c43"
     },
     {
@@ -263,7 +263,7 @@
       "source": "plugins",
       "path": "packages/trae/index.mjs",
       "target": "vendor/plugins/trae/index.mjs",
-      "sha256": "4d5953ed11d2393d5551eba596030b63070d9719fc54065c16126a91da26ba26",
+      "sha256": "a238427ad7e7211099aaf3320e46b400c3fe39d03c1df7daec9ae79a81f19af4",
       "upstreamSha256": "c79b0792cbb9235f96ae4a40bb42f112c6112c3448d5373b86314a492887017c"
     },
     {
@@ -478,6 +478,7 @@
     "patches/community-rewards.patch",
     "source-patches/zcode-browser-authorization.patch",
     "source-patches/community-model-protocols.patch",
-    "patches/account-profile.patch"
+    "patches/account-profile.patch",
+    "patches/app-model-plan-availability.patch"
   ]
 }

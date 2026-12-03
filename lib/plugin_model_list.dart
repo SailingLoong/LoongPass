@@ -30,14 +30,13 @@ class PluginModelList extends StatelessWidget {
         open: () => onSelect(m.id),
         openKey: ValueKey('open-model-${m.id}'),
         marker: const WorkspaceMarker(FLucideIcons.layers),
-        subtitle:
-            '${m.bindings.map((b) => b.account.provider).toSet().length} 个应用来源',
+        subtitle: '${m.sourceProviders.length} 个应用来源',
         end: Wrap(
           spacing: 6,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             WorkspacePill(
-              '${m.availableAccounts} / ${m.bindings.map((b) => b.account.key).toSet().length} 个可参与',
+              '${m.availableAccounts} / ${m.listedAccounts.length} 个账号可提供',
               good: m.availableAccounts > 0,
             ),
             WorkspaceAction(

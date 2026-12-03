@@ -31,9 +31,10 @@ class AccountModelPermissions extends StatelessWidget {
       final models = service.catalog.where(
         (m) =>
             m.official &&
-            m.bindings.any(
-              (b) => b.account.registration == account.registration,
-            ),
+            (m.restrictedFor(account) ||
+                m.bindings.any(
+                  (b) => b.account.registration == account.registration,
+                )),
       );
       final plan = account.plans
           .map((p) => p.name)
@@ -73,7 +74,7 @@ class AccountModelPermissions extends StatelessWidget {
             ]),
           ],
           WorkspaceSectionTitle(
-            '此账号适配的模型',
+            '应用模型与账号权益',
             action: openAppModels == null ? null : '管理开放模型',
             onAction: openAppModels,
           ),
@@ -90,7 +91,9 @@ class AccountModelPermissions extends StatelessWidget {
                     m.name,
                     marker: const WorkspaceMarker(FLucideIcons.layers),
                     open: openModel == null ? null : () => openModel!(m.id),
-                    subtitle: modelSourceStatus(m, bindings),
+                    subtitle: m.restrictedFor(account)
+                        ? '当前套餐未开放'
+                        : modelSourceStatus(m, bindings),
                   );
                 },
               ),

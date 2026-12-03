@@ -141,3 +141,25 @@ for (const [name, reply] of [
     expect(p.endpoints.length).toBe(name === 'a refusal' ? 1 : 2);
   });
 }
+
+test('the free plan sees advertised models separately from callable models', async () => {
+  const requests = [];
+  globalThis.fetch = async input => {
+    const route = new URL(input).pathname;
+    requests.push(route);
+    if (route === '/trae/api/v2/pay/ide_user_ent_usage') {
+      return Response.json({user_entitlement_pack_list: []});
+    }
+    if (route !== '/api/ide/v1/batch_get_detail_param') throw new Error('Unexpected request');
+    return Response.json({function_configs:[{function:'chat_v3',config_info_list:[
+      {config_name:'deepseek-v4.1-flash',display_config:{display_name:'DeepSeek-V4.1-Flash'}},
+      {config_name:'glm-5.4',display_config:{display_name:'GLM-5.4'},display_contact_config:{access:{data:{identity_list:[2]}}}},
+    ]}]});
+  };
+  const hooks = await TraeCNAuthPlugin({client:{}});
+  const models = await hooks.provider.models({models:{}},{auth});
+  expect(Object.keys(models)).toContain('deepseek-v4.1-flash');
+  expect(Object.keys(models)).not.toContain('glm-5.4');
+  expect(models[Symbol.for('loongpass.planRestrictedModels')]).toEqual([{id:'glm-5.4',name:'GLM-5.4'}]);
+  expect(requests.sort()).toEqual(['/api/ide/v1/batch_get_detail_param','/trae/api/v2/pay/ide_user_ent_usage']);
+});
