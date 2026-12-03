@@ -116,10 +116,12 @@ class ModelConnection extends ChangeNotifier {
       if (matched.isEmpty) return '尚未发现适用模型';
       final published = matched.where((m) => m.published);
       if (published.isEmpty) return '模型尚未启用';
-      final bindings = published
+      final allowed = published
           .expand((m) => m.bindings)
-          .where((b) => b.account.key == account.key && b.enabled);
-      if (bindings.isEmpty) return '未参与当前模型';
+          .where((b) => b.account.key == account.key && b.appAllowsModel);
+      if (allowed.isEmpty) return '应用未开放已发布模型';
+      final bindings = allowed.where((b) => b.fundingAllowed);
+      if (bindings.isEmpty) return '额度范围受限';
       if (bindings.every(
         (b) =>
             b.status == ModelQuotaStatus.exhausted ||

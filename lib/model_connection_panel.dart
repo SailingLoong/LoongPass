@@ -12,7 +12,6 @@ import 'plugin_application.dart';
 import 'workspace_page.dart';
 import 'workspace_rows.dart';
 import 'workspace_controls.dart';
-import 'model_access_controls.dart';
 
 part 'workspace_connection.dart';
 
@@ -37,9 +36,12 @@ class WorkspaceConnectionPage extends StatefulWidget {
     this.openModels,
     this.addAccount,
     this.reauthorize,
+    this.openAccount,
+    this.openAppModels,
   });
   final VoidCallback? openModels, addAccount;
-  final ValueChanged<PluginAccount>? reauthorize;
+  final ValueChanged<PluginAccount>? reauthorize, openAccount;
+  final ValueChanged<String>? openAppModels;
   final PluginApplication application;
   @override
   State<WorkspaceConnectionPage> createState() => _ConnectionPageState();
@@ -164,7 +166,7 @@ class ModelConnectionWorkspace extends StatelessWidget {
                 ),
               ],
             ),
-            if (vm.error case final error?) Text(error.message),
+            if (vm.error case final error?) Text(error),
           ],
         ),
       );

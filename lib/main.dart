@@ -277,7 +277,6 @@ class _AccountPageState extends State<_AccountPage> {
                   _activityPage.currentState?.focusApp(app);
                 }
               : null,
-          reauthorize: (a) => _pluginPanels[app]?.currentState?.reauthorize(a),
           accountPanel: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -377,6 +376,11 @@ class _AccountPageState extends State<_AccountPage> {
   void _appDetail(ManagedApp app, ApplicationTab tab) {
     setState(() => _appTabs[app] = tab);
     _workspace.currentState?.selectApp(app);
+  }
+
+  void _openAppModels(String provider) {
+    final app = ManagedApp.forProvider(provider);
+    if (app != null) _appDetail(app, ApplicationTab.models);
   }
 
   void _pickAccount() async {
@@ -567,10 +571,7 @@ class _AccountPageState extends State<_AccountPage> {
                         ?.currentState
                         ?.reauthorize(a),
                 onAdd: _pickAccount,
-                onOpenProvider: (p) {
-                  final app = ManagedApp.forProvider(p);
-                  if (app != null) _appDetail(app, ApplicationTab.models);
-                },
+                onOpenProvider: _openAppModels,
                 onOpenConnection: _openConnection,
                 onUsage: (id) {
                   _workspace.currentState?.selectSection(
@@ -648,6 +649,8 @@ class _AccountPageState extends State<_AccountPage> {
                     openModels: () =>
                         _workspace.currentState?.selectModel(null),
                     addAccount: _pickAccount,
+                    openAppModels: _openAppModels,
+                    openAccount: _openAccount,
                     reauthorize: (a) =>
                         _pluginPanels[ManagedApp.forProvider(a.provider)]
                             ?.currentState

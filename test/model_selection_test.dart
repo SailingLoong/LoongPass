@@ -69,7 +69,7 @@ void main() {
     },
   );
 
-  test('upgrade keeps Magpie choices, order and per-account controls over conflicting old Auto settings', () async {
+  test('upgrade keeps Magpie publication and order while retiring account model exclusions', () async {
     await service.close();
     store.data['routing'] = {
       'version': 3,
@@ -92,7 +92,7 @@ void main() {
       service.catalog.first.bindings
           .singleWhere((b) => b.account.key == 'saved-13')
           .enabled,
-      isFalse,
+      isTrue,
     );
     expect(service.routingSettings['autoPriority'], 'creditExpiry');
     expect(service.routingSettings.containsKey('models'), isFalse);
@@ -139,7 +139,7 @@ void main() {
     },
   );
 
-  test('editing with a missing catalog preserves legacy alias choices after restart', () async {
+  test('returning catalogs follow the app after legacy exclusions were migrated offline', () async {
     await service.close();
     store.data['routing'] = {
       'models': {'trae-cn/glm-5.3-max': false},
@@ -165,10 +165,7 @@ void main() {
     await service.setModelPublished('glm-5.3', true);
     final grouped = service.catalog.singleWhere((m) => m.id == 'glm-5.3');
     expect(grouped.published, isTrue);
-    expect(grouped.availableAccounts, 0);
-    expect(
-      store.data['routing']['legacy']['models']['trae-cn/glm-5.3-max'],
-      isFalse,
-    );
+    expect(grouped.availableAccounts, 1);
+    expect(store.data['routing']['legacy']['models'], isNull);
   });
 }

@@ -369,19 +369,24 @@ void main() {
       Finder nav(String key) => find.byKey(ValueKey('nav-$key'));
       await click(nav('models'));
       await click(find.byKey(const Key('model-nav-deepseek-flash')));
-      final account = find.byKey(const ValueKey('work-b'));
       int supply() => application.models.catalog
           .singleWhere((m) => m.id == 'deepseek-flash')
           .availableAccounts;
       expect(supply(), 2);
       await capture('model-source');
-      Finder action(String label) =>
-          find.descendant(of: account, matching: find.text(label));
-      await click(action('开通此模型'));
-      expect(supply(), 3);
+      await click(find.text('WorkBuddy · 国内版'));
+      await capture('app-models');
+      await click(find.text('停止此应用提供'));
+      await click(find.text('保存应用范围'));
+      expect(supply(), 1);
       expect(application.usage.modelCallCountLabel('deepseek-flash'), '12 次');
-      await capture('model-source-enabled');
-      await click(action('撤销'));
+      await click(find.textContaining('账号（').first);
+      expect(find.text('已开放 0 / 1 个适配模型'), findsOneWidget);
+      expect(find.text('管理此账号的模型'), findsNothing);
+      await capture('app-accounts');
+      await click(find.text('管理开放模型'));
+      await click(find.text('开放应用模型'));
+      await click(find.text('保存应用范围'));
       expect(supply(), 2);
       await click(nav('models'));
       await click(find.text('账号覆盖'));

@@ -8,7 +8,6 @@ import 'managed_app.dart';
 import 'model_access_controls.dart';
 import 'plugin_model_service.dart';
 import 'plugin_rewards.dart';
-import 'plugin_accounts.dart';
 import 'reward_batch_action.dart';
 import 'reward_banner.dart';
 import 'ui_preferences.dart';
@@ -237,14 +236,12 @@ class ApplicationDetail extends StatelessWidget {
     this.rewards,
     this.invitation,
     this.openRewards,
-    this.reauthorize,
   });
   final ManagedApp app;
   final ApplicationTab tab;
   final ValueChanged<ApplicationTab> onTab;
   final Widget accountPanel;
   final VoidCallback? openRewards;
-  final ValueChanged<PluginAccount>? reauthorize;
   final VoidCallback add;
   final ValueChanged<String> openModel;
   final PluginModelService? models;
@@ -267,6 +264,15 @@ class ApplicationDetail extends StatelessWidget {
             )
             .toList() ??
         [];
+    final opened = directory
+        .where(
+          (m) => m.bindings.any(
+            (b) =>
+                app.nativeProviders.contains(b.account.provider) &&
+                b.appAllowsModel,
+          ),
+        )
+        .length;
     return WorkspacePage(
       title: app.navigationLabel,
       subtitle: app.region,
@@ -292,20 +298,9 @@ class ApplicationDetail extends StatelessWidget {
               marker: const WorkspaceMarker(FLucideIcons.layers),
               subtitle: directory.isEmpty
                   ? '等待账号返回模型目录'
-                  : directory
-                        .where(
-                          (m) => m.bindings.any(
-                            (b) =>
-                                app.nativeProviders.contains(
-                                  b.account.provider,
-                                ) &&
-                                b.appAllowsModel,
-                          ),
-                        )
-                        .map((m) => m.name)
-                        .join('、'),
+                  : '已开放 $opened / ${directory.length} 个适配模型',
               end: WorkspaceAction(
-                '管理模型名',
+                '管理开放模型',
                 () => onTab(ApplicationTab.models),
                 link: true,
               ),
@@ -324,74 +319,24 @@ class ApplicationDetail extends StatelessWidget {
         Offstage(offstage: tab != ApplicationTab.accounts, child: accountPanel),
         if (tab == ApplicationTab.models) ...[
           if (directory.isEmpty) const Text('还没有已核实的适配模型。'),
-          for (final model in directory)
-            WorkspaceGroup(
-              children: [
-                Wrap(
-                  spacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    WorkspaceAction(
-                      model.name,
-                      () => openModel(model.id),
-                      link: true,
-                    ),
-                    for (final provider
-                        in model.bindings
-                            .map((b) => b.account.provider)
-                            .where(app.nativeProviders.contains)
-                            .toSet())
-                      ApplicationModelRule(service!, provider, model),
-                  ],
+          if (directory.isNotEmpty)
+            WorkspaceList([
+              for (final model in directory)
+                WorkspaceRow(
+                  model.name,
+                  open: () => openModel(model.id),
+                  end: Wrap(
+                    children: [
+                      for (final provider
+                          in model.bindings
+                              .map((b) => b.account.provider)
+                              .where(app.nativeProviders.contains)
+                              .toSet())
+                        ApplicationModelRule(service!, provider, model),
+                    ],
+                  ),
                 ),
-                FAccordion(
-                  children: [
-                    FAccordionItem(
-                      title: const Text('管理来源账号'),
-                      child: Column(
-                        children: [
-                          for (final key
-                              in model.bindings
-                                  .where(
-                                    (b) => app.nativeProviders.contains(
-                                      b.account.provider,
-                                    ),
-                                  )
-                                  .map((b) => b.account.key)
-                                  .toSet())
-                            Builder(
-                              builder: (context) {
-                                final account = model.bindings
-                                    .firstWhere((b) => b.account.key == key)
-                                    .account;
-                                return Wrap(
-                                  spacing: 8,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    Text(account.label),
-                                    ModelAccountAction(
-                                      service!,
-                                      model,
-                                      account,
-                                      onReauthorize: reauthorize == null
-                                          ? null
-                                          : () => reauthorize!(account),
-                                      key: ValueKey((
-                                        model.id,
-                                        account.registration,
-                                      )),
-                                    ),
-                                  ],
-                                );
-                              },
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+            ]),
         ],
         if (tab == ApplicationTab.settings) ...[
           if (app == ManagedApp.zcode && service != null)
