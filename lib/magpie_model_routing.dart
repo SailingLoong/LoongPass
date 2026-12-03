@@ -13,7 +13,7 @@ class MagpieModelRouting {
     for (final model in models.where((m) => m.published)) {
       final members = <String>[];
       for (final binding in model.bindings) {
-        if (!binding.enabled || !binding.grant.available) continue;
+        if (!binding.available) continue;
         final id = binding.exportedId;
         members.add('loongpass/$id');
         exposed.add(id);

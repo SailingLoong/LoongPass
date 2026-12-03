@@ -1,7 +1,10 @@
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart' show SelectableText;
+import 'operation_channel.dart';
 
 import 'account_workspace_registry.dart';
+import 'app_model_access.dart';
 import 'invitation_settings.dart';
 import 'invitation_settings_panel.dart';
 import 'managed_app.dart';
@@ -103,19 +106,14 @@ class _WorkspaceApplicationsState extends State<WorkspaceApplications> {
   Widget _card(BuildContext context, ManagedApp app) {
     final members = widget.registry.entriesFor(app);
     final rules = widget.models?.routingSettings ?? const {};
-    final models =
-        widget.models?.catalog
-            .where(
-              (m) =>
-                  m.official &&
-                  m.sourceProviders.any(
-                    (p) =>
-                        app.nativeProviders.contains(p) &&
-                        appModelAllowed(rules, p, m.id),
-                  ),
-            )
-            .length ??
-        0;
+    final directory = widget.models?.catalog.where((m) => m.official &&
+        m.sourceProviders.any(app.nativeProviders.contains)).toList() ?? [];
+    final opened = directory.where((m) => m.sourceProviders.any((provider) =>
+        app.nativeProviders.contains(provider) && appModelAllowed(rules, provider, m.id))).length;
+    final owner = widget.rewards?.accounts;
+    final empty = appModelAccess(app.nativeProviders, owner?.providers ?? {},
+        owner?.accounts ?? [], catalogReady: widget.models?.catalogReady ?? false,
+        catalogFailed: widget.models?.catalogFailed ?? false);
     final scope = widget.rewards?.candidates
         .where((a) => app.nativeProviders.contains(a.provider))
         .map((a) => a.registration)
@@ -208,7 +206,7 @@ class _WorkspaceApplicationsState extends State<WorkspaceApplications> {
             ),
             if (app.nativeProviders.isNotEmpty)
               WorkspaceAction(
-                '开放模型 $models',
+                directory.isEmpty ? empty.summary : '开放模型 $opened',
                 () => widget.open(app, ApplicationTab.models),
                 link: true,
               ),
@@ -221,6 +219,31 @@ class _WorkspaceApplicationsState extends State<WorkspaceApplications> {
           ],
         ),
       ],
+    );
+  }
+}
+
+Future<void> _openModelGuide(BuildContext context, Uri uri) async {
+  try {
+    await filesChannel.invokeMethod<void>('openExternalHTTPS', {'url': uri.toString()});
+  } catch (_) {
+    if (!context.mounted) return;
+    await showFDialog<void>(
+      context: context,
+      builder: (context, style, animation) => FDialog(
+        animation: animation,
+        builder: (ctx, _) => Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('可复制此地址查看上游插件'),
+              SelectableText(uri.toString()),
+              WorkspaceAction('完成', () => Navigator.pop(ctx)),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -238,12 +261,14 @@ class ApplicationDetail extends StatelessWidget {
     this.rewards,
     this.invitation,
     this.openRewards,
+    this.addModelCredential,
   });
   final ManagedApp app;
   final ApplicationTab tab;
   final ValueChanged<ApplicationTab> onTab;
   final Widget accountPanel;
   final VoidCallback? openRewards;
+  final ValueChanged<ModelCredentialMethod>? addModelCredential;
   final VoidCallback add;
   final ValueChanged<String> openModel;
   final PluginModelService? models;
@@ -264,6 +289,14 @@ class ApplicationDetail extends StatelessWidget {
             )
             .toList() ??
         [];
+    final empty = appModelAccess(app.nativeProviders, rewards?.accounts.providers ?? {},
+        members ?? [], catalogReady: service?.catalogReady ?? false,
+        catalogFailed: service?.catalogFailed ?? false);
+    final credential = empty.credential;
+    final guide = empty.guide;
+    final modelAction = credential != null && addModelCredential != null
+        ? WorkspaceAction('添加模型凭据', () => addModelCredential!(credential), link: true)
+        : guide == null ? null : WorkspaceAction('查看上游插件', () => _openModelGuide(context, guide), link: true);
     final rules = service?.routingSettings ?? const {};
     final opened = directory
         .where(
@@ -298,9 +331,9 @@ class ApplicationDetail extends StatelessWidget {
               '开放模型',
               marker: const WorkspaceMarker(FLucideIcons.layers),
               subtitle: directory.isEmpty
-                  ? '等待账号返回模型目录'
+                  ? empty.detail
                   : '已开放 $opened / ${directory.length} 个适配模型',
-              end: WorkspaceAction(
+              end: directory.isEmpty ? modelAction : WorkspaceAction(
                 '管理开放模型',
                 () => onTab(ApplicationTab.models),
                 link: true,
@@ -319,7 +352,8 @@ class ApplicationDetail extends StatelessWidget {
           ),
         Offstage(offstage: tab != ApplicationTab.accounts, child: accountPanel),
         if (tab == ApplicationTab.models) ...[
-          if (directory.isEmpty) const Text('还没有已核实的适配模型。'),
+          if (directory.isEmpty)
+            WorkspaceList([WorkspaceRow(empty.summary, subtitle: empty.detail, end: modelAction)]),
           if (directory.isNotEmpty)
             WorkspaceList([
               for (final model in directory)

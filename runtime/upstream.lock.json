@@ -45,7 +45,8 @@
     "providers/community/package.json",
     "providers/community/page.mjs",
     "providers/community/qiniu.mjs",
-    "providers/community/quwork.mjs"
+    "providers/community/quwork.mjs",
+    "patches/provider-model-access.patch"
   ],
   "sources": {
     "magpie": {
@@ -109,7 +110,7 @@
       "source": "magpie",
       "path": "internal/plugin/host.js",
       "target": "vendor/magpie/host.js",
-      "sha256": "8a833b41b73c25ce045f63751739ba363b5b25ec8063428626f6df0e3076c89d",
+      "sha256": "7a44dfa0b38a0a2ea3d09937ec0ab7dab158e056d62e4613d4c50abb222a8dd8",
       "upstreamSha256": "1b7c2ffe2931ea0b2425ab24bcc79da4a8ba3cd84818d7c1fda6cb962e7b4c43"
     },
     {
@@ -479,6 +480,7 @@
     "source-patches/zcode-browser-authorization.patch",
     "source-patches/community-model-protocols.patch",
     "patches/account-profile.patch",
-    "patches/app-model-plan-availability.patch"
+    "patches/app-model-plan-availability.patch",
+    "patches/provider-model-access.patch"
   ]
 }

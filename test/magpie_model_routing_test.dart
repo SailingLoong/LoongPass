@@ -88,6 +88,19 @@ void main() {
     DateTime.utc(2026, 11, 17),
   );
 
+  test('exhausted members stay in source coverage and leave every Magpie route', () {
+    final model = pluginModelCatalog([
+      grant('expired', expiry: '2026-11-16T12:00:00Z'),
+      grant('live', expiry: '2026-11-19T12:00:00Z'),
+    ], {'version': 4, 'published': {'deepseek-flash': true}}, DateTime.utc(2026, 11, 17))
+        .singleWhere((m) => m.id == 'deepseek-flash');
+    expect(model.listedAccounts, hasLength(2));
+    final routing = MagpieModelRouting([model]);
+    expect(routing.groups[model.groupId]!.members, ['loongpass/accounts/live/qoder/dfmodel']);
+    expect(routing.exposed, {'accounts/live/qoder/dfmodel'});
+    expect(routing.accountModels.containsKey('expired'), isFalse);
+  });
+
   test(
     'native Auto names each visible group once in actual Magpie order',
     () async {

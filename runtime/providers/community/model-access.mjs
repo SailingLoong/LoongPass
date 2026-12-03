@@ -101,6 +101,7 @@ export function withModelAccess(wallet, id) {
     } },
     auth: {
       ...account,
+      modelAccess: { type: 'credential', method: account.methods.length },
       methods: [...account.methods, {
         type: 'api', keyless: true, label: source.label, prompts: source.prompts,
         async authorize(inputs = {}) {

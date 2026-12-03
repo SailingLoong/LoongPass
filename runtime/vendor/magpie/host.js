@@ -2839,6 +2839,7 @@ function rowOf(id, a, keys, stored, p, own) {
     npm: p.npm ?? "",
     api: p.api ?? "",
     methods: methods(a.auth),
+    ...(a.auth.modelAccess ? { modelAccess: a.auth.modelAccess } : {}),
     single: a.auth.single === true,
     // its accounts can be brought in from a file (auth.import), and which
     // file that is, as the plugin says it
