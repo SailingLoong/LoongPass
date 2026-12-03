@@ -11,6 +11,7 @@ import sys
 import tempfile
 
 from make_appcast import ROOT, verify_archive, verify_feed, verify_signatures
+from notarize_macos import verify_notarized_archive
 from release_version import read_release_version
 from make_windows_appcast import INSTALLER, PORTABLE, verify_windows_bundle, verify_windows_feed, verify_portable
 
@@ -39,6 +40,7 @@ def main():
         verify_archive(archive, version, build)
         signature = verify_feed(directory / "appcast.xml", archive, version, build)
         verify_signatures(args.tools, directory / "appcast.xml", archive, signature, key)
+        verify_notarized_archive(archive, os.environ["MACOS_DEVELOPER_TEAM_ID"])
         windows = args.windows_directory.resolve()
         verify_windows_bundle(windows, version, build, source)
         windows_signature = verify_windows_feed(windows / "appcast-windows.xml", windows / INSTALLER, version, build)
@@ -74,6 +76,7 @@ def main():
             verify_archive(published_archive, version, build)
             signature = verify_feed(saved / "appcast.xml", published_archive, version, build)
             verify_signatures(args.tools, saved / "appcast.xml", published_archive, signature, key)
+            verify_notarized_archive(published_archive, os.environ["MACOS_DEVELOPER_TEAM_ID"])
             checksums = {}
             for line in (saved / "SHA256SUMS").read_text().splitlines():
                 digest, filename = line.split("  ", 1)

@@ -27,6 +27,7 @@ jobs:
     timeout-minutes: 60
     env:
       PACKAGE_APP: ${{ startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' }}
+      NOTARIZE_APP: ${{ startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Read pinned Flutter SDK
@@ -68,21 +69,36 @@ jobs:
       - name: Build universal macOS app
         if: env.PACKAGE_APP == 'true'
         run: python3 tool/build_macos_release.py
-      - name: Open the release window on the clean macOS runner
-        if: env.PACKAGE_APP == 'true'
-        run: swift tool/check_macos_window.swift build/macos/Build/Products/Release/LoongPass.app
       - name: Check native macOS field accessibility
         run: python3 tool/check_macos_select_semantics.py
-      - name: Package source-matched app
-        if: env.PACKAGE_APP == 'true'
+      - name: Sign, notarize and package the Mac distribution
+        if: env.NOTARIZE_APP == 'true'
+        env:
+          MACOS_DEVELOPER_TEAM_ID: ${{ vars.MACOS_DEVELOPER_TEAM_ID }}
+          MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          NOTARY_KEY_P8_BASE64: ${{ secrets.NOTARY_KEY_P8_BASE64 }}
+          NOTARY_KEY_ID: ${{ vars.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ vars.NOTARY_ISSUER_ID }}
+        run: bash tool/notarize_macos_ci.sh build/macos/Build/Products/Release/LoongPass.app dist/LoongPass-macOS-universal.zip
+      - name: Package the development candidate
+        if: env.PACKAGE_APP == 'true' && env.NOTARIZE_APP != 'true'
         run: |
           mkdir -p dist
           ditto -c -k --sequesterRsrc --keepParent build/macos/Build/Products/Release/LoongPass.app dist/LoongPass-macOS-universal.zip
+      - name: Open the packaged window on the clean macOS runner
+        if: env.PACKAGE_APP == 'true'
+        run: |
+          ditto -x -k dist/LoongPass-macOS-universal.zip "$RUNNER_TEMP/loongpass-smoke"
+          swift tool/check_macos_window.swift "$RUNNER_TEMP/loongpass-smoke/LoongPass.app"
+      - name: Record package provenance and symbols
+        if: env.PACKAGE_APP == 'true'
+        run: |
           shasum -a 256 dist/LoongPass-macOS-universal.zip > dist/SHA256SUMS
           git rev-parse HEAD > dist/SOURCE_COMMIT
           cp LICENSE ./*-LICENSE ./*-LICENSE.txt THIRD_PARTY_NOTICES.md SOURCE-ORIGIN.md dist/
           ditto -c -k --keepParent THIRD_PARTY_RUST dist/THIRD_PARTY_RUST.zip
-          (cd build/macos/Build/Products/Release && tar -czf "$GITHUB_WORKSPACE/macos-symbols.tar.gz" *.dSYM)
+          (cd build/macos/Build/Products/Release && tar -czf "$GITHUB_WORKSPACE/macos-symbols.tar.gz" ./*.dSYM)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: env.PACKAGE_APP == 'true'
         with:
@@ -240,6 +256,7 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
           RUN_ID: ${{ github.run_id }}
           REPOSITORY: ${{ github.repository }}
+          MACOS_DEVELOPER_TEAM_ID: ${{ vars.MACOS_DEVELOPER_TEAM_ID }}
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
         run: |
           gh run download "$RUN_ID" --repo "$REPOSITORY" --name LoongPass-macOS-universal --dir dist

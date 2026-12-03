@@ -165,6 +165,15 @@ python3 tool/check.py
 python3 tool/build_macos_release.py
 ```
 
+对外分发的 macOS ZIP 使用 Developer ID Application 证书签名，再提交 Apple 公证。安装证书及其私钥后，用 `xcrun notarytool store-credentials LoongPass` 在钥匙串保存并验证公证凭据。使用自己的 Apple Developer Team ID 打包。
+
+```bash
+python3 tool/notarize_macos.py build/macos/Build/Products/Release/LoongPass.app \
+  dist/LoongPass-macOS-universal.zip --team-id "$MACOS_DEVELOPER_TEAM_ID" --keychain-profile LoongPass
+```
+
+GitHub Actions 的仓库变量为 `MACOS_DEVELOPER_TEAM_ID`、`NOTARY_KEY_ID`、`NOTARY_ISSUER_ID`。加密 Secrets 保存 `MACOS_CERTIFICATE_P12_BASE64`、`MACOS_CERTIFICATE_PASSWORD` 和 `NOTARY_KEY_P8_BASE64`，分别对应 Base64 编码的签名身份、导出密码和 Base64 编码的 App Store Connect 团队私钥。推送发布 tag 或从 `main` 手动构建 macOS 候选时，工作流在临时钥匙串中使用这些凭据。公证成功后装订票据，解压最终 ZIP 检查 Gatekeeper 和票据，再为该 ZIP 生成 Sparkle 更新签名。
+
 Windows 构建与打包可在 PowerShell 执行。
 
 ```powershell
