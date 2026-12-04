@@ -391,7 +391,15 @@ void main() {
       }
 
       Finder nav(String key) => find.byKey(ValueKey('nav-$key'));
-      await click(nav('models'));
+      Future<void> go(String key) async {
+        final menu = find.byKey(const Key('compact-workspace-menu'));
+        if (nav(key).evaluate().isEmpty &&
+            menu.hitTestable().evaluate().isNotEmpty)
+          await click(menu);
+        await click(nav(key));
+      }
+
+      await go('models');
       await click(find.byKey(const Key('model-nav-deepseek-flash')));
       int supply() => application.models.catalog
           .singleWhere((m) => m.id == 'deepseek-flash')
@@ -421,7 +429,7 @@ void main() {
       await click(find.text('开放应用模型'));
       await click(find.text('保存应用范围'));
       expect(supply(), 2);
-      await click(nav('models'));
+      await go('models');
       await click(find.text('账号覆盖'));
       await capture('account-coverage');
       if (size.width == 1080) {
@@ -433,7 +441,7 @@ void main() {
           closeTo(tester.getRect(find.byType(ModelCoverageMatrix)).right, 1),
         );
       }
-      await click(nav('accounts'));
+      await go('accounts');
       await click(find.byKey(const ValueKey('app-zcode')));
       await click(find.byKey(const ValueKey('app-settings-zcode')));
       await capture('zcode-settings');
@@ -445,9 +453,12 @@ void main() {
       await capture('zcode-impact');
       await click(find.text('确认开放'));
       expect(application.models.giftOnlyForApp('zcode'), isFalse);
-      final settingsList = find.ancestor(
-        of: find.text('按时段开放').first, matching: find.byType(ListView),
-      ).first;
+      final settingsList = find
+          .ancestor(
+            of: find.text('按时段开放').first,
+            matching: find.byType(ListView),
+          )
+          .first;
       await tester.drag(settingsList, const Offset(0, 900));
       await frame();
       await capture('zcode-hours-saved');
@@ -477,7 +488,7 @@ void main() {
       await click(find.text('此账号的调用用量'));
       expect(find.text('本范围共 0 次请求'), findsOneWidget);
       await click(find.text('智谱备用 ×'));
-      await click(nav('activity'));
+      await go('activity');
       final tip = find.descendant(
         of: find.byKey(const ValueKey('reward-batch-action')),
         matching: find.byIcon(FLucideIcons.triangleAlert),
@@ -488,7 +499,7 @@ void main() {
       await capture('reward-notice');
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await frame();
-      await click(nav('usage'));
+      await go('usage');
       await click(find.bySemanticsLabel('deepseek-flash 用量分布'));
       expect(find.text('本范围共 12 次请求'), findsOneWidget);
       await capture('model-usage');

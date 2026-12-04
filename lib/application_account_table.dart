@@ -9,10 +9,15 @@ class ApplicationAccountSelection extends InheritedWidget {
     super.key,
     required this.ids,
     required this.settings,
+    required this.rewardAccounts,
     required super.child,
   });
   final Set<String>? ids;
   final bool settings;
+  final Set<String>? rewardAccounts;
+  static Set<String>? rewardsOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<ApplicationAccountSelection>()
+      ?.rewardAccounts;
   static bool settingsOf(BuildContext context) =>
       context
           .dependOnInheritedWidgetOfExactType<ApplicationAccountSelection>()
@@ -23,7 +28,9 @@ class ApplicationAccountSelection extends InheritedWidget {
       ?.ids;
   @override
   bool updateShouldNotify(ApplicationAccountSelection oldWidget) =>
-      oldWidget.ids != ids || oldWidget.settings != settings;
+      oldWidget.ids != ids ||
+      oldWidget.settings != settings ||
+      oldWidget.rewardAccounts != rewardAccounts;
 }
 
 class ApplicationAccountTable extends StatelessWidget {
@@ -98,7 +105,7 @@ class ApplicationAccountTable extends StatelessWidget {
     );
   }
 
-  Widget _action(AccountTableEntry row) {
+  Widget _action(AccountTableEntry row, Set<String>? eligible) {
     final resolve = row.resolution, reward = row.rewardAction;
     return Wrap(
       alignment: WrapAlignment.end,
@@ -111,7 +118,8 @@ class ApplicationAccountTable extends StatelessWidget {
             link: true,
             showRewardNotice: reward?.label == resolve.label,
           )
-        else if (reward?.run != null)
+        else if (reward?.run != null &&
+            (eligible == null || eligible.contains(row.id)))
           WorkspaceAction(
             row.appId == 'zcode' && reward!.label == '辅助签到'
                 ? '辅助领取'
@@ -148,6 +156,7 @@ class ApplicationAccountTable extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 16),
         child: Text(empty),
       );
+    final eligible = ApplicationAccountSelection.rewardsOf(context);
     final columns = rows.first.applicationFields.keys.toList();
     final small = context.theme.typography.body.xs.copyWith(
       color: context.theme.colors.mutedForeground,
@@ -218,7 +227,7 @@ class ApplicationAccountTable extends StatelessWidget {
                     ? wide(_person(ctx, row), [
                         for (final col in columns)
                           data(row.applicationFields[col]),
-                      ], _action(row))
+                      ], _action(row, eligible))
                     : Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -228,7 +237,7 @@ class ApplicationAccountTable extends StatelessWidget {
                               Flexible(
                                 child: Align(
                                   alignment: Alignment.centerRight,
-                                  child: _action(row),
+                                  child: _action(row, eligible),
                                 ),
                               ),
                             ],

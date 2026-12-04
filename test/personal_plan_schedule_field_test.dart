@@ -42,7 +42,7 @@ void main() {
             ),
           ),
         );
-        await tester.tap(find.text('调整时段'));
+        await tester.tap(find.byKey(const ValueKey('app-settings-zcode')));
         await tester.pumpAndSettle();
         expect(find.textContaining('仅限官方 ZCode 客户端'), findsOneWidget);
         await tester.tap(find.text('全天开放'));
@@ -55,8 +55,8 @@ void main() {
         expect(service.personalPlanSchedule?.mode, PersonalPlanMode.daily);
         await tester.drag(find.byType(ListView).first, const Offset(0, 700));
         await tester.pumpAndSettle();
-        await tester.ensureVisible(find.text('账号（0）'));
-        await tester.tap(find.text('账号（0）'));
+        await tester.ensureVisible(find.text('返回账号列表'));
+        await tester.tap(find.text('返回账号列表'));
         await tester.pumpAndSettle();
         expect(find.textContaining('21:00 开放'), findsOneWidget);
       } finally {

@@ -20,6 +20,7 @@ import 'application_quota_view.dart';
 import 'codex_accounts.dart';
 import 'desktop_theme.dart';
 import 'plugin_accounts.dart';
+import 'personal_plan_schedule.dart';
 import 'ui_preferences.dart';
 import 'workspace_controls.dart';
 import 'workspace_page.dart';

@@ -49,7 +49,7 @@ class _ApplicationDetailState extends State<ApplicationDetail> {
   Widget _page(BuildContext context) {
     final app = widget.app,
         service = widget.models,
-        owner = widget.rewards?.accounts,
+        owner = widget.rewards?.accounts ?? service?.accounts,
         codex = widget.codex;
     final members =
         owner?.accounts
@@ -212,6 +212,14 @@ class _ApplicationDetailState extends State<ApplicationDetail> {
           )
         else if (widget.tab == ApplicationTab.accounts && !knownEmpty)
           WorkspaceSectionTitle('账号（$count）'),
+        if (widget.tab == ApplicationTab.accounts &&
+            app == ManagedApp.zcode &&
+            members.isEmpty &&
+            service?.personalPlanSchedule?.mode == PersonalPlanMode.daily)
+          Text(
+            accountFundsLabel(service),
+            style: context.theme.typography.body.sm,
+          ),
         if (widget.tab == ApplicationTab.accounts && knownEmpty)
           Center(
             child: Padding(
@@ -297,6 +305,13 @@ class _ApplicationDetailState extends State<ApplicationDetail> {
                   (app == ManagedApp.codex || service == null)),
           child: ApplicationAccountSelection(
             settings: widget.tab == ApplicationTab.settings,
+            rewardAccounts: widget.rewards == null
+                ? null
+                : {
+                    for (final a in candidates) a.key,
+                    for (final a in members)
+                      if (widget.rewards!.needsOfficialVerification(a)) a.key,
+                  },
             ids: activeFilter == null ? null : usable[activeFilter],
             child: widget.accountPanel,
           ),
