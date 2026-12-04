@@ -40,6 +40,7 @@
     "providers/community/dumate.mjs",
     "providers/community/index.mjs",
     "providers/community/lingxi.mjs",
+    "providers/community/meoo.mjs",
     "providers/community/model-access.mjs",
     "providers/community/monkeycode.mjs",
     "providers/community/package.json",
@@ -96,7 +97,7 @@
     },
     {
       "name": "community-accounts",
-      "spec": "@loongpass/community-accounts@1.1.0",
+      "spec": "@loongpass/community-accounts@1.2.0",
       "target": "providers/community",
       "source": "local",
       "upstreamPackages": [

@@ -83,7 +83,7 @@ afterAll(async () => {
 test('the native host registers the packaged account providers before any login', () => {
   expect(community.error).toBeUndefined();
   expect([...community.provides].sort()).toEqual([
-    'astudio', 'bailucode', 'codearts', 'codely', 'dumate', 'monkeycode',
+    'astudio', 'bailucode', 'codearts', 'codely', 'dumate', 'meoo', 'monkeycode',
     'monkeycode-global', 'qiniu', 'quwork', 'wps-lingxi',
   ]);
 });

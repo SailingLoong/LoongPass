@@ -6,6 +6,7 @@ import { monkeycode } from './monkeycode.mjs'
 import { bailu } from './bailu.mjs'
 import { quwork } from './quwork.mjs'
 import { lingxi } from './lingxi.mjs'
+import { meoo } from './meoo.mjs'
 import { withModelAccess } from './model-access.mjs'
 export { codelyPlugin } from './codely.mjs'
 export { qiniuPlugin } from './qiniu.mjs'
@@ -34,6 +35,10 @@ export const Bailu = host => withModelAccess(accountPlugin({ id: 'bailucode', na
 
 export const QuWork = host => accountPlugin({ id: 'quwork', name: 'QuWork',
   login: 'https://llm.rrzu.com/login', origins: ['https://llm.rrzu.com'], readPath: '/api/user/self', adapter: quwork }, host)
+
+// A JSON document keeps the account read off the product page, whose startup asks for the day's grant.
+export const Meoo = host => accountPlugin({ id: 'meoo', name: '秒悟 Meoo',
+  login: 'https://meoo.com/', origins: ['https://meoo.com'], readPath: '/api/v1/user/me', adapter: meoo }, host)
 
 export const CodeArts = host => withModelAccess(accountPlugin({ id: 'codearts', name: '华为云码道',
   login: 'https://devcloud.cn-north-4.huaweicloud.com/chat/login?service=https%3A%2F%2Fdevcloud.cn-north-4.huaweicloud.com%2Fchat%2Frest%2Fme',

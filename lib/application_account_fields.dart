@@ -133,6 +133,8 @@ Map<String, ApplicationField> applicationAccountFields(
       return {'可用积分': balance, '当日权益': reward};
     case 'quwork':
       return {'限时积分': named('限时积分'), '永久积分': named('永久积分'), '今日任务': reward};
+    case 'meoo':
+      return {'可用积分': balance, '登录赠送': named('登录赠送'), '今日登录奖励': reward};
     case 'loomy':
       return {'今日赠送池': named('每日赠送积分'), '永久积分': named('永久积分'), '可用模型': model};
     case 'qiniu':
