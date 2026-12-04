@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../lib/model_connection.dart';
+import '../lib/personal_plan_schedule.dart';
 import '../lib/magpie_usage.dart';
 import '../lib/credit_expiry_history.dart';
 import '../lib/plugin_accounts.dart';
@@ -140,6 +141,10 @@ class WorkspaceFixtureModels extends ChangeNotifier
     'version': 2,
     'published': {'MiniMax-M3': true, 'deepseek-flash': true},
   };
+  @override
+  PersonalPlanSchedule? get personalPlanSchedule => PersonalPlanSchedule.fromRouting(routingSettings);
+  @override
+  bool get personalPlanOpen => personalPlanSchedule?.allows(DateTime.now()) ?? true;
   @override
   List<PluginModelGrant> get grants => [
     for (final account in accounts.accounts)

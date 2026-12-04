@@ -4,6 +4,7 @@ import 'package:crypto/crypto.dart';
 
 import 'model_names.dart';
 import 'official_model_directory.dart';
+import 'personal_plan_schedule.dart';
 import 'plugin_accounts.dart';
 import 'plugin_credit_balance.dart';
 import 'plugin_model_quota.dart';
@@ -39,11 +40,12 @@ class PluginModelBinding {
     this.quota, {
     this.appAllowsModel = true,
     this.fundingAllowed = true,
+    this.withinOpeningHours = true,
     this.onlyGiftFunds = false,
   });
   final PluginModelGrant grant;
   final Map<String, dynamic> native;
-  final bool appAllowsModel, fundingAllowed, onlyGiftFunds;
+  final bool appAllowsModel, fundingAllowed, withinOpeningHours, onlyGiftFunds;
   bool get enabled => appAllowsModel && fundingAllowed;
   final PluginModelQuota quota;
   PluginAccount get account => grant.account;
@@ -60,6 +62,7 @@ class PluginModelBinding {
   PluginCreditExpiry? get expiry => quota.expiry;
   bool get available =>
       enabled &&
+      withinOpeningHours &&
       grant.available &&
       !{ModelQuotaStatus.exhausted, ModelQuotaStatus.expired}.contains(status);
 
@@ -256,6 +259,7 @@ List<PluginModel> pluginModelCatalog(
   final byId = <String, List<PluginModelBinding>>{};
   final restricted = <String, Map<AccountRegistration, PluginAccount>>{};
   final names = <String, String>{};
+  final personalHours = PersonalPlanSchedule.fromRouting(settings);
   final official = <String>{};
   for (final grant in grants) {
     final usage = modelRoutingUsage(
@@ -302,6 +306,9 @@ List<PluginModel> pluginModelCatalog(
               pluginModelQuota(usage, native['id'], now),
               appAllowsModel: appModelAllowed(settings, provider, id),
               fundingAllowed: fundingAllowed,
+              withinOpeningHours:
+                  !grant.account.usesZcodePlanKey ||
+                  (personalHours?.allows(now) ?? true),
               onlyGiftFunds: giftOnly,
             ),
           );

@@ -404,11 +404,20 @@ void main() {
       await click(find.byKey(const ValueKey('app-zcode')));
       await click(find.text('应用设置'));
       await capture('zcode-settings');
-      await click(find.text('采用此范围'));
-      expect(find.textContaining('智谱备用'), findsWidgets);
+      await click(find.text('不开放').first);
+      await click(find.text('按时段开放').last);
+      await capture('zcode-personal-hours');
+      await click(find.text('保存'));
+      expect(find.textContaining('所选开放时间'), findsOneWidget);
       await capture('zcode-impact');
-      await click(find.text('保存额度范围'));
+      await click(find.text('确认开放'));
       expect(application.models.giftOnlyForApp('zcode'), isFalse);
+      final settingsList = find.ancestor(
+        of: find.text('按时段开放').first, matching: find.byType(ListView),
+      ).first;
+      await tester.drag(settingsList, const Offset(0, 900));
+      await frame();
+      await capture('zcode-hours-saved');
       expect(
         application.models.catalog
             .singleWhere((m) => m.id == 'glm-5.3')
