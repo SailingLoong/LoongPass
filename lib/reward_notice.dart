@@ -4,9 +4,15 @@ import 'package:material_ui/material_ui.dart' show Tooltip, TooltipState;
 
 /// Shares one tooltip between the control and its independently tappable icon.
 class RewardNotice extends StatefulWidget {
-  const RewardNotice({super.key, required this.builder});
+  const RewardNotice({
+    super.key,
+    required this.builder,
+    this.noticeLabel = label,
+    this.noticeMessage = message,
+  });
   static const message = '有概率被封号或限制使用，使用者自行承担责任。';
   static const label = '注意，辅助签到风险';
+  final String noticeLabel, noticeMessage;
   final Widget Function(Widget icon) builder;
 
   @override
@@ -21,7 +27,7 @@ class _RewardNoticeState extends State<RewardNotice> {
   Widget build(BuildContext context) {
     return Tooltip(
       key: _tooltip,
-      message: RewardNotice.message,
+      message: widget.noticeMessage,
       excludeFromSemantics: true,
       waitDuration: const Duration(milliseconds: 180),
       child: Focus(
@@ -31,8 +37,8 @@ class _RewardNoticeState extends State<RewardNotice> {
         },
         child: widget.builder(
           FTappable.static(
-            semanticsLabel: RewardNotice.label,
-            semanticsHint: RewardNotice.message,
+            semanticsLabel: widget.noticeLabel,
+            semanticsHint: widget.noticeMessage,
             excludeSemantics: true,
             focusedOutlineStyle: context.theme.style.focusedOutlineStyle,
             onPress: _showNotice,

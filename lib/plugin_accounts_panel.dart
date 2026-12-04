@@ -656,10 +656,10 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
       children: [
         if (a.provider == 'zcode') ...[
           Text(
-            '应用上限 · ${widget.models?.giftOnlyForApp('zcode') == true ? giftFundsLabel : personalFundsLabel}',
+            '应用上限 · ${accountFundsLabel(widget.models)}',
           ),
           Text(
-            '当前生效 · ${a.zcodeGiftOnly || widget.models?.giftOnlyForApp('zcode') == true ? giftFundsLabel : personalFundsLabel}',
+            '当前生效 · ${accountFundsLabel(widget.models, giftOnly: a.zcodeGiftOnly)}',
           ),
           FSelect<bool>(
             key: ValueKey('zcode-plan-${a.key}'),
@@ -677,7 +677,7 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
                       !await confirmWorkspaceChange(
                         context,
                         '允许使用已有个人 Plan',
-                        '${a.label} 将在赠送额度耗尽后使用已有个人套餐。',
+                        '${a.label} 将按应用设置的开放时间使用已有个人套餐。',
                         '跟随应用',
                       ))
                     return;

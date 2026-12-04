@@ -64,6 +64,7 @@ class PluginAccount {
     ZcodeGiftExpiry? nativeGift,
     this.error,
     this.source,
+    this.usesApiKey = false,
     this.zcodeDevice,
   }) : _nativeGift =
            nativeGift ??
@@ -85,6 +86,8 @@ class PluginAccount {
   final DateTime? queriedAt;
   final String? error;
   final String? source;
+  final bool usesApiKey;
+  bool get usesZcodePlanKey => provider == 'zcode' && usesApiKey;
   final bool active;
   String get provider => facts['provider'];
   String get uid => facts['uid'] ?? '';
@@ -322,6 +325,7 @@ class PluginAccounts extends ChangeNotifier {
         PluginAccount(
           key: entry.key,
           facts: _accountFacts(entry.value),
+          usesApiKey: _native[entry.key]?['type'] == 'api',
           active: _active(entry.key, entry.value),
           catalogObserved: _catalogs.containsKey(entry.key),
           canServeModels: pluginAccountServesModels(

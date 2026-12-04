@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 
 import 'operation_log.dart';
 import 'official_model_directory.dart';
+import 'personal_plan_schedule.dart';
 import 'plugin_accounts.dart';
 import 'account_document_store.dart';
 import 'plugin_runtime.dart';
@@ -72,8 +73,9 @@ class PluginModelService extends ChangeNotifier {
 
   void _updateCatalog() {
     _quotaBoundary?.cancel();
-    _catalog = _catalogAt(_now());
-    DateTime? next;
+    final now = _now();
+    _catalog = _catalogAt(now);
+    DateTime? next = personalPlanSchedule?.nextChangeAfter(now);
     for (final model in _catalog) {
       for (final binding in model.bindings) {
         final at = binding.quota.nextChangeAt;
@@ -258,7 +260,22 @@ class PluginModelService extends ChangeNotifier {
       });
 
   Future<void> setAppGiftOnly(bool value) =>
-      _edit((data) => _appPolicy(data, 'zcode')['giftOnly'] = value);
+      _edit((data) {
+        final policy = _appPolicy(data, 'zcode');
+        policy.remove('personalPlan');
+        policy['giftOnly'] = value;
+      });
+
+  PersonalPlanSchedule? get personalPlanSchedule =>
+      PersonalPlanSchedule.fromRouting(_data['routing'] as Map? ?? const {});
+  bool get personalPlanOpen => personalPlanSchedule?.allows(_now()) ?? true;
+
+  Future<void> setPersonalPlanSchedule(PersonalPlanSchedule schedule) =>
+      _edit((data) {
+        final policy = _appPolicy(data, 'zcode');
+        if (schedule.mode != PersonalPlanMode.closed) policy.remove('giftOnly');
+        policy['personalPlan'] = schedule.toJson();
+      });
 
   Map _appPolicy(Map<String, dynamic> data, String provider) {
     final apps =
@@ -495,12 +512,27 @@ class PluginModelService extends ChangeNotifier {
         }
         // Settings, registration, or an expiry can change during verification.
         final now = _now(), boundary = binding.quota.nextChangeAt;
-        if (!identical(snapshot, _catalog) ||
+        if ((account.usesZcodePlanKey && personalPlanSchedule != null) ||
+            !identical(snapshot, _catalog) ||
             boundary != null && !boundary.isAfter(now)) {
           binding = admit(now);
         }
       }
       if (binding == null) {
+        final hours = account.usesZcodePlanKey ? personalPlanSchedule : null;
+        final now = _now();
+        if (hours != null && !hours.allows(now)) {
+          final opens = hours.nextChangeAfter(now);
+          if (opens != null) {
+            final seconds = (opens.difference(now).inMicroseconds /
+                Duration.microsecondsPerSecond).ceil();
+            request.response.headers.set('retry-after', seconds.toString());
+          }
+          await _json(request.response, opens == null ? 403 : 429, {
+            'error': 'personal_plan_closed',
+          });
+          return;
+        }
         request.response.headers.set('retry-after', '30');
         await _json(request.response, 429, {
           'error': 'model_quota_unavailable',
@@ -540,6 +572,9 @@ class PluginModelService extends ChangeNotifier {
         return;
       }
       final model = binding.native;
+      final now = _now();
+      final hours = account.provider == 'zcode' ? personalPlanSchedule : null;
+      final deadline = hours?.spendingDeadline(now);
       fetch = accounts.runtime.fetch({
         'provider': account.provider,
         'account': account.key,
@@ -550,6 +585,7 @@ class PluginModelService extends ChangeNotifier {
         'headers': headers,
         'body': body['body'],
         'session': body['session'],
+        if (deadline != null) 'personalPlanDeadline': deadline,
       });
       _active[fetch] = (grant: grant, model: model['id'] as String);
       final pending = fetch;
@@ -684,5 +720,5 @@ extension ApplicationModelPolicy on PluginModelService {
   bool allowsModel(String provider, String id) =>
       appModelAllowed(routingSettings, provider, id);
   bool giftOnlyForApp(String provider) =>
-      appUsesGiftOnly(routingSettings, provider);
+      provider == 'zcode' && personalPlanSchedule?.mode == PersonalPlanMode.closed;
 }

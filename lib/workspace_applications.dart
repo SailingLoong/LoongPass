@@ -237,7 +237,7 @@ Future<void> _openModelGuide(BuildContext context, Uri uri) async {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('可复制此地址查看上游插件'),
+              const Text('可复制此链接查看说明'),
               SelectableText(uri.toString()),
               WorkspaceAction('完成', () => Navigator.pop(ctx)),
             ],
@@ -343,7 +343,7 @@ class ApplicationDetail extends StatelessWidget {
         if (tab == ApplicationTab.accounts &&
             app == ManagedApp.zcode &&
             service != null)
-          ApplicationFundingRule(service, summary: true),
+          ApplicationFundingRule(service, openSettings: () => onTab(ApplicationTab.settings)),
         if (tab == ApplicationTab.accounts)
           WorkspaceSectionTitle(
             '此应用的账号',
@@ -373,7 +373,8 @@ class ApplicationDetail extends StatelessWidget {
         ],
         if (tab == ApplicationTab.settings) ...[
           if (app == ManagedApp.zcode && service != null)
-            ApplicationFundingRule(service),
+            ApplicationFundingRule(service, openPolicy: () =>
+                _openModelGuide(context, Uri.parse('https://zcode.z.ai/cn/docs/qa'))),
           if (app != ManagedApp.zcode && invitation == null)
             Text('${app.label} · ${app.region}'),
         ],

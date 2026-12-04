@@ -46,7 +46,8 @@
     "providers/community/page.mjs",
     "providers/community/qiniu.mjs",
     "providers/community/quwork.mjs",
-    "patches/provider-model-access.patch"
+    "patches/provider-model-access.patch",
+    "patches/personal-plan-hours.patch"
   ],
   "sources": {
     "magpie": {
@@ -110,7 +111,7 @@
       "source": "magpie",
       "path": "internal/plugin/host.js",
       "target": "vendor/magpie/host.js",
-      "sha256": "9af40543c253c55e54c2952cb9449d1dc98a6b5d1558da6e71098149ff4bfc43",
+      "sha256": "948b23c9677390e471cb4ecf062840699399f3dc5d5e6f9c3083769390be4fb9",
       "upstreamSha256": "1b7c2ffe2931ea0b2425ab24bcc79da4a8ba3cd84818d7c1fda6cb962e7b4c43"
     },
     {
@@ -482,6 +483,7 @@
     "patches/account-profile.patch",
     "patches/app-model-plan-availability.patch",
     "patches/provider-model-access.patch",
-    "source-patches/browser-authorization-timeout.patch"
+    "source-patches/browser-authorization-timeout.patch",
+    "patches/personal-plan-hours.patch"
   ]
 }
