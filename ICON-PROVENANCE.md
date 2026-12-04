@@ -35,6 +35,7 @@ The artwork is not recolored or redrawn. The original set was checked on 2026-11
 | `codearts.png` | [CodeArts product icon in the community package](https://github.com/magpie-community/plugins/blob/577aedc9d358915a80cf1335d5a6a94a8e326a12/packages/codearts/package.json) |
 | `quwork.png` | [QuWork plugin artwork](https://github.com/Practice019/magpie-quwork/blob/9eb81b7d38438fc71e53270c9be17880265042ba/page/assets/logo.png) |
 | `qiniu.png` | [Official Qiniu site icon](https://static.qiniu.com/favicon.ico) |
+| `meoo.png` | [Official Meoo site icon](https://gw.alicdn.com/imgextra/i4/O1CN01MxUXzS1xYRjMwA2la_!!6000000006455-2-tps-184-184.png), the favicon of [meoo.com](https://meoo.com/), checked on 2026-12-05 |
 
 These product icons and trademarks belong to their respective owners and are
 used to identify the applications managed by LoongPass. They are not licensed

@@ -9,6 +9,7 @@ import { monkeycode } from '../runtime/providers/community/monkeycode.mjs'
 import { codelyPlugin } from '../runtime/providers/community/codely.mjs'
 import { codearts } from '../runtime/providers/community/codearts.mjs'
 import { quwork } from '../runtime/providers/community/quwork.mjs'
+import { meoo } from '../runtime/providers/community/meoo.mjs'
 import { qiniuPlugin } from '../runtime/providers/community/qiniu.mjs'
 import { accountPlugin } from '../runtime/providers/community/account-plugin.mjs'
 import * as community from '../runtime/providers/community/index.mjs'
@@ -37,7 +38,7 @@ test('installed package exposes distinct accounts, personal verification and the
     if (['monkeycode', 'monkeycode-global', 'bailucode', 'codearts'].includes(p.auth.provider)) expect(p.auth.checkinInteractive).toBe(true)
     ids.push(p.auth.provider)
   }
-  expect(ids.sort()).toEqual(['astudio','bailucode','codearts','codely','dumate','monkeycode','monkeycode-global','qiniu','quwork','wps-lingxi'])
+  expect(ids.sort()).toEqual(['astudio','bailucode','codearts','codely','dumate','meoo','monkeycode','monkeycode-global','qiniu','quwork','wps-lingxi'])
 })
 
 test('AStudio settles the daily ledger entry, ignoring other grants and an empty acknowledgement', async () => {
@@ -235,6 +236,75 @@ test('QuWork reports the granted points for an eligible account and honors the v
   expect(before.receipt.outcome).toBe('claimable')
   expect(await api.claim(before)).toEqual({ outcome: 'claimed', scope: before.receipt.scope, credit: 100, unit: '积分' })
   expect(writes).toBe(1)
+})
+
+test('Meoo settles the daily login grant on its points ledger and asks for it only while none is recorded', async () => {
+  let granted = false, lag = false, reply, asks = 0
+  const login = { ledgerNo: 'L1', gmtCreate: day + ' 09:30:00', type: 'LOGIN_GRANT', typeName: '登录赠送', description: '每日登录', amount: 500 }
+  const api = adapter(meoo, async (path, options) => {
+    let data
+    if (path === '/api/v1/user/me') data = { user_id: 'u-9', username: '账户 M', email: 'm@example.test', edition: 'personal' }
+    else if (path === '/api/mc/entitlement/get') data = { userPointInfo: { account: { availableBalance: '2470.5' }, activeGrants: [
+      { sourceType: 'DAILY_LOGIN', sourceTypeName: '登录赠送积分', totalRemainingAmount: 1970.5, grantDetails: [
+        { remainingAmount: 500, expiresDate: '2026-12-05T23:59:59' }, { remainingAmount: 1470.5, expiresDate: '2026-12-03T00:00:00Z' }] },
+      { sourceType: 'SUBSCRIPTION', sourceTypeName: '订阅赠送积分', grantDetails: [{ remainingAmount: 500, expiresDate: '2026-11-30T00:00:00' }] },
+      { sourceType: 'OVERDRAFT', sourceTypeName: '欠费积分', grantDetails: [{ remainingAmount: -12, expiresDate: '2026-12-15T23:59:59' }] },
+      { sourceType: 'REWARD', sourceTypeName: '活动奖励积分', grantDetails: [{ remainingAmount: 0, expiresDate: '2026-12-15T23:59:59' }] },
+    ] } }
+    else if (path === '/api/mc/pontos/ledger/list-and-summary') {
+      expect(options.method).toBe('POST')
+      expect(options.body).toEqual({ direction: 'GRANT', pageNum: 1, pageSize: 20, type: ['LOGIN_GRANT'], startTime: day + 'T00:00:00', endTime: day + 'T23:59:59' })
+      // A reward of another type on the same day is not the login grant.
+      return { success: true, data: { list: granted ? [{ ...login, type: 'REWARD_GRANT' }, login] : [], total: granted ? 2 : 0 } }
+    }
+    else if (path === '/api/mc/entitlement/init') { asks++; granted = reply.dailyLoginGranted === true && !lag; data = reply }
+    else noNetwork()
+    // As on the official page, a reply without the flag is read as long as it carries data.
+    return path === '/api/mc/entitlement/get' ? { data } : { success: true, data }
+  })
+  expect(await api.identity()).toEqual({ id: 'u-9', name: '账户 M', email: 'm@example.test' })
+  expect(await api.usage()).toEqual({ balance: 2470.5, unit: '积分', windows: [
+    { name: '积分', balance: 2470.5, unit: '积分' },
+    { name: '登录赠送', balance: 1970.5, unit: '积分', aside: true },
+    { name: '订阅积分', balance: 500, unit: '积分', aside: true },
+  ], creditBatches: [
+    { id: 'meoo:DAILY_LOGIN:2026-12-05T15:59:59.000Z', at: '2026-12-05T15:59:59.000Z', unit: '积分', remaining: 500 },
+    { id: 'meoo:DAILY_LOGIN:2026-12-03T00:00:00.000Z', at: '2026-12-03T00:00:00.000Z', unit: '积分', remaining: 1470.5 },
+    { id: 'meoo:SUBSCRIPTION:2026-11-29T16:00:00.000Z', at: '2026-11-29T16:00:00.000Z', unit: '积分', remaining: 500 },
+  ] })
+  const before = await api.observe()
+  expect(before).toEqual({ day, grants: [], receipt: { outcome: 'claimable', scope: 'daily-login/' + day } })
+  expect(asks).toBe(0)
+  reply = { initialized: true, dailyLoginGranted: true, dailyLoginGrantAmount: 500, dailyLoginBalanceAfter: 2470.5 }
+  expect(await api.claim(before)).toEqual({ outcome: 'claimed', scope: before.receipt.scope, credit: 500, unit: '积分' })
+  expect((await api.observe()).receipt.outcome).toBe('done')
+  // A startup reply that says the day's grant was already made is a receipt of its own.
+  granted = false
+  reply = { initialized: true, dailyLoginGranted: false, dailyLoginSkipReason: 'ALREADY_GRANTED_TODAY' }
+  expect(await api.claim(await api.observe())).toEqual({ outcome: 'done', scope: before.receipt.scope })
+  // Neither a ledger row nor a granting reply stays an unsettled claim.
+  reply = { initialized: true, dailyLoginGranted: false }
+  expect(await api.claim(await api.observe())).toEqual({ outcome: 'failed' })
+  // The ledger may lag behind the grant; the reply then names the amount.
+  granted = false; lag = true
+  reply = { initialized: true, dailyLoginGranted: true, dailyLoginGrantAmount: 1000 }
+  expect(await api.claim(await api.observe())).toEqual({ outcome: 'claimed', scope: before.receipt.scope, credit: 1000, unit: '积分' })
+  expect(asks).toBe(4)
+})
+
+test('Meoo treats an ended web session as a sign-in to renew rather than a momentary failure', async () => {
+  let me = { success: true, data: null, redirectUrl: 'https://meoo.com/login' }
+  const api = adapter(meoo, async path => path === '/api/v1/user/me' ? me
+    : { success: false, errCode: 'LOGIN_INVALID', error: { message: '登录态已失效' } })
+  await expect(api.identity()).rejects.toThrow('authorization_required')
+  await expect(api.observe()).rejects.toThrow('authorization_required')
+  me = { success: true, data: { user_id: 'u-9', need_login: true } }
+  await expect(api.identity()).rejects.toThrow('authorization_required')
+  // A reply that names no account is not proof of a sign-out.
+  me = { success: true, data: { username: '页面结构改变' } }
+  await expect(api.identity()).rejects.toThrow('unavailable')
+  // A refusal that carries no sign-in code is a momentary failure, not a sign-out.
+  await expect(adapter(meoo, async () => ({ success: false, message: '服务繁忙' })).usage()).rejects.toThrow('unavailable')
 })
 
 test('CodeArts uses its web console, fills exact credit buckets and retains an unconfirmed grant', async () => {

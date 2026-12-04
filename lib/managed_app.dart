@@ -131,6 +131,13 @@ class ManagedApp {
     'CN',
     nativeProviders: {'qiniu'},
   );
+  static const meoo = ManagedApp._(
+    'meoo',
+    '秒悟 Meoo',
+    '国内版',
+    'CN',
+    nativeProviders: {'meoo'},
+  );
   static final values = List<ManagedApp>.unmodifiable([
     zcode,
     minimaxCn,
@@ -149,6 +156,7 @@ class ManagedApp {
     codearts,
     quwork,
     qiniu,
+    meoo,
   ]);
   static ManagedApp? forProvider(String provider) =>
       values.where((app) => app.nativeProviders.contains(provider)).firstOrNull;
