@@ -1,6 +1,6 @@
 # Prefer the installed desktop identity for a new browser authorization.
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
-index 3983366..6bd38b1 100644
+index 7152994..3f05965 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
 @@ -19,7 +19,7 @@
@@ -12,7 +12,7 @@ index 3983366..6bd38b1 100644
  import { createRequire } from "node:module"
  import { arch, homedir, release, userInfo } from "node:os"
  import { isAbsolute, join } from "node:path"
-@@ -1630,6 +1630,27 @@ function savedGrant(auth, expected = {}) {
+@@ -1707,6 +1707,27 @@ function savedGrant(auth, expected = {}) {
  }
  const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
  
@@ -40,7 +40,7 @@ index 3983366..6bd38b1 100644
  // authorize opens ZCode's sign-in flow on site; its callback polls it.
  // onTeam signs in to the account's seat on a team's plan, named apart from
  // the account's own plan (the host keeps one entry per account name).
-@@ -1637,7 +1658,7 @@ async function authorize(login, log, onTeam = false, context = {}) {
+@@ -1714,7 +1735,7 @@ async function authorize(login, log, onTeam = false, context = {}) {
    login = loginOf(login)
    const { site, name } = LOGINS[login]
    const poll = "Bearer " + Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex")

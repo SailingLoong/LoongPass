@@ -1,9 +1,9 @@
 
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 5615a79..eebff7f 100644
+index e70ff3e..ad81610 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -2874,6 +2874,7 @@ function rowOf(id, a, keys, stored, p, own) {
+@@ -2936,6 +2936,7 @@ function rowOf(id, a, keys, stored, p, own) {
      checkin: typeof a.auth.checkin === "function",
      calls: typeof a.auth.calls === "function",
      actions: typeof a.auth.action === "function",
@@ -11,7 +11,7 @@ index 5615a79..eebff7f 100644
      // its sign-ins are renewed in the background as they come due, so
      // long before expires (keepSignedIn)
      renews: keepsAlive(a.auth),
-@@ -3772,30 +3773,66 @@ async function actionOf(provider, account, id, signal) {
+@@ -3835,30 +3836,66 @@ async function actionOf(provider, account, id, signal) {
  // again later that day after a failure, or at until; a hook that throws is
  // a failure.
  // Run in the account's scope, a token it renews is saved to that account.
@@ -84,7 +84,7 @@ index 5615a79..eebff7f 100644
  }
  
  // ---- calls made outside magpie -------------------------------------------------
-@@ -4079,6 +4116,7 @@ const handlers = {
+@@ -4143,6 +4180,7 @@ const handlers = {
    checkin,
    calls,
    action,
@@ -193,10 +193,10 @@ index 1c68c9c..90d9568 100644
            {
              type: "oauth",
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index 82a3b54..f5f80d8 100644
+index 6622010..3801da6 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
-@@ -4780,15 +4780,18 @@ const makePlugin = (site) => async ({ client }) => {
+@@ -4836,15 +4836,18 @@ const makePlugin = (site) => async ({ client }) => {
      return { body }
    }
  
@@ -216,7 +216,7 @@ index 82a3b54..f5f80d8 100644
      const read = async (res) => {
        const text = await res.text()
        let v
-@@ -5278,7 +5281,8 @@ const makePlugin = (site) => async ({ client }) => {
+@@ -5343,7 +5346,8 @@ const makePlugin = (site) => async ({ client }) => {
      auth: {
        provider: site.id,
        usage,
@@ -227,10 +227,10 @@ index 82a3b54..f5f80d8 100644
        // requests, models and usage ask; the check before each request
        // stays for OpenCode, which doesn't call this
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index d2118a4..156f2a7 100644
+index 06068e0..fa64c54 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -3234,7 +3234,7 @@ async function meter(site, a, path, body = {}) {
+@@ -3305,7 +3305,7 @@ async function meter(site, a, path, body = {}) {
  // upstream failures are asked again twice (the bounded retry quota-hub
  // observed on the billing endpoint; callers may shorten the waits for a
  // test).
@@ -239,7 +239,7 @@ index d2118a4..156f2a7 100644
    let status
    try {
      status = await meter(site, a, "/v2/billing/meter/checkin-activity-status")
-@@ -3245,13 +3245,16 @@ async function checkinOf(site, a, { waits = [0, 0] } = {}) {
+@@ -3316,13 +3316,16 @@ async function checkinOf(site, a, { waits = [0, 0] } = {}) {
      if (e?.status !== undefined || e?.code !== undefined) return { outcome: "failed", message: e.message }
      throw e
    }
@@ -256,7 +256,7 @@ index d2118a4..156f2a7 100644
    const paths = ["/v2/billing/meter/daily-checkin"]
    for (let attempt = 0; ; attempt++) {
      let i = 0
-@@ -5459,6 +5462,15 @@ function makePlugin(site) {
+@@ -5530,6 +5533,15 @@ function makePlugin(site) {
    // account. Bounded as refusedSystems is.
    const commaSystems = new Set()
    return async ({ client, magpie }) => {
@@ -272,7 +272,7 @@ index d2118a4..156f2a7 100644
    // each account's list as last read, for FREE_ONLY: {at, list}
    const lists = new Map()
    const listKey = (a) => `${a.uid ?? ""}|${a.enterpriseId ?? ""}|${a.source === "key" ? a.key : ""}`
-@@ -5642,14 +5654,8 @@ function makePlugin(site) {
+@@ -5713,14 +5725,8 @@ function makePlugin(site) {
        // full 30 minutes (magpie-community/plugins#149). checkinOf returns
        // an outcome only for answers it read and classified.
        ...(site.ai ? {} : {

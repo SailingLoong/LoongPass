@@ -42,7 +42,6 @@ class AccountModelPermissions extends StatelessWidget {
           .toSet()
           .join('、');
       final isZcode = account.provider == 'zcode';
-      final gift = isZcode && service.giftOnlyForApp('zcode');
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -67,7 +66,7 @@ class AccountModelPermissions extends StatelessWidget {
               WorkspaceRow(
                 account.zcodeGiftOnly ? '此账号仅用赠送额度' : '账号额度跟随应用',
                 subtitle:
-                    '应用额度范围 · ${gift ? giftFundsLabel : personalFundsLabel}',
+                    '应用额度范围 · ${accountFundsLabel(service)}',
                 marker: const WorkspaceMarker(FLucideIcons.userRound),
                 end: AccountFundingChoice(service, account),
               ),

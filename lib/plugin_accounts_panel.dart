@@ -2,6 +2,9 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
 import 'account_amount.dart';
+import 'application_account_fields.dart';
+import 'application_account_table.dart';
+import 'managed_app.dart';
 import 'account_contacts.dart';
 import 'account_model_permissions.dart';
 import 'account_plan_controls.dart';
@@ -40,6 +43,7 @@ class PluginAccountsPanel extends StatefulWidget {
     this.activate,
     this.registrationUrl,
     this.loginBatch,
+    this.onLoginBatch,
     this.models,
     this.onConnection,
     this.onModels,
@@ -61,6 +65,8 @@ class PluginAccountsPanel extends StatefulWidget {
   final VoidCallback? onAppModels;
   final ValueChanged<String>? onAccountUsage;
   final LoginBatch? loginBatch;
+  final VoidCallback? onLoginBatch;
+
   final PluginModelService? models;
   final VoidCallback? onConnection, onModels, onOtherApp;
   final Future<String> Function(String)? activate;
@@ -73,12 +79,24 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
   Future<void> addAccount({bool quickStart = false}) =>
       _authorize(null, quickStart: quickStart);
 
+  Future<void> repeatLogin() => _authorize(null, repeat: true);
+  Future<void> activateSaved(PluginAccount account) => _activate(account);
+
   Future<void> addModelCredential(String provider, int index) async {
     final methods = widget.accounts.providers[provider]?['methods'] as List?;
     if (methods == null || index < 0 || index >= methods.length) return;
     final method = methods[index];
-    if (method is! Map || method['type'] != 'api' || method['label'] is! String) return;
-    await _authorize(null, preferred: (provider: provider, type: 'api', label: method['label'] as String, region: null));
+    if (method is! Map || method['type'] != 'api' || method['label'] is! String)
+      return;
+    await _authorize(
+      null,
+      preferred: (
+        provider: provider,
+        type: 'api',
+        label: method['label'] as String,
+        region: null,
+      ),
+    );
   }
 
   Future<void> reauthorize(PluginAccount account) async {
@@ -203,6 +221,7 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
             .firstOrNull;
         if (confirmed != null) {
           widget.loginBatch!.remember(confirmed);
+          widget.onLoginBatch?.call();
           return;
         }
       }
@@ -655,11 +674,9 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (a.provider == 'zcode') ...[
+          Text('应用上限 · ${accountFundsLabel(widget.models)}'),
           Text(
-            '应用上限 · ${widget.models?.giftOnlyForApp('zcode') == true ? giftFundsLabel : personalFundsLabel}',
-          ),
-          Text(
-            '当前生效 · ${a.zcodeGiftOnly || widget.models?.giftOnlyForApp('zcode') == true ? giftFundsLabel : personalFundsLabel}',
+            '当前生效 · ${accountFundsLabel(widget.models, giftOnly: a.zcodeGiftOnly)}',
           ),
           FSelect<bool>(
             key: ValueKey('zcode-plan-${a.key}'),
@@ -677,7 +694,7 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
                       !await confirmWorkspaceChange(
                         context,
                         '允许使用已有个人 Plan',
-                        '${a.label} 将在赠送额度耗尽后使用已有个人套餐。',
+                        '${a.label} 将按应用设置的开放时间使用已有个人套餐。',
                         '跟随应用',
                       ))
                     return;
@@ -744,6 +761,9 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
     builder: (context, _) {
       final saved = widget.loginBatch?.current(widget.accounts.accounts) ?? [];
       final selected = saved.singleOrNull;
+      final settings =
+          widget.workspaceHeader &&
+          ApplicationAccountSelection.settingsOf(context);
       final rows = widget.accounts.accounts
           .where((a) => widget.providerIds.contains(a.provider))
           .toList();
@@ -785,25 +805,26 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
                   ),
               ],
             ),
-          if (widget.loginBatch case final batch?)
-            if (widget.models case final models?)
-              LoginBatchBar(
-                batch: batch,
-                models: models,
-                rewards: widget.rewards,
-                onNext: _authorizing
-                    ? null
-                    : () => _authorize(null, repeat: true),
-                onConnection: widget.onConnection,
-                onModels: widget.onModels,
-                onOtherApp: widget.onOtherApp,
-                onActivate:
-                    selected != null &&
-                        widget.providerIds.contains(selected.provider) &&
-                        _canActivate(selected)
-                    ? () => _activate(selected)
-                    : null,
-              ),
+          if (widget.onLoginBatch == null)
+            if (widget.loginBatch case final batch?)
+              if (widget.models case final models?)
+                LoginBatchBar(
+                  batch: batch,
+                  models: models,
+                  rewards: widget.rewards,
+                  onNext: _authorizing
+                      ? null
+                      : () => _authorize(null, repeat: true),
+                  onConnection: widget.onConnection,
+                  onModels: widget.onModels,
+                  onOtherApp: widget.onOtherApp,
+                  onActivate:
+                      selected != null &&
+                          widget.providerIds.contains(selected.provider) &&
+                          _canActivate(selected)
+                      ? () => _activate(selected)
+                      : null,
+                ),
           if (_pendingActions.any((action) => action != _PanelAction.authorize))
             const FProgress(),
           if (_messages.values.lastOrNull case final message?)
@@ -813,19 +834,24 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
             ),
           if (widget.accounts.error != null)
             const Text('最近一次查询未完成，当前保留已保存的结果。'),
-          CompactAccountsTable(
-            applicationList: widget.workspaceHeader,
-            visibleIds: plan == null
-                ? null
-                : {
-                    for (final a in rows)
-                      if (a.plans.contains(plan)) a.key,
-                  },
-            entries: [for (final a in rows) _entry(a, rows)],
+          Offstage(
+            offstage: settings || (widget.workspaceHeader && rows.isEmpty),
+            child: CompactAccountsTable(
+              applicationList: widget.workspaceHeader,
+              visibleIds: plan == null
+                  ? null
+                  : {
+                      for (final a in rows)
+                        if (a.plans.contains(plan)) a.key,
+                    },
+              entries: [for (final a in rows) _entry(a, rows)],
+            ),
           ),
           if (widget.models case final models?
-              when rows.isNotEmpty && saved.isEmpty)
-            if (widget.workspaceHeader)
+              when rows.isNotEmpty &&
+                  (saved.isEmpty ||
+                      !widget.providerIds.contains(saved.last.provider)))
+            if (settings)
               FAccordion(
                 children: [
                   FAccordionItem(
@@ -841,7 +867,7 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
                   ),
                 ],
               )
-            else
+            else if (!widget.workspaceHeader)
               AccountPlanControls(
                 rows: rows,
                 plans: plans,
@@ -882,6 +908,26 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
     };
     return AccountTableEntry(
       id: a.key,
+      appId: ManagedApp.forProvider(a.provider)?.name,
+      applicationFields: applicationAccountFields(
+        a,
+        now: now,
+        availableModels: widget.modelCatalog.where(
+          (m) =>
+              m.official &&
+              m.bindings.any(
+                (b) => b.account.registration == a.registration && b.available,
+              ),
+        ),
+        giftOnly:
+            a.provider == 'zcode' &&
+            (widget.models?.giftOnlyForApp(a.provider) ?? false),
+        funding: a.provider == 'zcode'
+            ? accountFundsLabel(widget.models, giftOnly: a.zcodeGiftOnly)
+            : '',
+        rewardStatus: _statusLabel(a),
+        receipt: receipt,
+      ),
       label: a.label.isEmpty ? '身份未提供' : a.label,
       contactDetails: (
         name: a.nickname,

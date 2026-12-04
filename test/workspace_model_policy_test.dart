@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import '../lib/personal_plan_schedule.dart';
 import '../lib/plugin_accounts.dart';
 import '../lib/plugin_model_service.dart';
 import '../lib/magpie_model_routing.dart';
@@ -29,6 +30,33 @@ PluginAccount identity(
 );
 
 void main() {
+  test('personal hours survive restart without widening existing ZCode grants', () async {
+    final accounts = WorkspaceFixtureAccounts();
+    final restricted = identity('zcode', 'gift-account', ['GLM-5.3'], giftOnly: true);
+    accounts.accounts..clear()..add(restricted);
+    final store = MemoryAccountStore('zcode-hours')
+      ..data = {
+        'version': 5,
+        'routing': {
+          'version': 5,
+          'applications': {'zcode': {'giftOnly': true}},
+        },
+      };
+    final first = PluginModelService(accounts: accounts, store: store, port: 0);
+    await first.start();
+    expect(first.personalPlanSchedule, const PersonalPlanSchedule.closed());
+    final hours = PersonalPlanSchedule.daily(startMinute: 1260, endMinute: 360);
+    await first.setPersonalPlanSchedule(hours);
+    await first.close();
+    final second = PluginModelService(accounts: accounts, store: store, port: 0);
+    await second.start();
+    addTearDown(second.close);
+    expect(second.personalPlanSchedule, hours);
+    expect(second.giftOnlyForApp('zcode'), isFalse);
+    expect(second.grants.single.enabled, isFalse);
+    expect(second.grants.single.account.zcodeGiftOnly, isTrue);
+  });
+
   test(
     'old and new accounts use their regional app model list after restart',
     () async {

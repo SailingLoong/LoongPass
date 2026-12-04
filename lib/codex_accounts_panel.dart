@@ -4,12 +4,18 @@ import 'package:forui/forui.dart';
 import 'codex_accounts.dart';
 import 'account_contacts.dart';
 import 'compact_accounts_table.dart';
+import 'workspace_controls.dart';
 
 /// Presentation only. The application owns the adapter, so leaving this page
 /// neither starts nor cancels native authorization and account observations.
 class CodexAccountsPanel extends StatefulWidget {
-  const CodexAccountsPanel({super.key, required this.owner});
+  const CodexAccountsPanel({
+    super.key,
+    required this.owner,
+    this.embedded = false,
+  });
   final CodexAccounts owner;
+  final bool embedded;
   @override
   CodexAccountsPanelState createState() => CodexAccountsPanelState();
 }
@@ -130,60 +136,67 @@ class CodexAccountsPanelState extends State<CodexAccountsPanel> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AccountPanelToolbar(
-            title: 'Codex',
-            accountCount: state.accounts.length,
-            helpText:
-                '保存多个官方 Codex 登录。授权以明文保存在本机私有目录。'
-                '添加账号不会切换官方客户端；切换时只替换登录，保留本机项目、对话与设置。'
-                '云端对话、订阅和工作区权限仍属于各官方账号。'
-                '移除只删除 LoongPass 的保存副本，不会退出官方客户端。'
-                'Codex 未提供签到或积分数据。',
-            actions: [
-              FButton(
-                variant: FButtonVariant.primary,
-                size: FButtonSizeVariant.sm,
-                mainAxisSize: MainAxisSize.min,
-                key: const Key('codex-login'),
-                prefix: const Icon(FLucideIcons.plus, size: 16),
-                child: const Text('添加官方账号'),
-                onPress: owner.canMutate ? addAccount : null,
-              ),
-              FButton(
-                variant: FButtonVariant.outline,
-                size: FButtonSizeVariant.sm,
-                mainAxisSize: MainAxisSize.min,
-                key: const Key('codex-import'),
-                child: const Text('导入当前登录'),
-                onPress: owner.canMutate ? owner.importCurrent : null,
-              ),
-              FButton(
-                variant: FButtonVariant.ghost,
-                size: FButtonSizeVariant.sm,
-                mainAxisSize: MainAxisSize.min,
-                key: const Key('codex-status'),
-                child: const Text('刷新记录'),
-                onPress: owner.supported && !owner.reading && !owner.busy
-                    ? owner.refreshSnapshot
-                    : null,
-              ),
-              if (state.loginPending)
+          if (!widget.embedded)
+            AccountPanelToolbar(
+              title: 'Codex',
+              accountCount: state.accounts.length,
+              helpText:
+                  '保存多个官方 Codex 登录。授权以明文保存在本机私有目录。'
+                  '添加账号不会切换官方客户端；切换时只替换登录，保留本机项目、对话与设置。'
+                  '云端对话、订阅和工作区权限仍属于各官方账号。'
+                  '移除只删除 LoongPass 的保存副本，不会退出官方客户端。'
+                  'Codex 未提供签到或积分数据。',
+              actions: [
+                FButton(
+                  variant: FButtonVariant.primary,
+                  size: FButtonSizeVariant.sm,
+                  mainAxisSize: MainAxisSize.min,
+                  key: const Key('codex-login'),
+                  prefix: const Icon(FLucideIcons.plus, size: 16),
+                  child: const Text('添加官方账号'),
+                  onPress: owner.canMutate ? addAccount : null,
+                ),
+                FButton(
+                  variant: FButtonVariant.outline,
+                  size: FButtonSizeVariant.sm,
+                  mainAxisSize: MainAxisSize.min,
+                  key: const Key('codex-import'),
+                  child: const Text('导入当前登录'),
+                  onPress: owner.canMutate ? owner.importCurrent : null,
+                ),
                 FButton(
                   variant: FButtonVariant.ghost,
                   size: FButtonSizeVariant.sm,
                   mainAxisSize: MainAxisSize.min,
-                  key: const Key('codex-cancel-login'),
-                  child: const Text('取消授权'),
-                  onPress: owner.canCancelLogin ? owner.cancelLogin : null,
+                  key: const Key('codex-status'),
+                  child: const Text('刷新记录'),
+                  onPress: owner.supported && !owner.reading && !owner.busy
+                      ? owner.refreshSnapshot
+                      : null,
                 ),
-            ],
-          ),
-          Text(
-            '请在 Codex 中核对实际登录账号，“本机登录记录”为最近观察到的认证记录。',
-            style: context.theme.typography.body.xs.copyWith(
-              color: context.theme.colors.mutedForeground,
+                if (state.loginPending)
+                  FButton(
+                    variant: FButtonVariant.ghost,
+                    size: FButtonSizeVariant.sm,
+                    mainAxisSize: MainAxisSize.min,
+                    key: const Key('codex-cancel-login'),
+                    child: const Text('取消授权'),
+                    onPress: owner.canCancelLogin ? owner.cancelLogin : null,
+                  ),
+              ],
             ),
-          ),
+          if (widget.embedded && state.loginPending)
+            WorkspaceAction(
+              '取消授权',
+              owner.canCancelLogin ? owner.cancelLogin : null,
+            ),
+          if (!widget.embedded)
+            Text(
+              '请在 Codex 中核对实际登录账号，“本机登录记录”为最近观察到的认证记录。',
+              style: context.theme.typography.body.xs.copyWith(
+                color: context.theme.colors.mutedForeground,
+              ),
+            ),
           if (!owner.hasSnapshot)
             const Padding(
               padding: EdgeInsets.only(top: 8),
@@ -214,52 +227,64 @@ class CodexAccountsPanelState extends State<CodexAccountsPanel> {
               padding: const EdgeInsets.only(top: 8),
               child: Text(notice),
             ),
-          CompactAccountsTable(
-            preferenceScope: 'codex',
-            hasCredits: false,
-            hasRewards: false,
-            emptyMessage: '添加官方账号，或导入当前登录。保存后可查看工作区、套餐并切换账号。',
-            entries: [
-              for (final account in state.accounts)
-                AccountTableEntry(
-                  id: account.id,
-                  label: AccountContacts.maskEmail(account.email) ?? '邮箱未知',
-                  contactDetails: (
-                    name: null,
-                    official: AccountContacts.read({'email': account.email}),
-                    manual: const AccountContacts(),
-                    status: null,
-                    saveNote: null,
-                  ),
-                  identity: account.workspaceId ?? '工作区未知',
-                  balance: '未提供',
-                  detailPlatform: 'Codex · 官方账号',
-                  authorizationLabel: '已保存的官方登录',
-                  notice: _actionAccount == account.id
-                      ? owner.error ?? state.message ?? notice
-                      : state.currentId == account.id
-                      ? notice
-                      : null,
-                  hasCredits: false,
-                  hasRewards: false,
-                  plan: account.plan,
-                  accountSummary:
-                      '${account.plan ?? '套餐未知'} · ${account.workspaceId ?? '工作区未知'}',
-                  expiringAmount: '—',
-                  highlightStatus: state.currentId == account.id,
-                  status: state.currentId == account.id ? '本机登录记录' : '已保存',
-                  observedAt: state.observedAt,
-                  onActivate: () => _confirm(account.id),
-                  activationEnabled: owner.canMutate,
-                  details: _CodexAccountDetails(owner: owner, id: account.id),
-                  actions: _CodexActions(
-                    owner: owner,
+          Offstage(
+            offstage: widget.embedded && state.accounts.isEmpty,
+            child: CompactAccountsTable(
+              preferenceScope: 'codex',
+              applicationList: widget.embedded,
+              hasCredits: false,
+              hasRewards: false,
+              emptyMessage: '添加官方账号，或导入当前登录。保存后可查看工作区、套餐并切换账号。',
+              entries: [
+                for (final account in state.accounts)
+                  AccountTableEntry(
                     id: account.id,
-                    onSwitch: () => _confirm(account.id),
-                    onRemove: () => _confirm(account.id, remove: true),
+                    applicationFields: {
+                      '套餐': (value: account.plan ?? '未知', note: null),
+                      '工作区': (value: account.workspaceId ?? '未知', note: null),
+                      '登录记录': (
+                        value: state.currentId == account.id ? '本机登录记录' : '已保存',
+                        note: state.currentId == account.id ? '最近一次观测' : null,
+                      ),
+                    },
+                    label: AccountContacts.maskEmail(account.email) ?? '邮箱未知',
+                    contactDetails: (
+                      name: null,
+                      official: AccountContacts.read({'email': account.email}),
+                      manual: const AccountContacts(),
+                      status: null,
+                      saveNote: null,
+                    ),
+                    identity: account.workspaceId ?? '工作区未知',
+                    balance: '未提供',
+                    detailPlatform: 'Codex · 官方账号',
+                    authorizationLabel: '已保存的官方登录',
+                    notice: _actionAccount == account.id
+                        ? owner.error ?? state.message ?? notice
+                        : state.currentId == account.id
+                        ? notice
+                        : null,
+                    hasCredits: false,
+                    hasRewards: false,
+                    plan: account.plan,
+                    accountSummary:
+                        '${account.plan ?? '套餐未知'} · ${account.workspaceId ?? '工作区未知'}',
+                    expiringAmount: '—',
+                    highlightStatus: state.currentId == account.id,
+                    status: state.currentId == account.id ? '本机登录记录' : '已保存',
+                    observedAt: state.observedAt,
+                    onActivate: () => _confirm(account.id),
+                    activationEnabled: owner.canMutate,
+                    details: _CodexAccountDetails(owner: owner, id: account.id),
+                    actions: _CodexActions(
+                      owner: owner,
+                      id: account.id,
+                      onSwitch: () => _confirm(account.id),
+                      onRemove: () => _confirm(account.id, remove: true),
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ],
       );

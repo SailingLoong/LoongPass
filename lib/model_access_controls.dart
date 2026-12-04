@@ -5,11 +5,21 @@ import 'plugin_model_catalog.dart';
 import 'plugin_model_service.dart';
 import 'plugin_accounts.dart';
 import 'managed_app.dart';
+import 'personal_plan_schedule.dart';
+import 'personal_plan_schedule_field.dart';
+import 'reward_notice.dart';
 import 'workspace_controls.dart';
 import 'workspace_rows.dart';
 
 const giftFundsLabel = '仅用赠送额度（含 Start Plan）';
-const personalFundsLabel = '赠送优先，可用已有个人 Plan';
+const personalFundsLabel = '个人套餐全天开放';
+
+String accountFundsLabel(PluginModelService? service, {bool giftOnly = false}) {
+  if (giftOnly) return giftFundsLabel;
+  final hours = service?.personalPlanSchedule;
+  if (hours == null) return personalFundsLabel;
+  return '个人套餐 · ${personalPlanSummary(hours, open: service!.personalPlanOpen)}';
+}
 
 class ApplicationModelRule extends StatelessWidget {
   const ApplicationModelRule(
@@ -43,64 +53,88 @@ class ApplicationModelRule extends StatelessWidget {
 }
 
 class ApplicationFundingRule extends StatelessWidget {
-  const ApplicationFundingRule(this.service, {super.key, this.summary = false});
+  const ApplicationFundingRule(
+    this.service, {
+    super.key,
+    this.openSettings,
+    this.openPolicy,
+  });
   final PluginModelService service;
-  final bool summary;
+  final VoidCallback? openSettings, openPolicy;
+  static const startPlanNotice =
+      'Start Plan 仅限官方 ZCode 客户端使用。将体验额度转接到其他工具会导致体验套餐被暂停。';
   @override
   Widget build(BuildContext context) {
-    final gift = service.giftOnlyForApp('zcode');
+    final hours =
+        service.personalPlanSchedule ?? const PersonalPlanSchedule.allDay();
+    final status = personalPlanSummary(hours, open: service.personalPlanOpen);
     final members = service.grants
         .map((g) => g.account)
         .where((a) => a.provider == 'zcode')
         .toList();
-    Future<void> apply(BuildContext context) async {
-      final follow = members
-          .where((a) => !a.zcodeGiftOnly)
-          .map((a) => a.label)
-          .join('、');
-      final limited = members
-          .where((a) => a.zcodeGiftOnly)
-          .map((a) => a.label)
-          .join('、');
-      if (await confirmWorkspaceChange(
-        context,
-        gift ? personalFundsLabel : giftFundsLabel,
-        '跟随应用：${follow.isEmpty ? '暂无' : follow}。单独限用赠送：${limited.isEmpty ? '暂无' : limited}。'
-            '${gift ? '赠送额度耗尽后可消耗已经持有的个人套餐。' : '仅允许原生赠送路线。'}',
-        '保存额度范围',
-      )) {
-        await service.setAppGiftOnly(!gift);
-      }
-    }
-
-    if (summary)
+    if (openSettings != null)
       return WorkspaceList([
         WorkspaceRow(
           '模型调用可用额度',
-          subtitle: gift ? giftFundsLabel : personalFundsLabel,
+          subtitle: '个人套餐 · $status',
           marker: const WorkspaceMarker(FLucideIcons.wallet),
-          end: _PolicyButton('调整范围', apply),
+          end: WorkspaceAction('调整时段', openSettings, link: true),
         ),
       ]);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const WorkspaceSectionTitle('模型调用可用额度'),
-        WorkspaceList([
-          for (final option in [true, false])
-            WorkspaceRow(
-              option ? giftFundsLabel : personalFundsLabel,
-              subtitle: option
-                  ? '仅允许官方赠送权益，包括 Start Plan 和活动额度。'
-                  : '赠送用尽后，跟随应用的账号可回退到已核实的个人 Plan。',
-              marker: WorkspaceMarker(
-                option ? FLucideIcons.calendarCheck : FLucideIcons.wallet,
-              ),
-              end: gift == option
-                  ? const WorkspacePill('当前规则', good: true)
-                  : _PolicyButton('采用此范围', apply),
-            ),
-        ]),
+        LayoutBuilder(
+          builder: (context, box) {
+            final notice = WorkspaceGroup(
+              children: [
+                RewardNotice(
+                  noticeLabel: 'Start Plan 使用限制',
+                  noticeMessage: startPlanNotice,
+                  builder: (icon) => Row(
+                    children: [
+                      Text(
+                        'Start Plan',
+                        style: context.theme.typography.body.md,
+                      ),
+                      const SizedBox(width: 5),
+                      icon,
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(startPlanNotice),
+                if (openPolicy != null)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: WorkspaceAction('查看官方说明', openPolicy, link: true),
+                  ),
+              ],
+            );
+            final personal = WorkspaceGroup(
+              children: [
+                PersonalPlanScheduleField(
+                  schedule: hours,
+                  onSave: service.setPersonalPlanSchedule,
+                ),
+              ],
+            );
+            return box.maxWidth >= 640
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: notice),
+                      const SizedBox(width: 12),
+                      Expanded(child: personal),
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [notice, const SizedBox(height: 10), personal],
+                  );
+          },
+        ),
         const WorkspaceSectionTitle('对账号的影响'),
         WorkspaceList([
           for (final a in members)
@@ -116,9 +150,7 @@ class ApplicationFundingRule extends StatelessWidget {
                 spacing: 6,
                 children: [
                   WorkspacePill(
-                    gift || a.zcodeGiftOnly
-                        ? giftFundsLabel
-                        : personalFundsLabel,
+                    accountFundsLabel(service, giftOnly: a.zcodeGiftOnly),
                   ),
                   AccountFundingChoice(service, a),
                 ],
@@ -168,7 +200,7 @@ class AccountFundingChoice extends StatelessWidget {
           !await confirmWorkspaceChange(
             ctx,
             '${account.label} 跟随应用',
-            '赠送额度耗尽后可消耗已持有的个人套餐。',
+            '此账号将按应用设置的开放时间使用已有个人套餐。',
             '跟随应用',
           ))
         return;

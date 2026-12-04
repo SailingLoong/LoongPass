@@ -1,10 +1,10 @@
 # Account admission before native catalog/renewal hooks.
 # Source: https://github.com/yetone/magpie @ f534245f1c0893c5eaaa5b2a1c918ff27085a9c3
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 1496c2c..9a87f56 100644
+index 421833b..e4a71de 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -2797,7 +2797,7 @@ function tiersOf(v) {
+@@ -2859,7 +2859,7 @@ function tiersOf(v) {
  // that gave up (signal) has every hook it would still have asked told, so
  // a timed-out listing stops its vendor reads instead of multiplying them
  // (#4678).
@@ -13,7 +13,7 @@ index 1496c2c..9a87f56 100644
    const stored = readAuth()
    // a provider switched off in magpie is asked nothing: its models hook
    // (and the sign-in renewal before it) would reach its vendor. It is
-@@ -2814,15 +2814,20 @@ async function providers({ proxies, off, only, with: also, ask, refresh } = {},
+@@ -2876,15 +2876,20 @@ async function providers({ proxies, off, only, with: also, ask, refresh } = {},
    // its list and asks its vendor again only when told (Antigravity's)
    // asks it now. A listing magpie begins itself tells none of them.
    const refreshing = new Set(Array.isArray(refresh) ? refresh : [])
@@ -36,7 +36,7 @@ index 1496c2c..9a87f56 100644
        const p = await info(id, undefined, false, listWait, true)
        return { ...rowOf(id, a, keys, stored, p, []), quiet: true }
      }
-@@ -2831,7 +2836,7 @@ async function providers({ proxies, off, only, with: also, ask, refresh } = {},
+@@ -2893,7 +2898,7 @@ async function providers({ proxies, off, only, with: also, ask, refresh } = {},
      // listWaits back to back took one provider past refreshDeadline twice
      // over (#4065)
      const [p, own] = await Promise.all([
@@ -45,7 +45,7 @@ index 1496c2c..9a87f56 100644
        // each account's own models, as the built-ins read each account's: a
        // plan may serve fewer, or others, than the first account's. One that
        // can't be read is taken to have them all, or the ones it was last
-@@ -2840,7 +2845,10 @@ async function providers({ proxies, off, only, with: also, ask, refresh } = {},
+@@ -2902,7 +2907,10 @@ async function providers({ proxies, off, only, with: also, ask, refresh } = {},
      ])
      return rowOf(id, a, keys, stored, p, own)
    }

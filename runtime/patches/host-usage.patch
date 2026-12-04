@@ -1,10 +1,10 @@
 # Native host usage preserves unknown quantities for LoongPass.
 # Source: https://github.com/yetone/magpie @ f534245f1c0893c5eaaa5b2a1c918ff27085a9c3
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index b34a033..d8e4029 100644
+index 635e139..cac3df0 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -3649,6 +3649,7 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
+@@ -3712,6 +3712,7 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
    }
    const text = (v) => (typeof v === "string" ? v : "")
    const num = (v) => (typeof v === "number" && isFinite(v) ? v : 0)
@@ -12,7 +12,7 @@ index b34a033..d8e4029 100644
    const ids = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : [])
    return {
      plan: text(u.plan),
-@@ -3674,8 +3675,8 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
+@@ -3737,8 +3738,8 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
        resetsAt: when(w?.resetsAt),
        resetSecs: Math.max(0, Math.round(num(w?.resetSecs))),
        display: text(w?.display),
@@ -23,7 +23,7 @@ index b34a033..d8e4029 100644
        unit: text(w?.unit),
        span: Math.max(0, num(w?.span)),
        model: text(w?.model),
-@@ -3685,7 +3686,7 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
+@@ -3748,7 +3749,7 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
        pool: text(w?.pool),
        aside: !!w?.aside,
        runsOutAt: when(w?.runsOutAt),

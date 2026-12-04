@@ -13,6 +13,7 @@ import '../lib/main.dart';
 import '../lib/ui_preferences.dart';
 import '../test/desktop_test_app.dart';
 import '../lib/magpie_usage.dart';
+import '../lib/credit_expiry_history.dart';
 import '../lib/model_connection.dart';
 import '../lib/model_coverage_matrix.dart';
 import '../lib/plugin_accounts.dart';
@@ -126,7 +127,7 @@ class _ReviewApplication implements PluginApplication {
       String id,
       String label,
       List<String> ids,
-      int balance, {
+      num balance, {
       String state = 'inactive',
       bool active = true,
       bool gift = false,
@@ -147,6 +148,11 @@ class _ReviewApplication implements PluginApplication {
             'realm': 'cn',
             'registrationId': 'registration-$id',
             'label': label,
+            if (p == 'workbuddy')
+              'contacts': {
+                'email': '${id}@example.com',
+                if (id == 'work-b') 'phone': '138****0002',
+              },
             'zcodeGiftOnly': gift,
             'reward': {
               'status': state,
@@ -161,12 +167,14 @@ class _ReviewApplication implements PluginApplication {
             for (final m in ids) {'id': m, 'apiId': m},
           ],
           usage: {
+            if (p == 'workbuddy') 'balance': balance,
+            if (p == 'workbuddy') 'unit': 'credits',
             'plan': p == 'zcode' ? 'Start Plan · 个人 Plan' : '日常套餐',
             'windows': [
               {
                 'name': '可用余额',
                 'balance': balance,
-                'unit': '积分',
+                'unit': p == 'workbuddy' ? 'credits' : '积分',
                 if (expires != null) ...{
                   'runsOut': next,
                   'runsOutAt': now
@@ -186,20 +194,36 @@ class _ReviewApplication implements PluginApplication {
       'work-a',
       '工作主号',
       ['deepseek-flash'],
-      480,
-      state: 'claimable',
-      expires: 1,
-      next: 120,
+      1860.5,
+      expires: 12,
+      next: 500,
     );
-    add('workbuddy', 'work-b', '工作备用', ['deepseek-flash'], 360, state: 'done');
+    add('workbuddy', 'work-b', '个人账号', ['deepseek-flash'], 500, state: 'done');
     add(
-      'trae-cn',
-      'trae-a',
-      '项目用号',
-      ['deepseek-flash'],
-      180,
-      state: 'pending',
+      'workbuddy',
+      'work-expired',
+      '项目备用',
+      [],
+      0,
+      active: false,
+      state: 'authorization_required',
     );
+    for (final (name, days, issued, lost) in [
+      ('工作主号', 4, 400, 150),
+      ('个人账号', 2, 600, 100),
+    ]) {
+      accounts.expiryHistory.add((
+        provider: 'workbuddy',
+        account: name,
+        batch: CreditExpiryEvidence(
+          now.subtract(Duration(days: days)),
+          'credits',
+          issued: issued,
+          unused: lost,
+        ),
+      ));
+    }
+    add('trae-cn', 'trae-a', '项目用号', ['deepseek-flash'], 180, state: 'pending');
     add(
       'trae-cn',
       'trae-b',
@@ -367,7 +391,15 @@ void main() {
       }
 
       Finder nav(String key) => find.byKey(ValueKey('nav-$key'));
-      await click(nav('models'));
+      Future<void> go(String key) async {
+        final menu = find.byKey(const Key('compact-workspace-menu'));
+        if (nav(key).evaluate().isEmpty &&
+            menu.hitTestable().evaluate().isNotEmpty)
+          await click(menu);
+        await click(nav(key));
+      }
+
+      await go('models');
       await click(find.byKey(const Key('model-nav-deepseek-flash')));
       int supply() => application.models.catalog
           .singleWhere((m) => m.id == 'deepseek-flash')
@@ -376,19 +408,28 @@ void main() {
       await capture('model-source');
       await click(find.text('WorkBuddy · 国内版'));
       await capture('app-models');
+      await click(find.textContaining('账号（').first);
+      await capture('app-home');
+      await click(find.byKey(const ValueKey('app-settings-workbuddy')));
       await click(find.text('停止此应用提供'));
       await click(find.text('保存应用范围'));
       expect(supply(), 1);
       expect(application.usage.modelCallCountLabel('deepseek-flash'), '12 次');
-      await click(find.textContaining('账号（').first);
-      expect(find.text('已开放 0 / 1 个适配模型'), findsOneWidget);
+      await click(find.text('返回账号列表'));
+      expect(find.text('可用模型（0）'), findsOneWidget);
       expect(find.text('管理此账号的模型'), findsNothing);
       await capture('app-accounts');
-      await click(find.text('管理开放模型'));
+      await click(find.byKey(const ValueKey('app-metric-utilization')));
+      expect(find.text('1,000 Credits'), findsOneWidget);
+      expect(find.text('750 Credits'), findsOneWidget);
+      expect(find.text('250 Credits'), findsOneWidget);
+      await capture('app-quota');
+      await click(find.text('关闭').last);
+      await click(find.byKey(const ValueKey('app-settings-workbuddy')));
       await click(find.text('开放应用模型'));
       await click(find.text('保存应用范围'));
       expect(supply(), 2);
-      await click(nav('models'));
+      await go('models');
       await click(find.text('账号覆盖'));
       await capture('account-coverage');
       if (size.width == 1080) {
@@ -400,22 +441,43 @@ void main() {
           closeTo(tester.getRect(find.byType(ModelCoverageMatrix)).right, 1),
         );
       }
-      await click(nav('accounts'));
+      await go('accounts');
       await click(find.byKey(const ValueKey('app-zcode')));
-      await click(find.text('应用设置'));
+      await click(find.byKey(const ValueKey('app-settings-zcode')));
       await capture('zcode-settings');
-      await click(find.text('采用此范围'));
-      expect(find.textContaining('智谱备用'), findsWidgets);
+      await click(find.text('不开放').first);
+      await click(find.text('按时段开放').last);
+      await capture('zcode-personal-hours');
+      await click(find.text('保存'));
+      expect(find.textContaining('所选开放时间'), findsOneWidget);
       await capture('zcode-impact');
-      await click(find.text('保存额度范围'));
+      await click(find.text('确认开放'));
       expect(application.models.giftOnlyForApp('zcode'), isFalse);
+      final settingsList = find
+          .ancestor(
+            of: find.text('按时段开放').first,
+            matching: find.byType(ListView),
+          )
+          .first;
+      await tester.drag(settingsList, const Offset(0, 900));
+      await frame();
+      await capture('zcode-hours-saved');
       expect(
         application.models.catalog
             .singleWhere((m) => m.id == 'glm-5.3')
             .availableAccounts,
         1,
       );
-      await click(find.textContaining('账号（').first);
+      final pageScroll = find
+          .descendant(
+            of: find.byKey(const ValueKey('page-zcode')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      if (find.text('返回账号列表').evaluate().isEmpty)
+        await tester.drag(pageScroll, const Offset(0, 2400));
+      await frame();
+      await click(find.text('返回账号列表'));
       await capture('zcode-accounts');
       final saved = find.byKey(const ValueKey('account-z-backup'));
       await click(find.descendant(of: saved, matching: find.text('智谱备用')));
@@ -426,7 +488,7 @@ void main() {
       await click(find.text('此账号的调用用量'));
       expect(find.text('本范围共 0 次请求'), findsOneWidget);
       await click(find.text('智谱备用 ×'));
-      await click(nav('activity'));
+      await go('activity');
       final tip = find.descendant(
         of: find.byKey(const ValueKey('reward-batch-action')),
         matching: find.byIcon(FLucideIcons.triangleAlert),
@@ -437,7 +499,7 @@ void main() {
       await capture('reward-notice');
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await frame();
-      await click(nav('usage'));
+      await go('usage');
       await click(find.bySemanticsLabel('deepseek-flash 用量分布'));
       expect(find.text('本范围共 12 次请求'), findsOneWidget);
       await capture('model-usage');

@@ -1,0 +1,419 @@
+import 'package:flutter/widgets.dart';
+import 'package:forui/forui.dart';
+
+import 'account_table_entry.dart';
+import 'application_quota.dart';
+import 'desktop_theme.dart';
+import 'managed_app.dart';
+import 'plugin_accounts.dart';
+import 'plugin_credit_balance.dart';
+import 'workspace_controls.dart';
+
+enum ApplicationMetric { balance, expiry, utilization }
+
+String _day(DateTime at) => '${at.month} 月 ${at.day} 日';
+String _values(Map<String, num> amounts) =>
+    amounts.entries.map((e) => quotaAmount(e.value, e.key)).join(' · ');
+
+class ApplicationHomeHeader extends StatelessWidget {
+  const ApplicationHomeHeader({
+    super.key,
+    required this.app,
+    required this.actions,
+    this.quota,
+    required this.onMetric,
+  });
+  final ManagedApp app;
+  final List<Widget> actions;
+  final ApplicationQuota? quota;
+  final ValueChanged<ApplicationMetric> onMetric;
+  @override
+  Widget build(BuildContext context) {
+    final t = context.theme.typography;
+    final identity = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Image.asset(
+          app.iconAsset,
+          width: 44,
+          height: 44,
+          excludeFromSemantics: true,
+        ),
+        const SizedBox(width: 10),
+        Flexible(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  app.navigationLabel,
+                  style: t.display.sm.copyWith(
+                    fontSize: 27,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -.7,
+                  ),
+                ),
+              ),
+              Text(
+                app == ManagedApp.zcode ? '智谱 BigModel · 国内版' : app.region,
+                style: t.body.xs.copyWith(
+                  color: context.theme.colors.mutedForeground,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    final buttons = Wrap(
+      spacing: 6,
+      runSpacing: 4,
+      alignment: WrapAlignment.end,
+      children: actions,
+    );
+    final q = quota;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        final wide = box.maxWidth >= 685 * scale;
+        final metrics = q != null && q.show ? _Metrics(q, onMetric) : null;
+        if (wide)
+          return Row(
+            children: [
+              identity,
+              if (metrics != null) ...[
+                const SizedBox(width: 20),
+                Expanded(flex: 5, child: metrics),
+              ] else
+                const Spacer(),
+              const SizedBox(width: 8),
+              buttons,
+            ],
+          );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (box.maxWidth >= 395 * scale)
+              Row(
+                children: [
+                  Expanded(child: identity),
+                  buttons,
+                ],
+              )
+            else
+              Wrap(
+                spacing: 10,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [identity, buttons],
+              ),
+            if (metrics != null)
+              Padding(padding: const EdgeInsets.only(top: 12), child: metrics),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _Metrics extends StatelessWidget {
+  const _Metrics(this.q, this.open);
+  final ApplicationQuota q;
+  final ValueChanged<ApplicationMetric> open;
+  @override
+  Widget build(BuildContext context) {
+    final last = q.next.firstOrNull;
+    final due = _values(q.dueAmounts);
+    final metrics = [
+      (
+        q.balanceLabel,
+        q.totals.isEmpty ? '待核实' : _values(q.totals),
+        q.partial
+            ? '${q.confirmed} / ${q.balances.length} 个账号有余额记录'
+            : '${q.balances.length} 个账号合计',
+      ),
+      (
+        q.dueLabel,
+        due.isNotEmpty
+            ? due
+            : q.verifiedZero
+            ? _values({for (final u in q.totals.keys) u: 0})
+            : '待核实',
+        last == null
+            ? '到期明细${q.verifiedZero ? '已核对' : '待核对'}'
+            : q.week.isEmpty
+            ? '${_day(last.batch.at)} · ${q.next.length == 1 ? (last.account.nickname.isEmpty ? last.account.label : last.account.nickname) : '${q.next.length} 批'}'
+            : '最早 ${_day(q.week.map((r) => r.batch.at).reduce((a, b) => a.isBefore(b) ? a : b))}',
+      ),
+      (
+        '近 7 天利用率',
+        q.rates,
+        q.settledCount == 0 ? '暂无已核实批次' : '${q.settledCount} 个已核实批次',
+      ),
+    ];
+    return LayoutBuilder(
+      builder: (context, box) {
+        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        final columns = (box.maxWidth / (88 * scale)).floor().clamp(1, 3);
+        const gap = 6.0;
+        return Wrap(
+          spacing: gap,
+          runSpacing: 8,
+          children: [
+            for (final (i, m) in metrics.indexed)
+              SizedBox(
+                width: (box.maxWidth - gap * (columns - 1)) / columns,
+                child: Semantics(
+                  button: true,
+                  label: '查看${m.$1}明细',
+                  child: FTappable(
+                    key: ValueKey(
+                      'app-metric-${ApplicationMetric.values[i].name}',
+                    ),
+                    onPress: () => open(ApplicationMetric.values[i]),
+                    builder: (context, _, _) => Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${m.$1} ›',
+                          style: context.theme.typography.body.xs.copyWith(
+                            color: context.theme.colors.mutedForeground,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        _MetricAmount(
+                          value: m.$2,
+                          warning: i == 1 && q.week.isNotEmpty,
+                        ),
+                        Text(
+                          m.$3,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.theme.typography.body.xs.copyWith(
+                            fontSize: 11,
+                            color: context.theme.colors.mutedForeground,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _MetricAmount extends StatelessWidget {
+  const _MetricAmount({required this.value, required this.warning});
+  final String value;
+  final bool warning;
+  @override
+  Widget build(BuildContext context) {
+    final style = context.theme.typography.body.lg.copyWith(
+      fontSize: 20,
+      fontWeight: FontWeight.w600,
+      color: warning ? context.desktopPalette.warning : null,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final unitStyle = context.theme.typography.body.xs.copyWith(
+      fontWeight: FontWeight.w500,
+      color: context.theme.colors.mutedForeground,
+    );
+    final spans = <InlineSpan>[];
+    for (final (i, part) in value.split(' · ').indexed) {
+      if (i > 0) spans.add(const TextSpan(text: ' · '));
+      final split = part.indexOf(' ');
+      if (split > 0 &&
+          num.tryParse(part.substring(0, split).replaceAll(',', '')) != null) {
+        spans.add(TextSpan(text: part.substring(0, split)));
+        spans.add(TextSpan(text: part.substring(split), style: unitStyle));
+      } else if (part.endsWith('%')) {
+        spans.add(TextSpan(text: part.substring(0, part.length - 1)));
+        spans.add(TextSpan(text: '%', style: unitStyle));
+      } else {
+        spans.add(TextSpan(text: part));
+      }
+    }
+    return Text.rich(TextSpan(children: spans), style: style);
+  }
+}
+
+Future<void> showApplicationQuota(
+  BuildContext context,
+  ApplicationMetric selected, {
+  required Listenable updates,
+  required ApplicationQuota Function() read,
+  ValueChanged<PluginAccount>? openAccount,
+}) {
+  return showFDialog<void>(
+    context: context,
+    builder: (context, style, animation) => FDialog(
+      animation: animation,
+      constraints: const BoxConstraints(minWidth: 200, maxWidth: 510),
+      builder: (ctx, _) => StatefulBuilder(
+        builder: (ctx, change) => ListenableBuilder(
+          listenable: updates,
+          builder: (ctx, _) {
+            final q = read();
+            Widget item(String label, String value, {PluginAccount? account}) =>
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: account != null && openAccount != null
+                            ? WorkspaceAction(label, () {
+                                Navigator.pop(ctx);
+                                openAccount(account);
+                              }, link: true)
+                            : Text(label),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(child: Text(value, textAlign: TextAlign.end)),
+                    ],
+                  ),
+                );
+            Widget expiryItem(
+              ({PluginAccount account, PluginCreditExpiry batch}) r,
+            ) => item(
+              '${r.account.label} · ${r.batch.dateOnly ? _day(r.batch.at) : '${_day(r.batch.at)} ${accountTime(r.batch.at)}'}',
+              r.batch.amount == null
+                  ? '金额未知'
+                  : quotaAmount(r.batch.amount!.amount, r.batch.amount!.unit),
+              account: r.account,
+            );
+            final missing = q.balances.keys.where(
+              (a) =>
+                  !q.future.any((r) => r.account.key == a.key) &&
+                  !(q.balances[a]!.isNotEmpty &&
+                      q.balances[a]!.values.every((n) => n == 0)),
+            );
+            return Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    '${q.app.navigationLabel} 额度明细',
+                    style: ctx.theme.typography.display.sm,
+                  ),
+                  const SizedBox(height: 8),
+                  WorkspaceTabs(
+                    const ['余额', '到期批次', '到期批次利用率'],
+                    selected.index,
+                    (i) => change(() => selected = ApplicationMetric.values[i]),
+                  ),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (selected == ApplicationMetric.balance) ...[
+                            item(
+                              q.balanceLabel,
+                              q.totals.isEmpty ? '待核实' : _values(q.totals),
+                            ),
+                            for (final e in q.balances.entries)
+                              item(
+                                e.key.label,
+                                e.value.isEmpty ? '未知' : _values(e.value),
+                                account: e.key,
+                              ),
+                          ] else if (selected == ApplicationMetric.expiry) ...[
+                            Text(
+                              '未来 7 天 · ${_day(q.now)}至${_day(DateTime(q.now.year, q.now.month, q.now.day + 6))}',
+                            ),
+                            if (q.week.isEmpty) const Text('这个时段暂无已确认的到期批次。'),
+                            for (final r in q.week) expiryItem(r),
+                            if (q.future.length > q.week.length) ...[
+                              const SizedBox(height: 10),
+                              const Text('7 天后到期'),
+                              for (final r in q.future.where(
+                                (r) => !r.batch.at.isBefore(
+                                  DateTime(
+                                    q.now.year,
+                                    q.now.month,
+                                    q.now.day + 7,
+                                  ),
+                                ),
+                              ))
+                                expiryItem(r),
+                            ],
+                            if (missing.isNotEmpty)
+                              Text(
+                                '${missing.map((a) => a.label).join('、')}的到期明细待核对。',
+                              ),
+                          ] else ...[
+                            Text(
+                              '${_day(DateTime(q.now.year, q.now.month, q.now.day - 6))}至${_day(q.now)}到期的批次，按同批发放总量加权。',
+                            ),
+                            if (q.past.isEmpty) const Text('暂无已核实的到期批次。'),
+                            for (final group in q.past) ...[
+                              const SizedBox(height: 8),
+                              item(
+                                '到期批次利用率 · ${group.source.unit}',
+                                quotaPercent(group.utilization),
+                              ),
+                              if (group.rate != null) ...[
+                                item(
+                                  '同批发放',
+                                  quotaAmount(
+                                    group.settled.fold<num>(
+                                      0,
+                                      (s, b) => s + b.issued!,
+                                    ),
+                                    group.source.unit,
+                                  ),
+                                ),
+                                item(
+                                  '同批累计消耗',
+                                  quotaAmount(
+                                    group.settled.fold<num>(
+                                      0,
+                                      (s, b) => s + b.issued! - b.unused!,
+                                    ),
+                                    group.source.unit,
+                                  ),
+                                ),
+                              ],
+                              item(
+                                '到期未用',
+                                group.settled.isEmpty
+                                    ? '待核实'
+                                    : quotaAmount(
+                                        group.unused,
+                                        group.source.unit,
+                                      ),
+                              ),
+                              for (final r in group.rows)
+                                item(
+                                  '${r.account} · ${_day(r.batch.at)}',
+                                  r.batch.unused == null
+                                      ? '待核实'
+                                      : '未用 ${quotaAmount(r.batch.unused!, r.batch.unit)}',
+                                ),
+                            ],
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: WorkspaceAction('关闭', () => Navigator.pop(ctx)),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    ),
+  );
+}

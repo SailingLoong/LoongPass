@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart' show SelectableText;
 import 'operation_channel.dart';
 
 import 'account_workspace_registry.dart';
+import 'account_table_entry.dart' show accountDate, accountTime;
 import 'app_model_access.dart';
 import 'invitation_settings.dart';
 import 'invitation_settings_panel.dart';
@@ -13,11 +14,19 @@ import 'plugin_model_catalog.dart' show appModelAllowed;
 import 'plugin_model_service.dart';
 import 'plugin_rewards.dart';
 import 'reward_batch_action.dart';
-import 'reward_banner.dart';
+import 'application_account_table.dart';
+import 'application_quota.dart';
+import 'application_quota_view.dart';
+import 'codex_accounts.dart';
+import 'desktop_theme.dart';
+import 'plugin_accounts.dart';
+import 'personal_plan_schedule.dart';
 import 'ui_preferences.dart';
 import 'workspace_controls.dart';
 import 'workspace_page.dart';
 import 'workspace_rows.dart';
+
+part 'application_detail.dart';
 
 enum ApplicationTab { accounts, models, settings }
 
@@ -204,7 +213,7 @@ class _WorkspaceApplicationsState extends State<WorkspaceApplications> {
               () => widget.open(app, ApplicationTab.accounts),
               link: true,
             ),
-            if (app.nativeProviders.isNotEmpty)
+            if (app.nativeProviders.any((id)=>!{'wallet','external'}.contains((owner?.providers[id]?['modelAccess'] as Map?)?['type'])))
               WorkspaceAction(
                 directory.isEmpty ? empty.summary : '开放模型 $opened',
                 () => widget.open(app, ApplicationTab.models),
@@ -237,159 +246,13 @@ Future<void> _openModelGuide(BuildContext context, Uri uri) async {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('可复制此地址查看上游插件'),
+              const Text('可复制此链接查看说明'),
               SelectableText(uri.toString()),
               WorkspaceAction('完成', () => Navigator.pop(ctx)),
             ],
           ),
         ),
       ),
-    );
-  }
-}
-
-class ApplicationDetail extends StatelessWidget {
-  const ApplicationDetail({
-    super.key,
-    required this.app,
-    required this.tab,
-    required this.onTab,
-    required this.accountPanel,
-    required this.add,
-    required this.openModel,
-    this.models,
-    this.rewards,
-    this.invitation,
-    this.openRewards,
-    this.addModelCredential,
-  });
-  final ManagedApp app;
-  final ApplicationTab tab;
-  final ValueChanged<ApplicationTab> onTab;
-  final Widget accountPanel;
-  final VoidCallback? openRewards;
-  final ValueChanged<ModelCredentialMethod>? addModelCredential;
-  final VoidCallback add;
-  final ValueChanged<String> openModel;
-  final PluginModelService? models;
-  final PluginRewards? rewards;
-  final InvitationSettings? invitation;
-  @override
-  Widget build(BuildContext context) {
-    final service = models;
-    final members = rewards?.accounts.accounts.where(
-      (a) => app.nativeProviders.contains(a.provider),
-    );
-    final directory =
-        service?.catalog
-            .where(
-              (m) =>
-                  m.official &&
-                  m.sourceProviders.any(app.nativeProviders.contains),
-            )
-            .toList() ??
-        [];
-    final empty = appModelAccess(app.nativeProviders, rewards?.accounts.providers ?? {},
-        members ?? [], catalogReady: service?.catalogReady ?? false,
-        catalogFailed: service?.catalogFailed ?? false);
-    final credential = empty.credential;
-    final guide = empty.guide;
-    final modelAction = credential != null && addModelCredential != null
-        ? WorkspaceAction('添加模型凭据', () => addModelCredential!(credential), link: true)
-        : guide == null ? null : WorkspaceAction('查看上游插件', () => _openModelGuide(context, guide), link: true);
-    final rules = service?.routingSettings ?? const {};
-    final opened = directory
-        .where(
-          (m) => m.sourceProviders.any(
-            (p) =>
-                app.nativeProviders.contains(p) &&
-                appModelAllowed(rules, p, m.id),
-          ),
-        )
-        .length;
-    return WorkspacePage(
-      title: app.navigationLabel,
-      subtitle: app.region,
-      action: WorkspaceAction('添加账号', add, primary: true),
-      children: [
-        WorkspaceTabs(
-          ['账号（${members?.length ?? 0}）', '开放模型', '应用设置'],
-          tab.index,
-          (i) => onTab(ApplicationTab.values[i]),
-        ),
-        if (tab == ApplicationTab.accounts &&
-            members != null &&
-            members.any(rewards!.supports))
-          RewardBanner(
-            rewards: rewards!,
-            scope: members.map((a) => a.registration).toSet(),
-            scopeLabel: '本应用辅助签到',
-          ),
-        if (tab == ApplicationTab.accounts && app.nativeProviders.isNotEmpty)
-          WorkspaceList([
-            WorkspaceRow(
-              '开放模型',
-              marker: const WorkspaceMarker(FLucideIcons.layers),
-              subtitle: directory.isEmpty
-                  ? empty.detail
-                  : '已开放 $opened / ${directory.length} 个适配模型',
-              end: directory.isEmpty ? modelAction : WorkspaceAction(
-                '管理开放模型',
-                () => onTab(ApplicationTab.models),
-                link: true,
-              ),
-            ),
-          ]),
-        if (tab == ApplicationTab.accounts &&
-            app == ManagedApp.zcode &&
-            service != null)
-          ApplicationFundingRule(service, summary: true),
-        if (tab == ApplicationTab.accounts)
-          WorkspaceSectionTitle(
-            '此应用的账号',
-            action: openRewards == null ? null : '辅助签到',
-            onAction: openRewards,
-          ),
-        Offstage(offstage: tab != ApplicationTab.accounts, child: accountPanel),
-        if (tab == ApplicationTab.models) ...[
-          if (directory.isEmpty)
-            WorkspaceList([WorkspaceRow(empty.summary, subtitle: empty.detail, end: modelAction)]),
-          if (directory.isNotEmpty)
-            WorkspaceList([
-              for (final model in directory)
-                WorkspaceRow(
-                  model.name,
-                  open: () => openModel(model.id),
-                  end: Wrap(
-                    children: [
-                      for (final provider in model.sourceProviders.where(
-                        app.nativeProviders.contains,
-                      ))
-                        ApplicationModelRule(service!, provider, model),
-                    ],
-                  ),
-                ),
-            ]),
-        ],
-        if (tab == ApplicationTab.settings) ...[
-          if (app == ManagedApp.zcode && service != null)
-            ApplicationFundingRule(service),
-          if (app != ManagedApp.zcode && invitation == null)
-            Text('${app.label} · ${app.region}'),
-        ],
-        if (invitation != null)
-          Offstage(
-            offstage: tab != ApplicationTab.settings,
-            child: WorkspaceGroup(
-              children: [
-                InvitationSettingsPanel(
-                  key: ValueKey(app),
-                  settings: invitation!,
-                ),
-              ],
-            ),
-          ),
-      ],
     );
   }
 }

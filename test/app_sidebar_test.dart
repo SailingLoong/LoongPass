@@ -184,7 +184,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('keep draft'), findsOneWidget);
       expect(find.byKey(const Key('toggle-sidebar')), findsNothing);
-      expect(find.text('模型').hitTestable(), findsOneWidget);
+      await tester.tap(find.byKey(const Key('compact-workspace-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('nav-models')));
+      await tester.pumpAndSettle();
+      expect(find.text('Magpie models'), findsOneWidget);
     },
   );
 

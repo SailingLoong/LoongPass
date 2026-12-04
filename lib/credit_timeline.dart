@@ -13,11 +13,22 @@ class CreditSourceTotals {
   Iterable<CreditExpiryEvidence> get settled =>
       rows.map((r) => r.batch).where((b) => b.unused != null);
   num get unused => settled.fold<num>(0, (sum, b) => sum + b.unused!);
-  double? get rate {
+  num? get issued {
     final facts = settled.toList();
-    if (facts.isEmpty || facts.any((b) => b.issued == null)) return null;
-    final issued = facts.fold<num>(0, (sum, b) => sum + b.issued!);
-    return issued > 0 ? unused / issued : null;
+    if (facts.isEmpty ||
+        facts.any((b) => b.issued == null || b.unused! > b.issued!))
+      return null;
+    return facts.fold<num>(0, (sum, b) => sum + b.issued!);
+  }
+
+  double? get rate {
+    final total = issued;
+    return total != null && total > 0 ? unused / total : null;
+  }
+
+  double? get utilization {
+    final ratio = rate;
+    return ratio == null ? null : 1 - ratio;
   }
 }
 

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'login_batch.dart';
+import 'login_batch_bar.dart';
 import 'model_connection_panel.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -261,6 +262,8 @@ class _AccountPageState extends State<_AccountPage> {
           tab: _appTabs[app] ?? ApplicationTab.accounts,
           onTab: (tab) => setState(() => _appTabs[app] = tab),
           openModel: (id) => _workspace.currentState?.selectModel(id),
+          codex: app == ManagedApp.codex ? _codex : null,
+          openAccount: _openAccount,
           models: _application?.models,
           rewards: _application?.rewards,
           invitation: widget.invitations[app],
@@ -283,32 +286,10 @@ class _AccountPageState extends State<_AccountPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               app == ManagedApp.codex
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (_application case final application?)
-                          ListenableBuilder(
-                            listenable: _loginBatch,
-                            builder: (context, _) {
-                              final saved = _loginBatch.current(
-                                application.accounts.accounts,
-                              );
-                              final last = saved.isEmpty
-                                  ? null
-                                  : ManagedApp.forProvider(saved.last.provider);
-                              if (last == null) return const SizedBox.shrink();
-                              return FButton(
-                                variant: FButtonVariant.ghost,
-                                size: FButtonSizeVariant.sm,
-                                mainAxisSize: MainAxisSize.min,
-                                onPress: () =>
-                                    _workspace.currentState?.selectApp(last),
-                                child: Text('返回本次登录（${saved.length}）'),
-                              );
-                            },
-                          ),
-                        CodexAccountsPanel(key: _codexPanel, owner: _codex),
-                      ],
+                  ? CodexAccountsPanel(
+                      key: _codexPanel,
+                      owner: _codex,
+                      embedded: true,
                     )
                   : _application == null
                   ? _status
@@ -316,16 +297,8 @@ class _AccountPageState extends State<_AccountPage> {
                       key: _pluginPanels[app],
                       accounts: _application!.accounts,
                       loginBatch: _loginBatch,
+                      onLoginBatch: _reviewLogins,
                       models: _application!.models,
-                      onConnection: _openConnection,
-                      onModels: () {
-                        _workspace.currentState?.selectModel(null);
-                        _modelPage.currentState?.showAvailableModels();
-                      },
-                      onOtherApp: () async {
-                        final next = await chooseAccountApp(context);
-                        if (mounted && next != null) _addAccount(next);
-                      },
                       accountModelStatus: accountModelStatus,
                       modelCatalog: catalog,
                       onUseModel: _useModel,
@@ -421,6 +394,86 @@ class _AccountPageState extends State<_AccountPage> {
             open: () => _workspace.currentState?.selectModel(m.id),
           ),
     ]);
+  }
+
+  bool _reviewingLogins = false;
+
+  Future<void> _reviewLogins() async {
+    final application = _application;
+    if (_reviewingLogins || application == null || !mounted) return;
+    _reviewingLogins = true;
+    try {
+      await showFDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_, style, animation) => FDialog(
+          animation: animation,
+          constraints: const BoxConstraints(minWidth: 240, maxWidth: 580),
+          builder: (ctx, _) => ListenableBuilder(
+            listenable: Listenable.merge([_loginBatch, application.accounts]),
+            builder: (_, _) {
+              final saved = _loginBatch.current(application.accounts.accounts);
+              if (saved.isEmpty)
+                return FButton(
+                  onPress: () => Navigator.pop(ctx),
+                  child: const Text('关闭'),
+                );
+              final last = saved.lastOrNull;
+              final app = last == null
+                  ? null
+                  : ManagedApp.forProvider(last.provider);
+              void leave(VoidCallback open) {
+                if (_loginBatch.busy) return;
+                Navigator.pop(ctx);
+                open();
+              }
+
+              return PopScope(
+                canPop: !_loginBatch.busy,
+                child: SingleChildScrollView(
+                  child: LoginBatchBar(
+                    batch: _loginBatch,
+                    models: application.models,
+                    rewards: application.rewards,
+                    onDone: () => Navigator.pop(ctx),
+                    onNext: app == null
+                        ? null
+                        : () => _pluginPanels[app]?.currentState?.repeatLogin(),
+                    onOtherApp: () async {
+                      final next = await chooseAccountApp(ctx);
+                      if (mounted && next != null) {
+                        if (next == ManagedApp.codex) {
+                          leave(() => _addAccount(next));
+                        } else {
+                          _addAccount(next);
+                        }
+                      }
+                    },
+                    onConnection: () => leave(_openConnection),
+                    onModels: () => leave(() {
+                      _workspace.currentState?.selectModel(null);
+                      _modelPage.currentState?.showAvailableModels();
+                    }),
+                    onActivate:
+                        saved.length == 1 &&
+                            app == ManagedApp.workbuddy &&
+                            workBuddyDesktopSupported
+                        ? () => leave(
+                            () => _pluginPanels[app]?.currentState
+                                ?.activateSaved(saved.single),
+                          )
+                        : null,
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+    } finally {
+      _reviewingLogins = false;
+      if (mounted) _loginBatch.clear();
+    }
   }
 
   void _addInPlace(ManagedApp app) {

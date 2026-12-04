@@ -1,9 +1,9 @@
 # LoongPass display-only account plan metadata, using the existing native catalog read.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 545028f..1fcdafa 100644
+index db5444b..656c407 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -2463,6 +2463,10 @@ async function info(id, key, strict, limit, quiet, signal, refresh) {
+@@ -2525,6 +2525,10 @@ async function info(id, key, strict, limit, quiet, signal, refresh) {
        // why, as far as the host saw it: the editor says so rather than
        // show the plugin's short defaults as if they were the account's
        if (out.fellBack) out.listError = l.said || "the plugin couldn't get its vendor's list"
@@ -11,10 +11,10 @@ index 545028f..1fcdafa 100644
 +      if (Array.isArray(restricted)) out.planRestrictedModels = restricted
 +        .filter(m => typeof m?.id === "string" && m.id && typeof m.name === "string")
 +        .map(m => ({ id: m.id, name: m.name }))
-       out.models = Object.fromEntries(Object.entries(next ?? {}).map(([k, m]) => [k, { ...m, id: k, providerID: id }]))
+       out.models = Object.fromEntries(Object.entries(next ?? {}).map(([k, m]) => [k, hooked({ ...m, id: k, providerID: id })]))
        refusedLists.delete(k)
        listErrorsSaid.delete(`${h.spec}\n${id}\n${k}`)
-@@ -2950,6 +2954,7 @@ function rowOf(id, a, keys, stored, p, own) {
+@@ -3013,6 +3017,7 @@ function rowOf(id, a, keys, stored, p, own) {
        accountId: whoOf(stored[k]),
        hint: hintOf(stored[k]),
        models: own.length === 0 ? undefined : i === 0 ? ids(p) : own[i - 1]?.models ? ids(own[i - 1]) : undefined,
@@ -23,10 +23,10 @@ index 545028f..1fcdafa 100644
        listError: (i === 0 ? p.fellBack && p.listError : own[i - 1]?.listError) || "",
      })),
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index 9a71967..b602413 100644
+index 6b1e926..26c98a7 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
-@@ -5254,6 +5254,11 @@ const makePlugin = (site) => async ({ client }) => {
+@@ -5319,6 +5319,11 @@ const makePlugin = (site) => async ({ client }) => {
            // the last list that answered, when this read failed: OpenCode
            // takes it as it is, and magpie is told it wasn't read now
            if (failed) listed[FELL_BACK] = true

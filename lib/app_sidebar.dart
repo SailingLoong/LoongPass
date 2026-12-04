@@ -281,6 +281,7 @@ class AppWorkspaceState extends State<AppWorkspace> {
               .where(sections.containsKey)
               .toList();
           final platformPage = _section == WorkspaceSection.accounts && !_all;
+          final compactApp = platformPage && constraints.maxWidth <= 655;
           final brand = Image.asset(
             'assets/branding/loongpass.png',
             key: const Key('app-brand'),
@@ -411,24 +412,40 @@ class AppWorkspaceState extends State<AppWorkspace> {
                 body: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    sidebar,
+                    if (!compactApp) sidebar,
                     Expanded(
                       key: const ValueKey('workspace-body'),
                       child: Column(
                         children: [
-                          WorkspaceToolbar(
-                            title:
-                                _detailTitle ??
-                                (platformPage
-                                    ? '应用 / ${_selected.label}'
-                                    : (_section == WorkspaceSection.models &&
-                                              widget.selectedModelId != null
-                                          ? '模型 / ${widget.selectedModelId == 'auto' ? 'LoongPass Auto' : widget.selectedModelId}'
-                                          : _section.label)),
-                            onBack: _back,
-                            onSearch: widget.onSearch,
-                            action: widget.footerBuilder?.call(context, true),
-                          ),
+                          if (compactApp && _detailTitle == null)
+                            _CompactApplicationBar(
+                              app: _selected,
+                              apps: _preferences.appOrder.where(
+                                (a) => widget.enabledApps?.contains(a) ?? true,
+                              ),
+                              sections: order,
+                              openApp: selectApp,
+                              openSection: (section) =>
+                                  section == WorkspaceSection.models
+                                  ? selectModel(null)
+                                  : selectSection(section),
+                              onBack: _back,
+                              onSearch: widget.onSearch,
+                            )
+                          else
+                            WorkspaceToolbar(
+                              title:
+                                  _detailTitle ??
+                                  (platformPage
+                                      ? '应用 / ${_selected.label}'
+                                      : (_section == WorkspaceSection.models &&
+                                                widget.selectedModelId != null
+                                            ? '模型 / ${widget.selectedModelId == 'auto' ? 'LoongPass Auto' : widget.selectedModelId}'
+                                            : _section.label)),
+                              onBack: _back,
+                              onSearch: widget.onSearch,
+                              action: widget.footerBuilder?.call(context, true),
+                            ),
                           Expanded(
                             child: NavigatorPopHandler<void>(
                               onPopWithResult: (_) =>
@@ -460,6 +477,139 @@ class AppWorkspaceState extends State<AppWorkspace> {
           );
         },
       ),
+    ),
+  );
+}
+
+class _CompactApplicationBar extends StatelessWidget {
+  const _CompactApplicationBar({
+    required this.app,
+    required this.apps,
+    required this.sections,
+    required this.openApp,
+    required this.openSection,
+    required this.onBack,
+    this.onSearch,
+  });
+  final ManagedApp app;
+  final Iterable<ManagedApp> apps;
+  final Iterable<WorkspaceSection> sections;
+  final ValueChanged<ManagedApp> openApp;
+  final ValueChanged<WorkspaceSection> openSection;
+  final VoidCallback onBack;
+  final VoidCallback? onSearch;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+    decoration: BoxDecoration(
+      border: Border(bottom: BorderSide(color: context.theme.colors.border)),
+    ),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Flexible(
+          child: FPopoverMenu(
+            menuAnchor: Alignment.topLeft,
+            childAnchor: Alignment.bottomLeft,
+            menuBuilder: (ctx, c, _) => [
+              FItemGroup(
+                children: [
+                  FItem(
+                    title: const Text('返回'),
+                    onPress: () {
+                      c.hide();
+                      onBack();
+                    },
+                  ),
+                  if (onSearch != null)
+                    FItem(
+                      title: const Text('搜索'),
+                      onPress: () {
+                        c.hide();
+                        onSearch!();
+                      },
+                    ),
+                  for (final section in sections)
+                    FItem(
+                      key: ValueKey('nav-${section.name}'),
+                      prefix: Icon(section.icon),
+                      title: Text(section.label),
+                      onPress: () {
+                        c.hide();
+                        openSection(section);
+                      },
+                    ),
+                ],
+              ),
+            ],
+            builder: (ctx, c, _) => FButton(
+              key: const Key('compact-workspace-menu'),
+              variant: FButtonVariant.ghost,
+              size: FButtonSizeVariant.sm,
+              mainAxisSize: MainAxisSize.min,
+              prefix: Image.asset(
+                'assets/branding/loongpass.png',
+                width: 22,
+                height: 22,
+              ),
+              onPress: c.toggle,
+              child: const Flexible(
+                child: Text(
+                  'LoongPass',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Flexible(
+          flex: 1,
+          child: FPopoverMenu(
+            menuAnchor: Alignment.topRight,
+            childAnchor: Alignment.bottomRight,
+            menuBuilder: (ctx, c, _) => [
+              FItemGroup(
+                children: [
+                  FItem(
+                    title: const Text('全部应用'),
+                    onPress: () {
+                      c.hide();
+                      openSection(WorkspaceSection.accounts);
+                    },
+                  ),
+                  for (final a in apps)
+                    FItem(
+                      prefix: Image.asset(a.iconAsset, width: 18, height: 18),
+                      title: Text('${a.navigationLabel} · ${a.region}'),
+                      onPress: () {
+                        c.hide();
+                        openApp(a);
+                      },
+                    ),
+                ],
+              ),
+            ],
+            builder: (ctx, c, _) => FButton(
+              key: const Key('compact-app-menu'),
+              variant: FButtonVariant.outline,
+              size: FButtonSizeVariant.sm,
+              mainAxisSize: MainAxisSize.min,
+              suffix: const Icon(FLucideIcons.chevronDown, size: 14),
+              onPress: c.toggle,
+              child: Flexible(
+                child: Text(
+                  app.navigationLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     ),
   );
 }

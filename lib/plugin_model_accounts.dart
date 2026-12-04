@@ -51,6 +51,8 @@ String modelSourceStatus(PluginModel model, List<PluginModelBinding> bindings) {
       ? '未开放模型权限'
       : !model.published
       ? '模型未发布'
+      : !bindings.any((b) => b.withinOpeningHours)
+      ? '个人套餐当前未开放'
       : !bindings.any((b) => b.available)
       ? '额度已用完或过期'
       : bindings.every((b) => b.status == ModelQuotaStatus.unknown)

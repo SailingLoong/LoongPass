@@ -32,6 +32,7 @@ Map<AccountPlan, List<PluginModelBinding>> modelPlans(PluginModel model) {
           quota,
           appAllowsModel: binding.appAllowsModel,
           fundingAllowed: binding.fundingAllowed,
+          withinOpeningHours: binding.withinOpeningHours,
           onlyGiftFunds: binding.onlyGiftFunds,
         ),
       );

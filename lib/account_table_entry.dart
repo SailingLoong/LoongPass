@@ -12,6 +12,8 @@ typedef AccountContactDetails = ({
   Future<void> Function(String, String)? saveNote,
 });
 
+typedef ApplicationField = ({String value, String? note});
+
 enum AccountAttention { none, actionRequired, awaitingVerification }
 
 typedef AccountExpiryBatch = ({DateTime at, String? amount});
@@ -56,6 +58,7 @@ class AccountTableEntry {
     this.hasCredits = true,
     this.hasRewards = true,
     this.accountSummary,
+    this.applicationFields = const {},
     this.expiryDetails,
     this.expiryModels = const {},
     this.expiryModelActions = const {},
@@ -90,6 +93,7 @@ class AccountTableEntry {
   bool get needsAttention => attention != AccountAttention.none;
   final bool activationEnabled;
   final bool hasCredits, hasRewards;
+  final Map<String, ApplicationField> applicationFields;
   final String? accountSummary, statusLabel;
   final bool highlightStatus;
   final String? modelStatus;
@@ -150,6 +154,7 @@ class AccountTableEntry {
     hasCredits: hasCredits,
     hasRewards: hasRewards,
     accountSummary: accountSummary,
+    applicationFields: applicationFields,
     expiryDetails: expiryDetails,
     expiryModels: expiryModels,
     expiryModelActions: expiryModelActions,
