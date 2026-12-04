@@ -86,7 +86,12 @@ void main() {
           workspace.selectApp(app);
           await tester.pumpAndSettle();
           expect(find.byKey(ValueKey('page-${app.name}')), findsOneWidget);
-          expect(find.byKey(const Key('account-apps')), findsOneWidget);
+          expect(
+            find.byKey(
+              ValueKey(width <= 655 ? 'compact-app-menu' : 'account-apps'),
+            ),
+            findsOneWidget,
+          );
           expect(find.byKey(const Key('platform-filter')), findsNothing);
           expect(
             tester.takeException(),

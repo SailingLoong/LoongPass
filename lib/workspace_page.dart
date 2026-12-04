@@ -12,11 +12,12 @@ class WorkspacePage extends StatelessWidget {
     this.subtitle,
     this.action,
     this.controller,
+    this.heading,
     required this.children,
   });
   final String title;
   final String? subtitle;
-  final Widget? action;
+  final Widget? action, heading;
   final List<Widget> children;
   final ScrollController? controller;
 
@@ -42,7 +43,12 @@ class WorkspacePage extends StatelessWidget {
             46,
           ),
           children: [
-            WorkspaceHeading(title: title, subtitle: subtitle, action: action),
+            heading ??
+                WorkspaceHeading(
+                  title: title,
+                  subtitle: subtitle,
+                  action: action,
+                ),
             const SizedBox(height: 22),
             ...children,
           ],

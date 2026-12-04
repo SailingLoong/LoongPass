@@ -34,7 +34,14 @@ class AppNavigationItemState extends State<AppNavigationItem> {
   Widget build(BuildContext context) {
     final app = widget.app;
     final actionsVisible = _hovered || _focused;
-    Widget icon = ManagedAppIcon(app: app);
+    Widget icon = widget.nested
+        ? Image.asset(
+            app.iconAsset,
+            width: 16,
+            height: 16,
+            excludeFromSemantics: true,
+          )
+        : ManagedAppIcon(app: app);
     if (widget.onHide != null && !widget.compact && !widget.nested)
       icon = ReorderableDragStartListener(
         key: ValueKey('drag-${app.name}'),
@@ -80,7 +87,16 @@ class AppNavigationItemState extends State<AppNavigationItem> {
                 children: [
                   SidebarNavigationButton(
                     key: ValueKey('app-${app.name}'),
-                    label: widget.nested
+                    label:
+                        widget.nested &&
+                            ManagedApp.values
+                                    .where(
+                                      (item) =>
+                                          item.navigationLabel ==
+                                          app.navigationLabel,
+                                    )
+                                    .length >
+                                1
                         ? '${app.navigationLabel} · ${app.region}'
                         : app.navigationLabel,
                     tooltip: '${app.label} · ${app.region}',
@@ -309,11 +325,12 @@ class SidebarNavigationButton extends StatelessWidget {
               onPress: onPressed,
               mainAxisSize: MainAxisSize.max,
               mainAxisAlignment: MainAxisAlignment.start,
-              prefix: nested ? null : iconSlot,
+              prefix: iconSlot,
               suffix: trailing,
               child: Expanded(
                 child: Text(
                   label,
+                  semanticsLabel: nested ? tooltip ?? label : null,
                   style: nested
                       ? TextStyle(
                           fontSize: 12,

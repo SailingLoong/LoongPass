@@ -22,8 +22,10 @@ class LoginBatchBar extends StatelessWidget {
     this.onModels,
     this.onOtherApp,
     this.onActivate,
+    this.onDone,
   });
 
+  final VoidCallback? onDone;
   final LoginBatch batch;
   final PluginModelService models;
   final PluginRewards rewards;
@@ -109,7 +111,12 @@ class LoginBatchBar extends StatelessWidget {
                     variant: FButtonVariant.ghost,
                     size: FButtonSizeVariant.sm,
                     mainAxisSize: MainAxisSize.min,
-                    onPress: batch.busy ? null : batch.clear,
+                    onPress: batch.busy
+                        ? null
+                        : () {
+                            batch.clear();
+                            onDone?.call();
+                          },
                     child: Text(
                       grants.isEmpty && batch.result != null ? '完成' : '仅保存',
                     ),
