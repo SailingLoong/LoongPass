@@ -23,15 +23,21 @@ class LoginBatch extends ChangeNotifier {
 
   void remember(PluginAccount account) {
     result = _saved.containsKey(account.key) ? '这个账号已在本次列表中' : null;
+    _saved.remove(account.key);
     _saved[account.key] = account.registration;
     notifyListeners();
   }
 
-  List<PluginAccount> current(Iterable<PluginAccount> accounts) => [
-    for (final account in accounts)
-      if (_saved[account.key] == account.registration && account.active)
-        account,
-  ];
+  List<PluginAccount> current(Iterable<PluginAccount> accounts) {
+    final active = {
+      for (final account in accounts)
+        if (account.active) account.registration: account,
+    };
+    return [
+      for (final registration in _saved.values)
+        if (active[registration] case final account?) account,
+    ];
+  }
 
   Future<void> apply(
     PluginModelService models,

@@ -78,17 +78,18 @@ class ModelCoverageMatrix extends StatelessWidget {
           ),
           child: content,
         );
-    Widget link(String text, VoidCallback? open) => FTappable(
-      onPress: open,
-      builder: (_, _, _) => Text(
-        text,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: context.theme.typography.body.sm.copyWith(
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    );
+    Widget link(String text, VoidCallback? open, {int maxLines = 2}) =>
+        FTappable(
+          onPress: open,
+          builder: (_, _, _) => Text(
+            text,
+            maxLines: maxLines,
+            overflow: TextOverflow.ellipsis,
+            style: context.theme.typography.body.sm.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        );
     return LayoutBuilder(
       builder: (ctx, b) {
         final lead = math.min(b.maxWidth * .40, 152.0 * scale);
@@ -125,6 +126,7 @@ class ModelCoverageMatrix extends StatelessWidget {
                           link(
                             a.label,
                             onAccount == null ? null : () => onAccount!(a),
+                            maxLines: 1,
                           ),
                           Text(
                             modelSourceName(a.provider),

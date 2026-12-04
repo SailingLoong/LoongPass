@@ -2,6 +2,8 @@ export 'account_panel_header.dart';
 
 import 'dart:math' as math;
 
+import 'application_account_table.dart';
+
 import 'package:flutter/widgets.dart';
 
 import 'operation_binding.dart';
@@ -20,7 +22,6 @@ import 'account_table_view_model.dart';
 import 'desktop_theme.dart';
 import 'managed_app.dart';
 import 'workspace_controls.dart';
-import 'workspace_rows.dart';
 
 class CompactAccountsTable extends StatefulWidget {
   const CompactAccountsTable({
@@ -188,61 +189,17 @@ class CompactAccountsTableState extends State<CompactAccountsTable> {
               (v) => setState(() => _model.search = v),
               controller: _search,
             ),
-          WorkspaceList([
-            for (final row in rows)
-              WorkspaceRow(
-                row.label,
-                key: ValueKey('account-${row.id}'),
-                open: () => _details(row.id),
-                marker: _source == null
-                    ? const WorkspaceMarker(FLucideIcons.userRound)
-                    : Image.asset(
-                        _source!.app.iconAsset,
-                        width: 28,
-                        height: 28,
-                      ),
-                subtitle: [
-                  if (row.plan?.isNotEmpty == true) row.plan!,
-                  ?row.authorizationLabel,
-                  ?row.modelStatus,
-                ].join(' · '),
-                end: Wrap(
-                  spacing: 5,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    if (row.resolution case final action?)
-                      WorkspaceAction(
-                        action.label,
-                        action.run,
-                        showRewardNotice:
-                            row.rewardAction?.label == action.label,
-                      )
-                    else if (row.rewardAction case final reward?)
-                      WorkspaceAction(
-                        reward.label,
-                        reward.run,
-                        showRewardNotice: true,
-                      ),
-                    if (row.onActivate != null)
-                      WorkspaceAction(
-                        '切换客户端账号',
-                        row.activationEnabled ? row.onActivate : null,
-                      )
-                    else if (row.rewardAction == null && row.resolution == null)
-                      WorkspaceAction(
-                        '账号详情',
-                        () => _details(row.id),
-                        link: true,
-                      ),
-                  ],
-                ),
-              ),
-            if (rows.isEmpty)
-              WorkspaceRow(
-                widget.entries.isEmpty ? '尚未保存这个应用的账号。' : '没有匹配的账号。',
-              ),
-          ]),
+          ApplicationAccountTable(
+            rows: rows
+                .where(
+                  (r) =>
+                      ApplicationAccountSelection.of(context)?.contains(r.id) ??
+                      true,
+                )
+                .toList(),
+            onOpen: _details,
+            empty: widget.entries.isEmpty ? '尚未保存这个应用的账号。' : '没有匹配的账号。',
+          ),
         ],
       );
     final pages = _model.pages(rows.length);

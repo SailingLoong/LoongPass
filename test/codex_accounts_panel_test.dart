@@ -13,6 +13,7 @@ import '../lib/app_theme.dart';
 import '../lib/codex_accounts.dart';
 import '../lib/codex_accounts_panel.dart';
 import '../lib/managed_app.dart';
+import '../lib/workspace_applications.dart';
 
 const _channel = MethodChannel('test.loongpass/codex-panel');
 const _first = {
@@ -100,6 +101,44 @@ void main() {
     await tester.tap(find.byKey(Key('account-$id')));
     await tester.pumpAndSettle();
   }
+
+  testDesktopWidgets(
+    'official application home reads the same two identities as its table',
+    (tester) async {
+      final calls = <String>[];
+      messenger.setMockMethodCallHandler(_channel, (call) async {
+        calls.add(call.method);
+        return _snapshot();
+      });
+      final accounts = owner();
+      await accounts.refreshSnapshot();
+      await tester.pumpWidget(
+        DesktopTestApp(
+          home: ApplicationDetail(
+            app: ManagedApp.codex,
+            tab: ApplicationTab.accounts,
+            onTab: (_) {},
+            add: () {},
+            openModel: (_) {},
+            codex: accounts,
+            accountPanel: CodexAccountsPanel(owner: accounts, embedded: true),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('账号（2）'), findsOneWidget);
+      expect(find.text('账号（0）'), findsNothing);
+      expect(find.byKey(const ValueKey('account-official-a')), findsOneWidget);
+      expect(find.byKey(const ValueKey('account-official-b')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('app-metric-utilization')),
+        findsNothing,
+      );
+      expect(find.text('添加账号'), findsOneWidget);
+      expect(find.text('导入当前登录'), findsOneWidget);
+      expect(calls, hasLength(1));
+    },
+  );
 
   testDesktopWidgets(
     'rendering publishes safe account presentation without native mutations',

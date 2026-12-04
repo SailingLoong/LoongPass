@@ -82,7 +82,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('visible-workbuddy')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('应用设置').first);
+      await tester.tap(find.byKey(const ValueKey('app-settings-workbuddy')));
       await tester.pumpAndSettle();
       final invitation = tester.element(
         find.byKey(const Key('workbuddy-invitation-code')),
