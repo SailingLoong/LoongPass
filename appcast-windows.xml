@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8" standalone="yes"?><!-- sparkle-sign-warning:
 IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
---><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0"><channel><title>LoongPass Windows</title><link>https://loongpass.com</link><description>Signed Windows x64 updates</description><item><title>LoongPass 1.0.4-beta.79</title><sparkle:version>79</sparkle:version><sparkle:shortVersionString>1.0.4-beta.79</sparkle:shortVersionString><description>LoongPass 1.0.4-beta.79
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0"><channel><title>LoongPass Windows</title><link>https://loongpass.com</link><description>Signed Windows x64 updates</description><item><title>LoongPass 1.0.4-beta.80</title><sparkle:version>80</sparkle:version><sparkle:shortVersionString>1.0.4-beta.80</sparkle:shortVersionString><description>LoongPass 1.0.4-beta.80
 
-应用页会区分账号与积分接入、单独的模型凭据和模型目录读取失败。讯飞 AStudio、华为云码道可从「开放模型」直接添加模型凭据。MonkeyCode 页面说明 Magpie 的 Providers Hub 模型连接与本机积分钱包的区别。
+应用首页直接显示账号列表。在支持额度的应用中，点页头的可用余额、近期到期额度或「近 7 天利用率」即可查看明细。利用率按近 7 天已到期、已核实批次的消耗额除以同批发放总额计算，不同单位分别统计。
 
-已知额度耗尽或到期的账号继续显示在模型来源页，并退出 Magpie 的可调用成员。适用额度恢复后重新加入。仅余额数值变化不再触发整套模型组重写。
+ZCode 个人套餐可以按北京时间设置每日开放时段，账号也可以单独设为仅使用赠送额度。
 
-启动时，单个账号已核实的模型目录可以先接请求。请求详情能显示本机额度拒绝、目录未就绪、插件并发已满、上游限流和思考用尽输出额度等具体原因。
-</description><enclosure url="https://loongpass.com/api/download/v1.0.4-beta.79/LoongPass-Windows-x64-Setup.exe" length="29717017" type="application/octet-stream" sparkle:os="windows-x64" sparkle:edSignature="S1tE0imB8nfraCr/f9BCIb+uXPFANCukWzd30iiOKcifJ0qOh0OzT2tsn82GrcIJBCDV1bvkEyzWocYIfSrQCw==" sparkle:installerArguments="/SILENT /CLOSEAPPLICATIONS /RELAUNCH=1"></enclosure></item></channel></rss><!-- sparkle-signatures:
-edSignature: hPCp3d4LmIn4VoOoV259lLDU/yn9WWPrn1T9cQWSB2szKWlHHsTQV4EcSsfGcgaJ6OamN4w4mBLtZUVcXWwlBw==
-length: 1779
+浏览器登录现在留出更长的授权时间。MiniMax 设备码过期后，可以在当前登录窗口获取新码继续授权。
+</description><enclosure url="https://loongpass.com/api/download/v1.0.4-beta.80/LoongPass-Windows-x64-Setup.exe" length="29790855" type="application/octet-stream" sparkle:os="windows-x64" sparkle:edSignature="ZxKllXI0y4ENNn2Vq6jZIblC/YJNbbuGEFzs6bUUCSWps/c/ZodvQixI7DqMHzrsJt8TAYermHvwE1N54aubBA==" sparkle:installerArguments="/SILENT /CLOSEAPPLICATIONS /RELAUNCH=1"></enclosure></item></channel></rss><!-- sparkle-signatures:
+edSignature: JXUtomG1LFyi0fe3yFBjVQ5RbYvHtajvWVwv4lJtnGTnOFEeb60E0EomehiRJPmCwcpqd+h0uXm6TRzSchkjDg==
+length: 1635
 -->
