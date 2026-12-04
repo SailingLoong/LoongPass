@@ -80,16 +80,18 @@ test('TRAE CN public usage retains exact credits, not two-decimal amounts', asyn
 });
 
 const seatRow = (uid, cost) => ({ ...(uid ? { user_id: uid } : {}), in_seat_detail: { chat_usage_details: [{ total_cost_currency: cost }] } });
+const creditsPage = () => ({ user_entitlement_pack_list: [{
+  entitlement_base_info: { quota: { credits_limit: 100.125 }, end_time: future / 1000 },
+  usage: { credits_amount: 10.0625 },
+}] });
+const usageArgs = () => ({ credits: trae.credits, round: n => Math.round(n * 100) / 100 });
 function enterpriseUsage(site, rows, limit = 800.125) {
   return trae.SITES[site].usage.ent.read({
     quota: { user_model_quota: { user_id: 'seat-a', seat_pool_currency_quota: limit } },
     spent: { user_usage_list: rows },
     core: { Data: { ResetTime: future } },
-    credits: { user_entitlement_pack_list: [{
-      entitlement_base_info: { quota: { credits_limit: 100.125 }, end_time: future / 1000 },
-      usage: { credits_amount: 10.0625 },
-    }] },
-  }, { uid: 'official-a', name: 'Synthetic' }, 'kept', { credits: trae.credits, round: n => Math.round(n * 100) / 100 });
+    credits: creditsPage(),
+  }, { uid: 'official-a', name: 'Synthetic' }, 'kept', usageArgs());
 }
 
 for (const [site, unit] of [['trae-cn', 'CNY'], ['trae-global', 'usd']]) {
@@ -112,6 +114,48 @@ test('TRAE never assigns ambiguous anonymous enterprise seats to one account', (
   expect(usage.windows[0].amount).toBeUndefined();
   expect(enterpriseUsage('trae-cn', []).windows[0].amount).toBe(0);
   expect(enterpriseUsage('trae-cn', [seatRow('seat-a', 100), seatRow('seat-b', 500)]).windows[0].amount).toBe(100);
+});
+
+// Each seat's use carries both counts; which one is the account's spend is the tenant's product's say.
+const tokenSeat = (uid, tokens, cost) => ({ user_id: uid, in_seat_detail: { chat_usage_details: [{ total_token_usage: tokens, total_cost_currency: cost }] } });
+function tokenBilledUsage(site, productType, tokenLimit = 5000) {
+  return trae.SITES[site].usage.ent.read({
+    // a token-billed tenant's quota carries a money figure beside its token pool
+    quota: { user_model_quota: { user_id: 'seat-a', seat_pool_currency_quota: 800.125, seat_pool_token_quota: tokenLimit } },
+    spent: { user_usage_list: [tokenSeat('seat-a', 1234567, 0.0002), tokenSeat('seat-b', 9000000, 500)] },
+    core: { Data: { ResetTime: future } },
+    user: { Data: { TenantInfoBase: { ProductType: productType } } },
+    credits: creditsPage(),
+  }, { uid: 'official-a', name: 'Synthetic' }, 'kept', usageArgs());
+}
+
+test('TRAE enterprise seats billed in tokens are counted in tokens, exactly, and only for those tenants', () => {
+  for (const [site, unit] of [['trae-cn', 'CNY'], ['trae-global', 'usd']]) {
+    // TeamStarter: the console names the pool as 5000 ten-thousands of tokens; 1234567 is this seat's own use
+    const { windows, creditBatches } = tokenBilledUsage(site, 210);
+    expect(windows[0]).toEqual({
+      name: 'Seat Usage', display: '1,234,567 / 50,000,000', limit: 50000000, unit: 'tokens',
+      used: 2.47, amount: 1234567, resetsAt: '2100-01-01T00:00:00.000Z',
+    });
+    // the other seat's 9000000 tokens are not this account's use
+    expect(windows[0].limit - windows[0].amount).toBe(48765433);
+    // the credits page stays beside the seat where the realm has one
+    if (site === 'trae-cn') {
+      expect(windows[1]).toMatchObject({ amount: 10.0625, limit: 100.125, unit: 'credits', aside: true });
+      expect(creditBatches).toHaveLength(1);
+    } else {
+      expect(windows).toHaveLength(1);
+      expect(creditBatches).toBeUndefined();
+    }
+    // a token pool of no limit says so and draws no seat window
+    const unlimited = tokenBilledUsage(site, 210, 9999999999);
+    expect(unlimited.balance).toBe('unlimited');
+    expect((unlimited.windows ?? []).some(w => w.name === 'Seat Usage')).toBe(false);
+    // a tenant billed in money, or one whose product went unread, keeps its money pool
+    for (const productType of [100, undefined]) {
+      expect(tokenBilledUsage(site, productType).windows[0]).toMatchObject({ amount: 0.0002, limit: 800.125, unit });
+    }
+  }
 });
 
 async function loomyUsage(data) {

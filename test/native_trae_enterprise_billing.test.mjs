@@ -163,3 +163,42 @@ test('the free plan sees advertised models separately from callable models', asy
   expect(models[Symbol.for('loongpass.planRestrictedModels')]).toEqual([{id:'glm-5.4',name:'GLM-5.4'}]);
   expect(requests.sort()).toEqual(['/api/ide/v1/batch_get_detail_param','/trae/api/v2/pay/ide_user_ent_usage']);
 });
+
+test('TRAE CN keeps the last list and its plan restrictions when a later list read fails', async () => {
+  const fellBack = Symbol.for('magpie.fellBack');
+  let failing = false;
+  globalThis.fetch = async (input) => {
+    const {pathname} = new URL(input);
+    if (pathname === '/trae/api/v2/pay/ide_user_ent_usage')
+      // a Pro account (product_type 1); only a Pro+ (2) may use the second model
+      return Response.json({user_entitlement_pack_list: [{entitlement_base_info: {product_type: 1, start_time: 1}}]});
+    if (pathname === '/api/ide/v1/batch_get_detail_param')
+      return Response.json({function_configs: failing ? [] : [{function: 'chat_v3', config_info_list: [
+        {config_name: 'glm-5'},
+        {config_name: 'kimi-k9', display_name: 'Kimi K9', display_contact_config: {access: {data: {identity_list: [2]}}}},
+      ]}]});
+    if (pathname === '/api/ide/v1/get_detail_param') return Response.json({config_info_list: []});
+    throw new Error(`Unexpected request ${pathname}`);
+  };
+  const hooks = await TraeCNAuthPlugin({client: {auth: {set: async () => {}}}});
+  const list = () => hooks.provider.models({models: {}}, {auth});
+  const restricted = [{id: 'kimi-k9', name: 'Kimi K9'}];
+
+  const first = await list();
+  expect(Object.keys(first)).toEqual(['glm-5']);
+  expect(first[fellBack]).toBeUndefined();
+  expect(first[Symbol.for('loongpass.planRestrictedModels')]).toEqual(restricted);
+
+  // the list is read again five minutes on; this time Trae gives none
+  failing = true;
+  const realNow = Date.now;
+  Date.now = () => realNow() + 6 * 60 * 1000;
+  try {
+    const second = await list();
+    expect(Object.keys(second)).toEqual(['glm-5']);
+    expect(second[fellBack]).toBe(true);
+    expect(second[Symbol.for('loongpass.planRestrictedModels')]).toEqual(restricted);
+  } finally {
+    Date.now = realNow;
+  }
+});

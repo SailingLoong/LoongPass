@@ -151,6 +151,18 @@ test('reward context is native client metadata bound to the verified saved grant
   await expect(hooks.auth.rewardContext(async () => ({ type: 'api', key: 'synthetic' }))).rejects.toThrow();
 });
 
+test('a grant keeping where its key is, without the key, stays bound to its account and device', async () => {
+  // ZCode 0.1.77 saves a key whose secret BigModel refused to copy by its location and asks for a
+  // short-lived project token at each use, as ZCode 4.0 does. The binding never rested on the key.
+  const located = { ...grant(), access: '', refresh: JSON.stringify({
+    site: 'bigmodel', jwt, device, key: '', token: 'synthetic-sign-in',
+    loc: { origin: 'https://open.bigmodel.cn', org: 'org', project: 'project', apiKeyId: 'key-id', pat: true },
+  }) };
+  const hooks = await ZCodeAuthPlugin();
+  expect(await hooks.auth.deviceBinding(located)).toEqual({ owner: 'bigmodel:official-a', device });
+  expect((await hooks.auth.rewardContext(async () => located)).deviceMid).toBe(device);
+});
+
 async function host(run, provider = 'synthetic') {
   const directory = await mkdtemp(join(temporary, 'host-'));
   const fixture = join(directory, 'fixture.mjs');

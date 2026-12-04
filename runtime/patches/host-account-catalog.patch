@@ -1,20 +1,22 @@
 # Account admission before native catalog/renewal hooks.
 # Source: https://github.com/yetone/magpie @ f534245f1c0893c5eaaa5b2a1c918ff27085a9c3
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 2d724f7..7e9bdc2 100644
+index 421833b..e4a71de 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -2648,19 +2648,24 @@ function tiersOf(v) {
+@@ -2859,7 +2859,7 @@ function tiersOf(v) {
  // that gave up (signal) has every hook it would still have asked told, so
  // a timed-out listing stops its vendor reads instead of multiplying them
  // (#4678).
--async function providers({ proxies, off } = {}, signal) {
-+async function providers({ proxies, off, offAccounts, account } = {}, signal) {
+-async function providers({ proxies, off, only, with: also, ask, refresh } = {}, signal) {
++async function providers({ proxies, off, offAccounts, account, only, with: also, ask, refresh } = {}, signal) {
    const stored = readAuth()
    // a provider switched off in magpie is asked nothing: its models hook
    // (and the sign-in renewal before it) would reach its vendor. It is
-   // told as fallen back, so magpie keeps the list it had.
-   const quiet = new Set(Array.isArray(off) ? off : [])
+@@ -2876,15 +2876,20 @@ async function providers({ proxies, off, only, with: also, ask, refresh } = {},
+   // its list and asks its vendor again only when told (Antigravity's)
+   // asks it now. A listing magpie begins itself tells none of them.
+   const refreshing = new Set(Array.isArray(refresh) ? refresh : [])
 +  // Optional account admission is applied before any models or renewal hook.
 +  // Without it the native default-account behavior remains unchanged.
 +  if (account !== undefined && (typeof account !== "string" || !account)) throw new Error("invalid catalog account")
@@ -26,22 +28,24 @@ index 2d724f7..7e9bdc2 100644
 -    const keys = accountsOf(stored, id)
 +    const keys = accountsOf(stored, id).filter((k) => !blocked.has(k) && (account === undefined || k === account))
      const through = (k) => proxies?.[id]?.[k ?? keys[0] ?? ""] ?? proxies?.[id]?.[""] ?? ""
-     const gen = infoGen
--    if (quiet.has(id)) {
-+    if (quiet.has(id) || (filtered && keys.length === 0)) {
+     // each account's turn as the listing began: an info built from a
+     // sign-in that changed meanwhile isn't kept
+     const gens = new Map([keys[0] ?? id, ...keys.slice(1)].map((k) => [k, genOf(k)]))
+-    if (quietOf(id, a.spec)) {
++    if (quietOf(id, a.spec) || (filtered && keys.length === 0)) {
        const p = await info(id, undefined, false, listWait, true)
-       return rowOf(id, a, keys, stored, p, [])
+       return { ...rowOf(id, a, keys, stored, p, []), quiet: true }
      }
-@@ -2669,7 +2674,7 @@ async function providers({ proxies, off } = {}, signal) {
+@@ -2893,7 +2898,7 @@ async function providers({ proxies, off, only, with: also, ask, refresh } = {},
      // listWaits back to back took one provider past refreshDeadline twice
      // over (#4065)
      const [p, own] = await Promise.all([
--      via.run(through(), () => info(id, undefined, false, listWait, false, signal)).then((q) => (keepInfo(keys[0] ?? id, q, gen), q)),
-+      via.run(through(), () => info(id, filtered ? keys[0] : undefined, false, listWait, false, signal)).then((q) => (keepInfo(keys[0] ?? id, q, gen), q)),
+-      via.run(through(), () => info(id, undefined, false, listWait, false, signal, refreshing.has(id))).then((q) => (keepInfo(keys[0] ?? id, q, gens.get(keys[0] ?? id)), q)),
++      via.run(through(), () => info(id, filtered ? keys[0] : undefined, false, listWait, false, signal, refreshing.has(id))).then((q) => (keepInfo(keys[0] ?? id, q, gens.get(keys[0] ?? id)), q)),
        // each account's own models, as the built-ins read each account's: a
        // plan may serve fewer, or others, than the first account's. One that
        // can't be read is taken to have them all, or the ones it was last
-@@ -2678,7 +2683,10 @@ async function providers({ proxies, off } = {}, signal) {
+@@ -2902,7 +2907,10 @@ async function providers({ proxies, off, only, with: also, ask, refresh } = {},
      ])
      return rowOf(id, a, keys, stored, p, own)
    }

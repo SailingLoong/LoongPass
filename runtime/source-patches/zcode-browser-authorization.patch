@@ -1,9 +1,9 @@
 # LoongPass keeps system-encrypted desktop credentials on the official browser authorization path. Build-time security patch.
 diff --git a/runtime/vendor/plugins/zcode/README.md b/runtime/vendor/plugins/zcode/README.md
-index 0ecd190..c8a50fc 100644
+index 4a90405..893b310 100644
 --- a/runtime/vendor/plugins/zcode/README.md
 +++ b/runtime/vendor/plugins/zcode/README.md
-@@ -96,15 +96,7 @@ over Anthropic's Messages API. Provider id: `zcode`.
+@@ -105,15 +105,7 @@ over Anthropic's Messages API. Provider id: `zcode`.
      what it saved when it was added; when that session has run out, it
      asks to be signed in again. It never sends one account's requests with
      another's credentials: to use both, add the app's sign-in once for each.
@@ -20,8 +20,8 @@ index 0ecd190..c8a50fc 100644
  - **GLM Coding Plan API key**
    - Paste a key (`<id>.<secret>`) and say which site it is from.
    - A key reaches the GLM Coding Plan alone. ZCode's gift plans (the
-@@ -125,10 +117,7 @@ In OpenCode's `auth.json` (magpie: `plugin-auth.json`), under `zcode`:
-     token, the team project, the plan and a device id of this plugin's own.
+@@ -136,10 +128,7 @@ In OpenCode's `auth.json` (magpie: `plugin-auth.json`), under `zcode`:
+     and the sign-in's token instead, with `key` empty.
  - **A pasted key** is kept as an `api` entry, with the site in `metadata`.
  
 -The plugin never writes ZCode's own credential store. It reads it only for
@@ -33,7 +33,7 @@ index 0ecd190..c8a50fc 100644
  ## How requests are routed
  
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
-index 179acee..d17b20a 100644
+index a832c7e..5cdab77 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
 @@ -18,9 +18,7 @@
@@ -46,7 +46,7 @@ index 179acee..d17b20a 100644
  import { arch, homedir, release, userInfo } from "node:os"
  import { isAbsolute, join } from "node:path"
  import PROMPT from "./prompt.mjs"
-@@ -1209,7 +1207,6 @@ const GIFT_SIGN_IN = "ZCode gift plans (-Trial models) need ZCode's sign-in"
+@@ -1269,7 +1267,6 @@ const GIFT_SIGN_IN = "ZCode gift plans (-Trial models) need ZCode's sign-in"
  function giftSignIn(s, key) {
    if (!s.jwt) {
      if (key) return { name: GIFT_SIGN_IN, used: 0, aside: true, display: "not read with an API key: add the account with a ZCode sign-in" }
@@ -54,7 +54,7 @@ index 179acee..d17b20a 100644
      if (s.source === "zcode" && ownStoreUnreadable()) return { name: GIFT_SIGN_IN, used: 0, aside: true, display: UNREADABLE_SIGN_IN }
      return { name: GIFT_SIGN_IN, used: 0, aside: true, display: "this sign-in has no ZCode session: sign in again" }
    }
-@@ -1837,335 +1834,8 @@ function secret() {
+@@ -1914,335 +1911,8 @@ function secret() {
    return createHash("sha256").update(seed).digest()
  }
  
@@ -391,7 +391,7 @@ index 179acee..d17b20a 100644
    const parts = v.slice(7).split(".")
    if (parts.length !== 3) return null
    try {
-@@ -2180,62 +1850,16 @@ function decrypt(key, v) {
+@@ -2257,62 +1927,16 @@ function decrypt(key, v) {
  
  // UNREADABLE_SIGN_IN says why a sign-in "as ZCode" has no session to
  // read: ZCode 3.18 writes credentials.json's values as "enc:v2:os:…",
@@ -458,7 +458,7 @@ index 179acee..d17b20a 100644
  }
  
  function readJSON(path) {
-@@ -2355,7 +1979,6 @@ function planFullUntil(key) {
+@@ -2455,7 +2079,6 @@ function planFullUntil(key) {
  function ownSignIn() {
    const store = readJSON(join(zcodeDir(), "credentials.json"))
    if (!store || typeof store !== "object") return null
@@ -466,7 +466,7 @@ index 179acee..d17b20a 100644
    const key = secret()
    const settings = readJSON(join(settingDir(), "setting.json"))
    const selected = settings?.providerFamilyDomain
-@@ -2387,7 +2010,7 @@ const TEAM_SIGN_IN = "Use the official team browser sign-in to verify the select
+@@ -2487,7 +2110,7 @@ const TEAM_SIGN_IN = "Use the official team browser sign-in to verify the select
  function asZCode() {
    return {
      url: "",
@@ -475,7 +475,7 @@ index 179acee..d17b20a 100644
      method: "auto",
      async callback() {
        const own = ownSignIn()
-@@ -2411,9 +2034,6 @@ function stateOf(auth) {
+@@ -2511,9 +2134,6 @@ function stateOf(auth) {
        s = JSON.parse(auth.refresh)
      } catch {}
      if (s.source === "zcode") {
@@ -485,9 +485,9 @@ index 179acee..d17b20a 100644
        // ZCode's own, read now, while ZCode is signed in to this same
        // account. Signed out, or signed in to another account since, it is
        // what it was when this was signed in: another account's key would
-@@ -4198,4 +3818,4 @@ export async function ZCodeAuthPlugin({ client, magpie } = {}, options = {}) {
+@@ -4298,4 +3918,4 @@ export async function ZCodeAuthPlugin({ client, magpie } = {}, options = {}) {
  // config sets what zcodeConfig has read, for tests: null is ZCode's config
  // out of reach, undefined forgets it
  const config = (cfg) => (cfgCache = cfg === undefined ? null : { cfg, at: Date.now() })
--export const _internal = { wallAnswer, unreached, planFull, notePlan, planFullUntil, locatedKeys, lastKeys, edge, EDGE_HOLD, busyHold, startGate, NARROW_FOR, limitOf, BUSY_N, BUSY_WINDOW, BUSY_HOLD, busyCap, busyHeld, config, entry, limitWindows, termOf, startUsage, routes, blocked, sidelined, plansOf, giftOf, dualUsage, claimHint, unclaimed, unclaimedSeen, aloneGift, aloneSeen, aloneNames, claimDaily, spentUp, spentSaid, refusedEnvelope, versionRefused, APP_VERSION, FALLBACK_APP_VERSION, appVersion, installedAppVersion, giftServes, modelOf, teamKeys, ownSignIn, stateOf, giftSignIn, osKeys, located, dress, queryOf, PROMPT, marked, keyDevice, sessionOf, busy, BUSY_WAITS, DEFAULT_CONCURRENCY, ADDRESS, startSlots }
-+export const _internal = { wallAnswer, unreached, planFull, notePlan, planFullUntil, locatedKeys, lastKeys, edge, EDGE_HOLD, busyHold, startGate, NARROW_FOR, limitOf, BUSY_N, BUSY_WINDOW, BUSY_HOLD, busyCap, busyHeld, config, entry, limitWindows, termOf, startUsage, routes, blocked, sidelined, plansOf, giftOf, dualUsage, claimHint, unclaimed, unclaimedSeen, aloneGift, aloneSeen, aloneNames, claimDaily, spentUp, spentSaid, refusedEnvelope, versionRefused, APP_VERSION, FALLBACK_APP_VERSION, appVersion, installedAppVersion, giftServes, modelOf, teamKeys, ownSignIn, stateOf, giftSignIn, located, dress, queryOf, PROMPT, marked, keyDevice, sessionOf, busy, BUSY_WAITS, DEFAULT_CONCURRENCY, ADDRESS, startSlots }
+-export const _internal = { wallAnswer, copyRefused, projectToken, CODING_PLAN_SCENE, unreached, planFull, notePlan, planFullUntil, locatedKeys, lastKeys, edge, EDGE_HOLD, busyHold, startGate, NARROW_FOR, limitOf, BUSY_N, BUSY_WINDOW, BUSY_HOLD, busyCap, busyHeld, config, entry, limitWindows, termOf, startUsage, routes, blocked, sidelined, plansOf, giftOf, dualUsage, claimHint, unclaimed, unclaimedSeen, aloneGift, aloneSeen, aloneNames, claimDaily, spentUp, spentSaid, refusedEnvelope, versionRefused, APP_VERSION, FALLBACK_APP_VERSION, appVersion, installedAppVersion, giftServes, modelOf, teamKeys, ownSignIn, stateOf, giftSignIn, osKeys, located, dress, queryOf, PROMPT, marked, keyDevice, sessionOf, busy, BUSY_WAITS, DEFAULT_CONCURRENCY, ADDRESS, startSlots }
++export const _internal = { wallAnswer, copyRefused, projectToken, CODING_PLAN_SCENE, unreached, planFull, notePlan, planFullUntil, locatedKeys, lastKeys, edge, EDGE_HOLD, busyHold, startGate, NARROW_FOR, limitOf, BUSY_N, BUSY_WINDOW, BUSY_HOLD, busyCap, busyHeld, config, entry, limitWindows, termOf, startUsage, routes, blocked, sidelined, plansOf, giftOf, dualUsage, claimHint, unclaimed, unclaimedSeen, aloneGift, aloneSeen, aloneNames, claimDaily, spentUp, spentSaid, refusedEnvelope, versionRefused, APP_VERSION, FALLBACK_APP_VERSION, appVersion, installedAppVersion, giftServes, modelOf, teamKeys, ownSignIn, stateOf, giftSignIn, located, dress, queryOf, PROMPT, marked, keyDevice, sessionOf, busy, BUSY_WAITS, DEFAULT_CONCURRENCY, ADDRESS, startSlots }

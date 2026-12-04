@@ -1,8 +1,8 @@
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 7e9bdc2..c47a5a7 100644
+index e4a71de..3ea6a15 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -3589,6 +3589,8 @@ async function checkinOf(provider, account, expectedScope) {
+@@ -3906,6 +3906,8 @@ async function checkinOf(provider, account, expectedScope) {
    const num = (v) => (typeof v === "number" && isFinite(v) ? Math.max(0, v) : 0)
    // An absent or invalid receipt amount is unknown, never zero credits.
    const credit = typeof r.credit === "number" && Number.isFinite(r.credit) && r.credit >= 0 ? { credit: r.credit } : {}
@@ -11,7 +11,7 @@ index 7e9bdc2..c47a5a7 100644
    const message = typeof r.message === "string" ? r.message : ""
    // a time that doesn't read is not told
    const t = typeof r.until === "number" ? r.until : typeof r.until === "string" ? Date.parse(r.until) : NaN
-@@ -3597,7 +3599,10 @@ async function checkinOf(provider, account, expectedScope) {
+@@ -3914,7 +3916,10 @@ async function checkinOf(provider, account, expectedScope) {
      const said = r.outcome === undefined || r.outcome === null ? "no outcome" : JSON.stringify(r.outcome)
      return { outcome: "failed", ...credit, streak: 0, message: message ? `the plugin answered ${said}: ${message}` : `the plugin answered ${said}`, until }
    }

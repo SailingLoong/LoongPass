@@ -1,10 +1,10 @@
 # Verified regional account identities and concurrency ownership for LoongPass.
 # Source: https://github.com/magpie-community/plugins @ 836f2e4e4cd899318c422d67cc1b2b30baaf1e06
 diff --git a/runtime/vendor/plugins/loomy/index.mjs b/runtime/vendor/plugins/loomy/index.mjs
-index 1660099..b7eede3 100644
+index 725961b..162922c 100644
 --- a/runtime/vendor/plugins/loomy/index.mjs
 +++ b/runtime/vendor/plugins/loomy/index.mjs
-@@ -343,12 +343,6 @@ async function tokenRequest(method, path, session, body) {
+@@ -380,12 +380,6 @@ async function tokenRequest(method, path, session, body) {
  }
  
  
@@ -17,7 +17,7 @@ index 1660099..b7eede3 100644
  // the phone number as the client normalizes it (agent2api login.rs)
  function normalizePhone(raw) {
    const trimmed = String(raw ?? "").replace(/[\s-]/g, "")
-@@ -531,7 +525,9 @@ export async function LoomyAuthPlugin({ client } = {}) {
+@@ -568,7 +562,9 @@ export async function LoomyAuthPlugin({ client } = {}) {
              if (codeOf(answer) !== OK) return { type: "failed", error: `登录失败：${messageOf(answer) || `code=${codeOf(answer)}`}` }
              const session = String(answer?.data?.session ?? "").trim()
              if (!session) return { type: "failed", error: "登录成功但上游没有返回 session" }
@@ -28,7 +28,7 @@ index 1660099..b7eede3 100644
              const now = Date.now()
              return {
                type: "success",
-@@ -539,11 +535,10 @@ export async function LoomyAuthPlugin({ client } = {}) {
+@@ -576,11 +572,10 @@ export async function LoomyAuthPlugin({ client } = {}) {
                access: session,
                expires: now + SESSION_TTL, // the session the client asks for is 14 days
                signedInAt: now,
@@ -44,7 +44,7 @@ index 1660099..b7eede3 100644
                source: "sms",
              }
            } catch (e) {
-@@ -557,22 +552,9 @@ export async function LoomyAuthPlugin({ client } = {}) {
+@@ -594,22 +589,9 @@ export async function LoomyAuthPlugin({ client } = {}) {
      type: "oauth",
      label: "手动粘贴 session（Paste token）",
      prompts: [{ type: "text", key: "session", message: "session（token 头的值，14 天有效）", validate: (v) => (v && v.trim() ? undefined : "必填") }],
@@ -71,7 +71,7 @@ index 1660099..b7eede3 100644
  
    return {
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
-index 2c5cf04..96d9bca 100644
+index eac1366..6a56260 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
 @@ -14,7 +14,8 @@
@@ -84,7 +84,7 @@ index 2c5cf04..96d9bca 100644
  
  import { createDecipheriv, createHash } from "node:crypto"
  import { execFileSync, execSync } from "node:child_process"
-@@ -1593,11 +1594,12 @@ const who = (u) =>
+@@ -1670,11 +1671,12 @@ const who = (u) =>
    first(String(u?.email ?? "").replace(/@phone\.local$/, ""), u?.name, u?.user_id, u?.displayName, u?.username, u?.id, "ZCode")
  // uidOf is the account's user id, kept beside its name: magpie tells two
  // accounts of one name apart by it, a name being no one's own (wakkana on
@@ -100,7 +100,7 @@ index 2c5cf04..96d9bca 100644
  const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
  
  // authorize opens ZCode's sign-in flow on site; its callback polls it.
-@@ -1650,6 +1652,8 @@ async function authorize(login, log, onTeam = false) {
+@@ -1727,6 +1729,8 @@ async function authorize(login, log, onTeam = false) {
          if (got.status === "pending" || !got.status) continue
          if (got.status === "failed") return fail(`the sign-in was declined on ${name}`)
          if (got.status !== "ready" || (!token && login !== "zai_cn")) return fail("ZCode sign-in: unexpected answer " + got.status)
@@ -109,7 +109,7 @@ index 2c5cf04..96d9bca 100644
          let s
          try {
            s = await signedIn(site, token, first(got.token), device, onTeam, login)
-@@ -1663,8 +1667,9 @@ async function authorize(login, log, onTeam = false) {
+@@ -1740,8 +1744,9 @@ async function authorize(login, log, onTeam = false) {
            access: s.key || s.jwt || "",
            // the key doesn't run out; ZCode's token, when it is all there is, does
            expires: s.key || isTeam(s) ? 0 : jwtExpiry(s.jwt),
@@ -121,7 +121,7 @@ index 2c5cf04..96d9bca 100644
          }
        }
      },
-@@ -2446,21 +2451,23 @@ function ownSignIn() {
+@@ -2546,21 +2551,23 @@ function ownSignIn() {
    const jwt = first(first(decrypt(key, store.zcodejwttoken)).replace(/^Bearer /, ""))
    const team = ownTeam(store, key)
    if (team) s = { ...team, jwt }
@@ -157,7 +157,7 @@ index 2c5cf04..96d9bca 100644
    return { ...s, user: who(info), uid: uidOf(info) }
  }
  
-@@ -2475,9 +2482,9 @@ function asZCode() {
+@@ -2575,9 +2582,9 @@ function asZCode() {
        const { value: own, refused } = askingStore(() => ownSignIn())
        if (!own) return { type: "failed", error: refused ? STORE_REFUSED : ownStoreUnreadable() ? UNREADABLE_SIGN_IN : "ZCode isn't signed in on this computer; sign in to ZCode, or sign in to Z.ai or BigModel here" }
        const { user, uid, ...s } = own
@@ -170,7 +170,7 @@ index 2c5cf04..96d9bca 100644
      },
    }
  }
-@@ -2499,12 +2506,8 @@ function stateOf(auth) {
+@@ -2599,12 +2606,8 @@ function stateOf(auth) {
        // send this account's requests as that one, and an expired session
        // says sign in again (EXPIRED) rather than borrowing another's.
        const own = ownSignIn()
@@ -185,7 +185,7 @@ index 2c5cf04..96d9bca 100644
          const { user, uid: _uid, ...now } = own
          s = { source: "zcode", device: s.device, plan: s.plan, ...(s.osKey ? { osKey: s.osKey } : {}), ...now }
        }
-@@ -3803,9 +3806,9 @@ export async function ZCodeAuthPlugin({ client, magpie } = {}, options = {}) {
+@@ -3903,9 +3906,9 @@ export async function ZCodeAuthPlugin({ client, magpie } = {}, options = {}) {
                throw e
              }
              if (!s) throw new Error("not signed in to ZCode")
