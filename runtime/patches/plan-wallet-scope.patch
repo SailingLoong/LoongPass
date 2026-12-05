@@ -1,9 +1,9 @@
 # Carry observed plan names and wallet scope from native usage into LoongPass.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index c0c919a..4978e69 100644
+index 3b72b5a..f487e97 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -3785,6 +3785,8 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
+@@ -3821,6 +3821,8 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
          : null,
      windows: (Array.isArray(u.windows) ? u.windows : []).map((w) => ({
        name: text(w?.name),
@@ -39,10 +39,10 @@ index c3abea9..a671821 100644
            return { error: e?.message ?? String(e), signIn: "kept" }
          }
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
-index a433df3..a832c7e 100644
+index 15464f5..b6e4d4a 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
-@@ -626,7 +626,7 @@ async function codingUsage(s) {
+@@ -642,7 +642,7 @@ async function codingUsage(s) {
    const out = {}
    const level = typeof d.level === "string" ? d.level : ""
    if (level) out.plan = "GLM Coding " + level[0].toUpperCase() + level.slice(1)
@@ -51,7 +51,7 @@ index a433df3..a832c7e 100644
    notePlan(s.key, out.windows)
    const resets = personalResets(root, s.key)
    let subs = null
-@@ -1288,6 +1288,7 @@ async function startUsage(s) {
+@@ -1308,6 +1308,7 @@ async function startUsage(s) {
    const label = byPlan(g.windows)
    g.windows = countedFirst(g.windows.map(({ _plan, _spent, ...w }, i) => {
      w.name = label(w.name, _plan)
@@ -59,7 +59,7 @@ index a433df3..a832c7e 100644
      if (!w.models?.length) return w
      // a model two plans give (Trust Build's and the Start Plan's Flash)
      // counts on the bucket ZCode spends now; the other stays on the card
-@@ -1391,7 +1392,7 @@ async function dualUsage(s, out) {
+@@ -1411,7 +1412,7 @@ async function dualUsage(s, out) {
            const at = name.toLowerCase().indexOf(m.toLowerCase())
            if (at >= 0) name = name.slice(0, at) + giftID(m) + name.slice(at + m.length)
          }
@@ -68,7 +68,7 @@ index a433df3..a832c7e 100644
        })))
      }
      if (g) out.windows.push(...pendingLines(g))
-@@ -1432,7 +1433,7 @@ async function teamUsage(s, key) {
+@@ -1452,7 +1453,7 @@ async function teamUsage(s, key) {
    const root = bizRoot(s.base)
    const headers = teamHeaders(s.base, s.org, s.project)
    const d = (await call("GET", root + "/api/monitor/usage/quota/limit?type=2", { auth: key, headers })) ?? {}

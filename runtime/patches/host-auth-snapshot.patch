@@ -1,10 +1,10 @@
 # Native auth snapshots retain the host-owned recovery decision.
 # Source: https://github.com/yetone/magpie @ f534245f1c0893c5eaaa5b2a1c918ff27085a9c3
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 0817d11..421833b 100644
+index f7d1874..0f58c13 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -4174,6 +4174,17 @@ const handlers = {
+@@ -4210,6 +4210,17 @@ const handlers = {
      watchHeavy(p.heavy)
      return { plugins: loaded.map(withProviders) }
    },

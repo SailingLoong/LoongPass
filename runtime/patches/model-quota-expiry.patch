@@ -42,10 +42,10 @@ index 2d7073d..d3497f1 100644
            // expired mark back off the account (Loomy has no renewal, so a
            // "kept" here would leave a transient 401's lapse on forever)
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
-index d12e377..4698958 100644
+index 5824ee9..1fb9020 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
-@@ -786,7 +786,13 @@ async function giftOf(s) {
+@@ -802,7 +802,13 @@ async function giftOf(s) {
        w.display = `${compact(used)} / ${compact(total)}`
      }
      if (w._spent) w.used = Math.max(100, w.used)

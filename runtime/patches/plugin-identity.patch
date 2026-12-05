@@ -71,7 +71,7 @@ index 725961b..162922c 100644
  
    return {
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
-index eac1366..6a56260 100644
+index 6b00e7c..316d7f4 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
 @@ -14,7 +14,8 @@
@@ -84,7 +84,7 @@ index eac1366..6a56260 100644
  
  import { createDecipheriv, createHash } from "node:crypto"
  import { execFileSync, execSync } from "node:child_process"
-@@ -1670,11 +1671,12 @@ const who = (u) =>
+@@ -1690,11 +1691,12 @@ const who = (u) =>
    first(String(u?.email ?? "").replace(/@phone\.local$/, ""), u?.name, u?.user_id, u?.displayName, u?.username, u?.id, "ZCode")
  // uidOf is the account's user id, kept beside its name: magpie tells two
  // accounts of one name apart by it, a name being no one's own (wakkana on
@@ -100,7 +100,7 @@ index eac1366..6a56260 100644
  const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
  
  // authorize opens ZCode's sign-in flow on site; its callback polls it.
-@@ -1727,6 +1729,8 @@ async function authorize(login, log, onTeam = false) {
+@@ -1747,6 +1749,8 @@ async function authorize(login, log, onTeam = false) {
          if (got.status === "pending" || !got.status) continue
          if (got.status === "failed") return fail(`the sign-in was declined on ${name}`)
          if (got.status !== "ready" || (!token && login !== "zai_cn")) return fail("ZCode sign-in: unexpected answer " + got.status)
@@ -109,7 +109,7 @@ index eac1366..6a56260 100644
          let s
          try {
            s = await signedIn(site, token, first(got.token), device, onTeam, login)
-@@ -1740,8 +1744,9 @@ async function authorize(login, log, onTeam = false) {
+@@ -1760,8 +1764,9 @@ async function authorize(login, log, onTeam = false) {
            access: s.key || s.jwt || "",
            // the key doesn't run out; ZCode's token, when it is all there is, does
            expires: s.key || isTeam(s) ? 0 : jwtExpiry(s.jwt),
@@ -121,7 +121,7 @@ index eac1366..6a56260 100644
          }
        }
      },
-@@ -2546,21 +2551,23 @@ function ownSignIn() {
+@@ -2566,21 +2571,23 @@ function ownSignIn() {
    const jwt = first(first(decrypt(key, store.zcodejwttoken)).replace(/^Bearer /, ""))
    const team = ownTeam(store, key)
    if (team) s = { ...team, jwt }
@@ -157,7 +157,7 @@ index eac1366..6a56260 100644
    return { ...s, user: who(info), uid: uidOf(info) }
  }
  
-@@ -2575,9 +2582,9 @@ function asZCode() {
+@@ -2595,9 +2602,9 @@ function asZCode() {
        const { value: own, refused } = askingStore(() => ownSignIn())
        if (!own) return { type: "failed", error: refused ? STORE_REFUSED : ownStoreUnreadable() ? UNREADABLE_SIGN_IN : "ZCode isn't signed in on this computer; sign in to ZCode, or sign in to Z.ai or BigModel here" }
        const { user, uid, ...s } = own
@@ -170,7 +170,7 @@ index eac1366..6a56260 100644
      },
    }
  }
-@@ -2599,12 +2606,8 @@ function stateOf(auth) {
+@@ -2619,12 +2626,8 @@ function stateOf(auth) {
        // send this account's requests as that one, and an expired session
        // says sign in again (EXPIRED) rather than borrowing another's.
        const own = ownSignIn()
@@ -183,9 +183,9 @@ index eac1366..6a56260 100644
 +      // Display names can change and IDs can repeat across regions.
 +      if (own?.uid && own.site === s.site && own.uid === auth.uid && accountIdOf(own.site, own.uid) === auth.accountId) {
          const { user, uid: _uid, ...now } = own
-         s = { source: "zcode", device: s.device, plan: s.plan, ...(s.osKey ? { osKey: s.osKey } : {}), ...now }
+         s = { source: "zcode", device: s.device, plan: s.plan, ...(s.osKey ? { osKey: s.osKey } : {}), ...(s.computer ? { computer: s.computer } : {}), ...now }
        }
-@@ -3903,9 +3906,9 @@ export async function ZCodeAuthPlugin({ client, magpie } = {}, options = {}) {
+@@ -3940,9 +3943,9 @@ export async function ZCodeAuthPlugin({ client, magpie } = {}, options = {}) {
                throw e
              }
              if (!s) throw new Error("not signed in to ZCode")

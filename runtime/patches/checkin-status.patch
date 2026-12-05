@@ -1,9 +1,9 @@
 
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index e70ff3e..ad81610 100644
+index 761d06f..ec82b7d 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -2936,6 +2936,7 @@ function rowOf(id, a, keys, stored, p, own) {
+@@ -2972,6 +2972,7 @@ function rowOf(id, a, keys, stored, p, own) {
      checkin: typeof a.auth.checkin === "function",
      calls: typeof a.auth.calls === "function",
      actions: typeof a.auth.action === "function",
@@ -11,7 +11,7 @@ index e70ff3e..ad81610 100644
      // its sign-ins are renewed in the background as they come due, so
      // long before expires (keepSignedIn)
      renews: keepsAlive(a.auth),
-@@ -3835,30 +3836,66 @@ async function actionOf(provider, account, id, signal) {
+@@ -3871,30 +3872,66 @@ async function actionOf(provider, account, id, signal) {
  // again later that day after a failure, or at until; a hook that throws is
  // a failure.
  // Run in the account's scope, a token it renews is saved to that account.
@@ -84,7 +84,7 @@ index e70ff3e..ad81610 100644
  }
  
  // ---- calls made outside magpie -------------------------------------------------
-@@ -4143,6 +4180,7 @@ const handlers = {
+@@ -4179,6 +4216,7 @@ const handlers = {
    checkin,
    calls,
    action,
