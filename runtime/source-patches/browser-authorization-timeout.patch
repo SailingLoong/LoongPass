@@ -1,8 +1,8 @@
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 5205165..339f514 100644
+index 3af0f57..6f073b6 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -3210,7 +3210,9 @@ async function authorize({ provider, method, inputs, account, proxy, context },
+@@ -3246,7 +3246,9 @@ async function authorize({ provider, method, inputs, account, proxy, context },
    // opened (not OpenCode's) is a page the plugin's own CLI opened already:
    // Grok Build's `grok login` opens it on macOS and Windows, and magpie's
    // opening it too showed it twice (andyfmyth on X)
@@ -91,10 +91,10 @@ index ac79344..f89de8b 100644
  const LEAD_MS = 5 * 60 * 1000 // and this close, magpie renews it ahead of time (auth.refresh)
  const AHEAD_MS = 10 * 86400 * 1000 // a sign-in this near its end is renewed before a request: its access token lives 28 days, its refresh token 30
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
-index e30e9f8..3004b74 100644
+index ab68f3f..4270809 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
-@@ -1768,7 +1768,8 @@ async function authorize(login, log, onTeam = false, context = {}) {
+@@ -1788,7 +1788,8 @@ async function authorize(login, log, onTeam = false, context = {}) {
    const back = `${ZCODE}/app/oauth/login?` + new URLSearchParams({ redirect: "zcode://oauth/callback", app_version: APP_VERSION, ...(login === "zai_cn" ? { provider: login } : {}) })
    u.searchParams.set(login === "bigmodel" ? "redirect" : "redirect_uri", back)
    const interval = Math.max(Number(flow.poll_interval_sec) || 0, 1) * 1000

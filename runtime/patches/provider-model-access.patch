@@ -1,9 +1,9 @@
 # Expose the model access declared by LoongPass account plugins to the desktop client.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 656c407..5205165 100644
+index 0ce4eda..3af0f57 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -2974,6 +2974,7 @@ function rowOf(id, a, keys, stored, p, own) {
+@@ -3010,6 +3010,7 @@ function rowOf(id, a, keys, stored, p, own) {
      npm: p.npm ?? "",
      api: p.api ?? "",
      methods: methods(a.auth),

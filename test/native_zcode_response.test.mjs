@@ -37,7 +37,7 @@ beforeEach(() => {
     if (path === '/api/biz/subscription/list') return Response.json({code:0,data:[{productName:'GLM Coding Pro',status:'VALID'}]});
     if (path === '/api/v1/zcode-plan/billing/balance') return Response.json({code:0,data:balance});
     if (!path.endsWith('/messages')) throw new Error('Unexpected synthetic endpoint: '+path);
-    sent.push({path,body:JSON.parse(init.body)});
+    sent.push({path, headers:new Headers(init.headers), body:JSON.parse(init.body)});
     if (fallback && path === '/api/v1/zcode-plan/anthropic/v1/messages') return new Response('unavailable',{status:500});
     if (hold) return new Response(new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"model\":\"glm-5.3-flash\"}}\n\n'));}}),{headers:{'content-type':'text/event-stream'}});
     const tool = {type:'tool_use',id:'toolu_probe',name:'ToolSearchTool',input:{query:'select:Read'}};
@@ -140,6 +140,31 @@ for (const mode of ['freeFirst','trial','plan fallback']) {
   }
 }
 
+
+test('a Start Plan request names the bound device and carries ZCode 4.x turns', async () => {
+  // ZCode 0.1.78: the environment, the desktop text and the model line ride in the first user turn
+  // and the system keeps three blocks; the request names the sign-in's device, as its others do.
+  stream = false; fallback = false;
+  const hooks = await plugin({client:{auth:{set:async()=>{}}}});
+  const loader = await hooks.auth.loader(async()=>auth,{id:'zcode'});
+  const response = await loader.fetch('https://api.z.ai/api/anthropic/v1/messages', {
+    method:'POST', headers:{'content-type':'application/json'},
+    body:JSON.stringify({model:'GLM-5.3-Flash-Trial',max_tokens:16,messages:[{role:'user',content:'hi'}]}),
+  });
+  expect(response.status).toBe(200);
+  await response.json();
+  const request = sent.at(-1);
+  expect(request.path).toBe('/api/v1/zcode-plan/anthropic/v1/messages');
+  expect(request.headers.get('x-device-mid')).toBe(JSON.parse(auth.refresh).device);
+  expect(request.body.model).toBe('GLM-5.3-Flash');
+  expect(request.body.system).toHaveLength(3);
+  const [first, ...rest] = request.body.messages;
+  expect(rest).toEqual([{role:'user',content:[{type:'text',text:'hi',cache_control:{type:'ephemeral'}}]}]);
+  expect(first.role).toBe('user');
+  for (const part of ['# Environment', '# ZCode Desktop Context', 'account:zai-start-plan/GLM-5.3-Flash', "Today's date is "]) {
+    expect(first.content[0].text).toContain(part);
+  }
+});
 
 test('ZCode Start Plan slots separate regions and share one regional UID across profiles', async () => {
   hold = true; fallback = false; stream = true;
