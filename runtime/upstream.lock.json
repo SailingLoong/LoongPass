@@ -53,11 +53,11 @@
   "sources": {
     "magpie": {
       "url": "https://github.com/yetone/magpie",
-      "commit": "13920a43034f9ed613d0d57ae9c5d79247985508"
+      "commit": "dd466e33be0a7097e6557bf89687497d503ef4e0"
     },
     "plugins": {
       "url": "https://github.com/magpie-community/plugins",
-      "commit": "2b104ecd2735b2c553618efa5c07b49e57d20980"
+      "commit": "ff3fef8ed31caa387a55254eae6f3e5009a1c9f8"
     }
   },
   "bun": {
@@ -72,12 +72,12 @@
   "packages": [
     {
       "name": "workbuddy",
-      "spec": "@magpie-community/opencode-workbuddy-auth@0.2.54",
+      "spec": "@magpie-community/opencode-workbuddy-auth@0.2.55",
       "target": "vendor/plugins/workbuddy"
     },
     {
       "name": "minimax",
-      "spec": "@magpie-community/opencode-minimax-auth@0.2.12",
+      "spec": "@magpie-community/opencode-minimax-auth@0.2.13",
       "target": "vendor/plugins/minimax"
     },
     {
@@ -92,12 +92,12 @@
     },
     {
       "name": "zcode",
-      "spec": "@magpie-community/opencode-zcode-auth@0.1.79",
+      "spec": "@magpie-community/opencode-zcode-auth@0.1.80",
       "target": "vendor/plugins/zcode"
     },
     {
       "name": "community-accounts",
-      "spec": "@loongpass/community-accounts@1.2.0",
+      "spec": "@loongpass/community-accounts@1.2.1",
       "target": "providers/community",
       "source": "local",
       "upstreamPackages": [
@@ -112,8 +112,8 @@
       "source": "magpie",
       "path": "internal/plugin/host.js",
       "target": "vendor/magpie/host.js",
-      "sha256": "6f4163b5ddc0ab69a915d1690d755e38bbab887f2f48ef08b9f0a539d04c50a8",
-      "upstreamSha256": "eccef1a3478396e0696ce68567803ce3889943b8298ff48262ab58989219b7d4"
+      "sha256": "30397d4fb686711c32ac45a24017f74bd9a4f534f51029b23bbd4c21f1ec2731",
+      "upstreamSha256": "0c93679a1f0c61423c5898b65910ab65135971d97f59de83800939eb82486762"
     },
     {
       "source": "magpie",
@@ -125,14 +125,14 @@
       "source": "plugins",
       "path": "packages/workbuddy/README.md",
       "target": "vendor/plugins/workbuddy/README.md",
-      "sha256": "abb9c576ccd814a12a6bedd08a2eaff7f189a9613ba2dc7c804dc129a5f73a9c"
+      "sha256": "21eef98308c531a2c41dfa97ec55c3f771b38a514ee8aad68c99bd9551bf7604"
     },
     {
       "source": "plugins",
       "path": "packages/workbuddy/index.mjs",
       "target": "vendor/plugins/workbuddy/index.mjs",
-      "sha256": "a178b6d65618079849c0c45edc47c3bdbcefa2dcf644e4ed433d96fd09b714b5",
-      "upstreamSha256": "3ab2f5966edc190850ddfb51a6f410cad3bcdd77522afa5dc5fc02fd6677a2f8"
+      "sha256": "48d99ef2df75e6cd1f20750ca4038e33ad818ee03b32e590e03494fd94ffbec7",
+      "upstreamSha256": "1d774da0e1c35e03f02050118a6e220dd239fde7e1ed1ab810db0e45714bbc49"
     },
     {
       "source": "plugins",
@@ -150,7 +150,7 @@
       "source": "plugins",
       "path": "packages/workbuddy/package.json",
       "target": "vendor/plugins/workbuddy/package.json",
-      "sha256": "b71fe06f285e6c5601ae02cfdb29916c70e1d065f414f3dd550afe1232525e16"
+      "sha256": "ac528f5f08ec59244c3301600bf78e9158a1e27372e7d32a373908f60a40beae"
     },
     {
       "source": "plugins",
@@ -162,7 +162,7 @@
       "source": "plugins",
       "path": "packages/minimax/README.md",
       "target": "vendor/plugins/minimax/README.md",
-      "sha256": "2bfb402998725b33c5b4f7493d6caf6a0d06329374951589290b44fc668b6b5e"
+      "sha256": "caa6a4f541c2907b81535c602cde346eb97e972ac4fc6e05a1dcf93eb877385a"
     },
     {
       "source": "plugins",
@@ -174,8 +174,8 @@
       "source": "plugins",
       "path": "packages/minimax/index.mjs",
       "target": "vendor/plugins/minimax/index.mjs",
-      "sha256": "069f7b68d0cc99e8a1f3509ac942e9845fe570a10623644de885a8e16a8dec00",
-      "upstreamSha256": "b886fe12eb85d56e0514ab6ffb30145f142c87a2edeae2cf514d9748a5a81e28"
+      "sha256": "8f955674860cf68e5a9eb99f6b9deb15f7d81d8097084ccfe3855da0135d2fef",
+      "upstreamSha256": "aaa8b7b0748a47a4636a8326cc7671bb60e72b8ac89ba53af6ffaeddf33032e4"
     },
     {
       "source": "plugins",
@@ -205,7 +205,7 @@
       "source": "plugins",
       "path": "packages/minimax/package.json",
       "target": "vendor/plugins/minimax/package.json",
-      "sha256": "f124e8cec8b3f6f0d2c186f4f4c72fbe2ad90305549e1d474d8a20d5e5023fd0"
+      "sha256": "30c0f68d67087ce730b5ea8a470d530926371705d664f3407bc1c6970993ce24"
     },
     {
       "source": "plugins",
@@ -297,15 +297,15 @@
       "source": "plugins",
       "path": "packages/zcode/README.md",
       "target": "vendor/plugins/zcode/README.md",
-      "sha256": "0fa53daa22038e4d7887bfcff32f9e9db6474abc4d6caa417eb687ce24d85473",
-      "upstreamSha256": "7394e6c3110e3edf709f5fa6904781d2f49d836d578af9e59eab692a974cf2bb"
+      "sha256": "c65ae9e300a05ae527e869e722dc5c7e154ce0a51e1041947a7fd49d25234d72",
+      "upstreamSha256": "77aba81cdf602ba5d77dcef0c2dc47eac79245971b52b138e214a7fc41efb75e"
     },
     {
       "source": "plugins",
       "path": "packages/zcode/index.mjs",
       "target": "vendor/plugins/zcode/index.mjs",
-      "sha256": "6ef351db77ab353f9950a94c2d09e16e056488a089f6894230b00035d8edddb9",
-      "upstreamSha256": "d60228b6ab02338b968c8f8a3ef56e50d13dd6e4de30a7b95ef43e1380fb6131"
+      "sha256": "8ad59f09ed00084ffe8f9fe13ee1ba81d30d141c8b095bf404b90d2daedecbd8",
+      "upstreamSha256": "e437a7d037173993d10232d6b273b40f9f2712dc237a556438c540b7915acb7a"
     },
     {
       "source": "plugins",
@@ -323,8 +323,8 @@
       "source": "plugins",
       "path": "packages/zcode/package.json",
       "target": "vendor/plugins/zcode/package.json",
-      "sha256": "faa509dab7fe6940b67d4a3455b029349e90d7b3ef8daee250bc5135be039a36",
-      "upstreamSha256": "13779fad92b5d3e3fdad0787c143aa20fd7ff752cab44c2712aa203aa8e2c0ad"
+      "sha256": "824c37ede53e5f378de228511eeb4cb78f95409551370073a4d292d30415068c",
+      "upstreamSha256": "5da8c586387c55ffcb77053f2f01cc72de52ce6b23f300ad41619ef5e995f82d"
     },
     {
       "source": "plugins",
@@ -354,15 +354,15 @@
           41
         ],
         [
-          135,
-          165
+          137,
+          167
         ],
         [
-          386,
-          392
+          388,
+          394
         ]
       ],
-      "sourceSha256": "37df6a493ab410b3098ee42e1895dbf91c467717a7bc959aa1f9122729b44866",
+      "sourceSha256": "17295f3866eb0e3315da53821c890c8e951fda759cf5c3f327ee5256b705c2d5",
       "upstreamSha256": "c3ee44f863bc7fdf7d0bd4d5be7eeb9207ff5c80330dee7a0657af991c05098d",
       "sha256": "34cf6f2d3228ae8d16ddd50fb6b7550b3c7c6e82db7024f94b338c7122f2d215"
     },

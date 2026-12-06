@@ -17,6 +17,13 @@ pinned host owns direct/LAN routing as well as forwarding. A proxy change takes 
 restarting LoongPass. PAC evaluation and SOCKS-only system settings require an
 HTTP proxy endpoint; this bridge does not implement either mechanism.
 
+The pinned WorkBuddy plugin keeps what a run learned of a chat's bytes for the
+next: the salt of its conversation ids and, as digests, the system prompts and
+models WorkBuddy answered in a moved shape. It names that state file
+`OPENCODE_WORKBUDDY_STATE`. LoongPass points it into the private runtime
+directory, beside `plugin-auth.json`, so an OpenCode or magpie run of the same
+plugin neither reads nor writes it. The file holds no credential.
+
 A native model hook can report plan-restricted IDs and display names alongside its callable list. The TRAE adapter derives both from the same authenticated catalog and plan read. The host sends the restrictions to the desktop account snapshot separately, so only eligible models enter native routing or client discovery.
 
 The external `bridge/` is a native Magpie plugin. Each local account grant exposes

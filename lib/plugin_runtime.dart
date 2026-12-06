@@ -80,6 +80,10 @@ class PluginRuntime {
       workingDirectory: directory,
       environment: {
         ...await pluginHostEnvironment(Platform.environment),
+        // The WorkBuddy plugin keeps what it learns of a chat's bytes in a state
+        // file. Named here, it stays beside LoongPass's private runtime files
+        // instead of the user's data directory, which other hosts also use.
+        'OPENCODE_WORKBUDDY_STATE': '$directory/workbuddy-state.json',
         'LOONGPASS_BROWSER_LOGIN_TIMEOUT_MS': browserAuthorizationTimeout
             .inMilliseconds
             .toString(),

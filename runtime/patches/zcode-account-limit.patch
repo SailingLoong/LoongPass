@@ -1,6 +1,6 @@
 # Preserve the previous LoongPass account admission limit using the native host setting.
 diff --git a/runtime/vendor/plugins/zcode/package.json b/runtime/vendor/plugins/zcode/package.json
-index 82bc943..9c22917 100644
+index a7d4616..1c95b07 100644
 --- a/runtime/vendor/plugins/zcode/package.json
 +++ b/runtime/vendor/plugins/zcode/package.json
 @@ -14,6 +14,7 @@

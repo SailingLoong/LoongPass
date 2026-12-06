@@ -1,8 +1,8 @@
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 5c3635c..1cb8270 100644
+index 6da809f..ac09cb1 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -1381,15 +1381,29 @@ async function setAuth(key, info, { expected, add = false, dedup = false } = {})
+@@ -1382,15 +1382,29 @@ async function setAuth(key, info, { expected, add = false, dedup = false } = {})
    }
    forgetAccount(key)
    send({ event: "auth", provider, account: key })
@@ -32,7 +32,7 @@ index 5c3635c..1cb8270 100644
  }
  
  // ---- accounts ----------------------------------------------------------------
-@@ -3002,6 +3016,7 @@ function rowOf(id, a, keys, stored, p, own) {
+@@ -3022,6 +3036,7 @@ function rowOf(id, a, keys, stored, p, own) {
      icon: iconOf(a),
      usage: typeof a.auth.usage === "function",
      checkin: typeof a.auth.checkin === "function",
@@ -40,7 +40,7 @@ index 5c3635c..1cb8270 100644
      calls: typeof a.auth.calls === "function",
      actions: typeof a.auth.action === "function",
      reauthorize: typeof a.auth.reauthorize === "function",
-@@ -3814,7 +3829,8 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
+@@ -3834,7 +3849,8 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
      plan: text(u.plan),
      until: when(u.until),
      renew: u.renew === "auto" || u.renew === "off" ? u.renew : "",
@@ -50,7 +50,7 @@ index 5c3635c..1cb8270 100644
      error: text(u.error),
      user: text(u.user),
      signIn: ["expired", "kept", "renewed"].includes(u.signIn) ? u.signIn : "",
-@@ -3954,7 +3970,7 @@ async function checkinStatus({ provider, account, proxy }) {
+@@ -3978,7 +3994,7 @@ async function checkinStatus({ provider, account, proxy }) {
        const quantity = v => typeof v === "number" && Number.isFinite(v) && v >= 0
        return {
          outcome,
@@ -59,7 +59,7 @@ index 5c3635c..1cb8270 100644
          ...(quantity(r.streak) ? { streak: r.streak } : {}),
          ...(typeof r.message === "string" ? { message: r.message } : {}),
          ...(typeof r.scope === "string" && r.scope.trim() ? { scope: r.scope } : {}),
-@@ -3986,6 +4002,7 @@ async function checkinOf(provider, account, expectedScope) {
+@@ -4010,6 +4026,7 @@ async function checkinOf(provider, account, expectedScope) {
    const num = (v) => (typeof v === "number" && isFinite(v) ? Math.max(0, v) : 0)
    // An absent or invalid receipt amount is unknown, never zero credits.
    const credit = typeof r.credit === "number" && Number.isFinite(r.credit) && r.credit >= 0 ? { credit: r.credit } : {}
@@ -67,7 +67,7 @@ index 5c3635c..1cb8270 100644
    if (r.outcome === "claimed" && credit.credit > 0 && typeof r.creditExpiresAt === "string" && Number.isFinite(Date.parse(r.creditExpiresAt)))
      credit.creditExpiresAt = r.creditExpiresAt
    const message = typeof r.message === "string" ? r.message : ""
-@@ -4263,6 +4280,7 @@ const handlers = {
+@@ -4287,6 +4304,7 @@ const handlers = {
      if (p.listMillis > 0) listWait = p.listMillis
      if (Number.isSafeInteger(p.lineMax) && p.lineMax > 0) wireLineMax = p.lineMax
      await loadPlugins(p.plugins ?? [])

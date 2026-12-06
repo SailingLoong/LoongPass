@@ -16,7 +16,7 @@ import * as community from '../runtime/providers/community/index.mjs'
 
 const day = '2026-11-29'
 const amount = v => v == null || v === '' || !Number.isFinite(Number(v)) ? undefined : Number(v)
-const adapter = (factory, request) => factory({ request, amount, today: () => day })
+const adapter = (factory, request, extra = {}) => factory({ request, amount, today: () => day, ...extra })
 const noNetwork = () => { throw Error('Unexpected request') }
 
 test('installed package exposes distinct accounts, personal verification and their model authorization methods', async () => {
@@ -42,27 +42,53 @@ test('installed package exposes distinct accounts, personal verification and the
 })
 
 test('AStudio settles the daily ledger entry, ignoring other grants and an empty acknowledgement', async () => {
-  let grant, posted = 0, offer = true
+  let grant, posted = 0, reads = 0, offer = true
+  const pauses = []
   const unrelated = { direction: 'CREDIT', operation: 'GRANT', reason: '新手礼包', amount: 1000 }
   const api = adapter(astudio, async (path, opts) => {
     expect(opts.headers.clientType).toBe('23')
     let data
-    if (path.includes('/details?')) data = { items: [unrelated, ...(grant ? [grant] : [])] }
+    if (path.includes('/details?')) { reads++; data = { items: [unrelated, ...(grant ? [grant] : [])] } }
     else if (path.endsWith('/plan-config')) data = { dailyLoginEnabled: offer }
     else if (path.endsWith('/pending')) data = [{ componentType: 'DAILY_REWARD_DIALOG', popupId: 12, instanceKey: 'current' }]
     else if (path.endsWith('/complete')) {
       expect(opts.body).toEqual({ popupId: 12, instanceKey: 'current' }); posted++
     } else noNetwork()
     return { code: 0, data }
-  })
+  }, { pause: async ms => { pauses.push(ms) } })
   const before = await api.observe()
   expect(before.receipt.outcome).toBe('claimable')
+  // An empty ledger is read five times, four pauses apart, before the claim is called failed.
   expect((await api.claim(before)).outcome).toBe('failed')
   expect(posted).toBe(1)
+  expect(pauses).toEqual([800, 800, 800, 800])
+  expect(reads).toBe(6)
   grant = { direction: 'CREDIT', operation: 'GRANT', reason: '每日登录赠送', amount: 100, expireTime: '2026-12-29 23:59:59' }
   expect((await api.observe()).receipt.outcome).toBe('done')
   grant = null; offer = false
   expect((await api.observe()).receipt.outcome).toBe('inactive')
+})
+
+test("AStudio keeps reading the day's ledger for a grant that lands after the dialog is completed", async () => {
+  let reads = 0, posted = 0
+  const pauses = []
+  const grant = { direction: 'CREDIT', operation: 'GRANT', reason: '每日登录赠送', amount: 100, expireTime: '2026-12-29 23:59:59' }
+  const api = adapter(astudio, async path => {
+    let data
+    if (path.includes('/details?')) { reads++; data = { items: reads >= 4 ? [grant] : [] } }
+    else if (path.endsWith('/plan-config')) data = {}
+    else if (path.endsWith('/pending')) data = [{ componentType: 'DAILY_REWARD_DIALOG', popupId: 12, instanceKey: 'current' }]
+    else if (path.endsWith('/complete')) { posted++; data = {} }
+    else noNetwork()
+    return { code: 0, data }
+  }, { pause: async ms => { pauses.push(ms) } })
+  const before = await api.observe()
+  // The grant shows on the third read after the completion, which is sent once.
+  const claimed = await api.claim(before)
+  expect(claimed).toMatchObject({ outcome: 'claimed', scope: before.receipt.scope, credit: 100, unit: '积分' })
+  expect(posted).toBe(1)
+  expect(pauses).toEqual([800, 800])
+  expect(reads).toBe(4)
 })
 
 test('Baidu uses bonus-ledger totals, and quota reads cannot request a bonus', async () => {

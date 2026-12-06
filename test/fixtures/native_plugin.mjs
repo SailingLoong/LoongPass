@@ -49,6 +49,7 @@ export const FixturePlugin = async (_, options = {}) => ({
           }));
         }
         if (url.endsWith('/stats')) return Response.json({aborted});
+        if (url.endsWith('/environment')) return Response.json({state: process.env.OPENCODE_WORKBUDDY_STATE});
         if (url.endsWith('/exit')) process.exit(17);
         if (url.endsWith('/refused')) return new Response('{"error":{"code":11128,"message":"vendor detail"}}', {
           status: 429, headers: {'retry-after': '7', 'x-magpie-sign-in': 'kept'},
