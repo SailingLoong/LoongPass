@@ -1,6 +1,6 @@
 {
   "name": "@loongpass/community-accounts",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "type": "module",
   "main": "./index.mjs",
   "files": [

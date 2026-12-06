@@ -1,8 +1,8 @@
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 3af0f57..6f073b6 100644
+index de8da9c..64266f1 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -3246,7 +3246,9 @@ async function authorize({ provider, method, inputs, account, proxy, context },
+@@ -3266,7 +3266,9 @@ async function authorize({ provider, method, inputs, account, proxy, context },
    // opened (not OpenCode's) is a page the plugin's own CLI opened already:
    // Grok Build's `grok login` opens it on macOS and Windows, and magpie's
    // opening it too showed it twice (andyfmyth on X)
@@ -14,7 +14,7 @@ index 3af0f57..6f073b6 100644
  
  // failed is a sign-in's failure, with why, where the plugin tells it
 diff --git a/runtime/vendor/plugins/minimax/index.mjs b/runtime/vendor/plugins/minimax/index.mjs
-index d57bd43..70751af 100644
+index 70e9108..382f179 100644
 --- a/runtime/vendor/plugins/minimax/index.mjs
 +++ b/runtime/vendor/plugins/minimax/index.mjs
 @@ -23,7 +23,7 @@ const AUDIENCE = "agent-backend"
@@ -48,7 +48,7 @@ index d57bd43..70751af 100644
      intervalMs: byUser && interval !== undefined ? interval : (interval ?? 5) * 1000,
    }
  }
-@@ -1339,6 +1341,7 @@ function makePlugin(site) {
+@@ -1459,6 +1461,7 @@ function makePlugin(site) {
                const d = await startDevice(site)
                return {
                  url: d.url,
@@ -56,7 +56,7 @@ index d57bd43..70751af 100644
                  instructions: `Sign in to ${site.name} in the browser and confirm the code ${d.userCode}; this finishes by itself.`,
                  method: "auto",
                  async callback() {
-@@ -1361,6 +1364,7 @@ function makePlugin(site) {
+@@ -1481,6 +1484,7 @@ function makePlugin(site) {
                        ...(who.name ? { name: who.name } : {}),
                      }
                    } catch (e) {
@@ -78,7 +78,7 @@ index 26c98a7..7c18065 100644
  const LEAD_MS = 10 * 60 * 1000 // and this close, magpie renews it ahead of time (auth.refresh)
  const DAY = 24 * 3600 * 1000
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index ac79344..f89de8b 100644
+index 02935f7..edfc3ce 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
 @@ -18,7 +18,7 @@ import { createGunzip, gzipSync } from "node:zlib"
@@ -91,10 +91,10 @@ index ac79344..f89de8b 100644
  const LEAD_MS = 5 * 60 * 1000 // and this close, magpie renews it ahead of time (auth.refresh)
  const AHEAD_MS = 10 * 86400 * 1000 // a sign-in this near its end is renewed before a request: its access token lives 28 days, its refresh token 30
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
-index ab68f3f..4270809 100644
+index 6068a98..bd5af5a 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
-@@ -1788,7 +1788,8 @@ async function authorize(login, log, onTeam = false, context = {}) {
+@@ -1872,7 +1872,8 @@ async function authorize(login, log, onTeam = false, context = {}) {
    const back = `${ZCODE}/app/oauth/login?` + new URLSearchParams({ redirect: "zcode://oauth/callback", app_version: APP_VERSION, ...(login === "zai_cn" ? { provider: login } : {}) })
    u.searchParams.set(login === "bigmodel" ? "redirect" : "redirect_uri", back)
    const interval = Math.max(Number(flow.poll_interval_sec) || 0, 1) * 1000

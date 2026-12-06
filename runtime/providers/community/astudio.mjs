@@ -1,6 +1,6 @@
 // AStudio's web client uses clientType 23. Desktop-only offers are unavailable
 // to a web session. Only today's daily-login ledger entry can settle the claim.
-export function astudio({ request, amount, today }) {
+export function astudio({ request, amount, today, pause = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
   async function api(path, options = {}) {
     const reply = await request('/xingchen-studio/' + path, { ...options, headers: { clientType: '23' } })
     if (reply?.code === 80000) throw new Error('authorization_required')
@@ -45,7 +45,13 @@ export function astudio({ request, amount, today }) {
     observe,
     async claim({ day, popup, receipt }) {
       await api('client-popups/complete', { method: 'POST', body: { popupId: popup.popupId, instanceKey: popup.instanceKey } })
-      const grant = await grantFor(day), credit = amount(grant?.amount)
+      // The day's grant can land in the ledger a few reads after the dialog is completed.
+      let grant
+      for (let attempt = 0; !grant && attempt < 5; attempt++) {
+        if (attempt) await pause(800)
+        grant = await grantFor(day)
+      }
+      const credit = amount(grant?.amount)
       if (!grant || today() !== day) return { outcome: 'failed' }
       const expiration = typeof grant.expireTime === 'string' ? grant.expireTime.replace(' ','T') : ''
       const until = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?$/.test(expiration) ? expiration + '+08:00' : expiration

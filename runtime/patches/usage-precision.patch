@@ -69,10 +69,10 @@ index 162922c..9266236 100644
            // A request draws the daily credits first and the permanent ones
            // after, so the account stops only when both are gone (gocccy0 on
 diff --git a/runtime/vendor/plugins/minimax/index.mjs b/runtime/vendor/plugins/minimax/index.mjs
-index 2a64485..1c68c9c 100644
+index e2e0346..408a7a0 100644
 --- a/runtime/vendor/plugins/minimax/index.mjs
 +++ b/runtime/vendor/plugins/minimax/index.mjs
-@@ -805,7 +805,10 @@ function creditsWindow(batches, now = Date.now()) {
+@@ -906,7 +906,10 @@ function creditsWindow(batches, now = Date.now()) {
      if (exp <= now) continue
      total += granted
      left += Math.min(rest, granted)
@@ -84,7 +84,7 @@ index 2a64485..1c68c9c 100644
    }
    if (!(total > 0)) return undefined
    const used = Math.max(0, total - left)
-@@ -814,10 +817,10 @@ function creditsWindow(batches, now = Date.now()) {
+@@ -915,10 +918,10 @@ function creditsWindow(batches, now = Date.now()) {
      name: "Credits",
      used: (100 * used) / total,
      display: `${round(used)} / ${round(total)}`,

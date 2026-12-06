@@ -53,6 +53,8 @@ test('public factory declares one API account method and leaves protocol and sch
   expect(method.prompts[1].validate('opaque/not-an-email')).toBeUndefined()
   expect(method.prompts[1].validate(' ')).toBeDefined()
   expect(hooks.auth.checkin).toBeUndefined()
+  // A card action, such as MiniMax's reset since 0.2.13, stays with an account's own host.
+  expect(hooks.auth.action).toBeUndefined()
   expect(hooks.auth.maxConcurrency).toBeUndefined()
   expect(hooks.auth.maxAccounts).toBeUndefined()
   const loader = await hooks.auth.loader(async () => grant())
