@@ -1,12 +1,12 @@
 # LoongPass display-only account plan metadata, using the existing native catalog read.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 560deaa..0ce4eda 100644
+index dfaec2d..95a194c 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -2561,6 +2561,10 @@ async function info(id, key, strict, limit, quiet, signal, refresh) {
-       // why, as far as the host saw it: the editor says so rather than
-       // show the plugin's short defaults as if they were the account's
-       if (out.fellBack) out.listError = l.said || "the plugin couldn't get its vendor's list"
+@@ -2568,6 +2568,10 @@ async function info(id, key, strict, limit, quiet, signal, refresh) {
+       // still answering (DistantGuy on Discord).
+       const why = next?.[Symbol.for("magpie.fellBackWhy")]
+       if (out.fellBack) out.listError = (typeof why === "string" && why.trim()) || l.said || "the plugin couldn't get its vendor's list"
 +      const restricted = next?.[Symbol.for("loongpass.planRestrictedModels")]
 +      if (Array.isArray(restricted)) out.planRestrictedModels = restricted
 +        .filter(m => typeof m?.id === "string" && m.id && typeof m.name === "string")
@@ -14,7 +14,7 @@ index 560deaa..0ce4eda 100644
        out.models = Object.fromEntries(Object.entries(next ?? {}).map(([k, m]) => [k, hooked({ ...m, id: k, providerID: id })]))
        refusedLists.delete(k)
        listErrorsSaid.delete(`${h.spec}\n${id}\n${k}`)
-@@ -3049,6 +3053,7 @@ function rowOf(id, a, keys, stored, p, own) {
+@@ -3069,6 +3073,7 @@ function rowOf(id, a, keys, stored, p, own) {
        accountId: whoOf(stored[k]),
        hint: hintOf(stored[k]),
        models: own.length === 0 ? undefined : i === 0 ? ids(p) : own[i - 1]?.models ? ids(own[i - 1]) : undefined,

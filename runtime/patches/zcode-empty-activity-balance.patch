@@ -1,10 +1,10 @@
 # Keep verified empty Start Plan observations separate from quota read failures.
 # Source: https://github.com/magpie-community/plugins @ 836f2e4e4cd899318c422d67cc1b2b30baaf1e06
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
-index 378e1ae..663dee2 100644
+index 568159f..20055c0 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
-@@ -772,7 +772,12 @@ async function giftOf(s) {
+@@ -840,7 +840,12 @@ async function giftOf(s) {
      if (active && !(end > 0 && (!startNum(active.end) || end < startNum(active.end)))) continue
      active = { name: first(str(p.name), "Start Plan"), end, until: end > 0 ? new Date(Math.trunc(end) * 1000).toISOString() : "" }
    }
@@ -18,8 +18,8 @@ index 378e1ae..663dee2 100644
    // with no live plan, the one starting soonest names the card
    const out = { plan: active?.name ?? pending[0].name, windows: [], live: !!active, pending }
    if (active?.until) Object.assign(out, { until: active.until, renew: "off" })
-@@ -1287,14 +1292,13 @@ function giftSignIn(s, key) {
-   return null
+@@ -1371,14 +1376,13 @@ function cardFailed(card, e, s, key) {
+   return { ...card, error: [words, NO_PLAN_KEY, need?.display].filter(Boolean).join(" — ") }
  }
  
 -// startUsage is a gift-only account's card: its buckets, or the words
@@ -36,7 +36,7 @@ index 378e1ae..663dee2 100644
    const best = bestBuckets(g.windows)
    const label = byPlan(g.windows)
    g.windows = countedFirst(g.windows.map(({ _plan, _spent, ...w }, i) => {
-@@ -4211,7 +4215,11 @@ export async function ZCodeAuthPlugin({ client, magpie } = {}, options = {}) {
+@@ -4304,7 +4308,11 @@ export async function ZCodeAuthPlugin({ client, magpie } = {}, options = {}) {
              }
              const team = await teamUsage(s, key)
              card = saved(gift || giftReadable(s) ? await dualUsage(s, team) : team)
@@ -46,6 +46,6 @@ index 378e1ae..663dee2 100644
 +            if (!activity) return { signIn: "kept", windows: [] }
 +            card = saved(activity)
 +          } else card = saved(gift || giftReadable(s) ? await dualUsage(s) : await codingUsage(s))
-           // a gift plan ZCode holds for the account but has not put on it:
-           // named on the card, claimed in the ZCode app (its claim needs
-           // the app's captcha attestation, see claimHint). A card that is
+           // a card that reads a plan lets the 1113 hold go (noPlan); one
+           // that reads none keeps it
+           if (!start && !card.error) noPlan.delete(noPlanKeyOf(s))

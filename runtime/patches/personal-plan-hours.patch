@@ -1,8 +1,8 @@
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 6f073b6..bd63a0b 100644
+index 64266f1..de1adf3 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -856,6 +856,41 @@ function unsaid(input, init) {
+@@ -857,6 +857,41 @@ function unsaid(input, init) {
  // fetch made for it fails once magpie has given the sign-in up.
  const signInSignal = new AsyncLocalStorage()
  
@@ -44,7 +44,7 @@ index 6f073b6..bd63a0b 100644
  // whileSigningIn gives a fetch made for a sign-in that sign-in's signal
  // beside its own, so a sign-in magpie gave up on stops polling its vendor
  // (#5016).
-@@ -867,6 +902,8 @@ function whileSigningIn(input, init) {
+@@ -868,6 +903,8 @@ function whileSigningIn(input, init) {
  }
  
  globalThis.fetch = Object.assign(function fetch(input, init) {
@@ -53,7 +53,7 @@ index 6f073b6..bd63a0b 100644
    ;[input, init] = unsaid(input, init)
    ;[input, init] = whileSigningIn(input, init)
    const r = reach.getStore()
-@@ -4228,12 +4265,12 @@ async function fetchAs(id, record, key, params) {
+@@ -4252,12 +4289,12 @@ async function fetchAs(id, record, key, params) {
      // the fetch is owned since its message was read: an abort that came while
      // this setup was awaiting must not let the upstream start
      checkFetch(record)

@@ -1,9 +1,9 @@
 
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index fa64c54..4ae550b 100644
+index 1f3af40..8cbcc56 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -2845,7 +2845,9 @@ function readDesktop(site) {
+@@ -2926,7 +2926,9 @@ function readDesktop(site) {
    try {
      const f = JSON.parse(readFileSync(desktopFile(site), "utf8"))
      const t = f?.auth ?? {}
@@ -14,7 +14,7 @@ index fa64c54..4ae550b 100644
      const now = Date.now()
      const acct = f.account
      return {
-@@ -2891,7 +2893,7 @@ function desktopSignIn(site) {
+@@ -2972,7 +2974,7 @@ function desktopSignIn(site) {
      async callback() {
        const d = readDesktop(site)
        if (!d) return { type: "failed", error: notDesktop(site) }
@@ -23,7 +23,7 @@ index fa64c54..4ae550b 100644
      },
    }
  }
-@@ -3037,6 +3039,9 @@ async function importSignIns(site, texts) {
+@@ -3118,6 +3120,9 @@ async function importSignIns(site, texts) {
  // desktopHeld is what a desktop sign-in was renewed to here, by site and
  // account: kept in memory only, never written where the app keeps it.
  const desktopHeld = new Map()
@@ -33,7 +33,7 @@ index fa64c54..4ae550b 100644
  
  // current is the sign-in a stored auth names, fresh: WorkBuddy desktop's,
  // read where it keeps it, or one kept here.
-@@ -3044,9 +3049,13 @@ async function current(site, client, auth) {
+@@ -3125,9 +3130,13 @@ async function current(site, client, auth) {
    if (auth?.source !== "desktop") return fresh(site, client, auth)
    const d = readDesktop(site)
    if (!d) throw new Error(notDesktop(site))
@@ -48,7 +48,7 @@ index fa64c54..4ae550b 100644
    desktopHeld.set(k, a)
    return a
  }
-@@ -3187,22 +3196,24 @@ const refreshRefused = (e) => e instanceof WBError && (e.status === 401 || /inva
+@@ -3268,22 +3277,24 @@ const refreshRefused = (e) => e instanceof WBError && (e.status === 401 || /inva
  // desktopSignIn).
  async function reissued(site, client, getAuth, a, began) {
    if (a.source === "desktop") {
