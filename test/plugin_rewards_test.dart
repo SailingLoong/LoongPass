@@ -11,7 +11,9 @@ import 'package:forui/forui.dart' show FButton, FLucideIcons;
 import '../lib/account_workspace_registry.dart';
 import '../lib/app_sidebar.dart';
 import '../lib/compact_accounts_table.dart';
+import '../lib/login_batch.dart';
 import '../lib/plugin_accounts.dart';
+import '../lib/plugin_model_service.dart';
 import '../lib/plugin_rewards.dart';
 import '../lib/plugin_runtime.dart';
 import '../lib/plugin_zcode_rewards.dart';
@@ -130,7 +132,13 @@ class _Harness {
         auth: {
           provider: options.provider, methods: [], checkinInteractive: options.interactive,
           loader: async () => ({baseURL: 'https://fixture.invalid/v1', apiKey: 'fake'}),
-          usage: async () => ({windows: [{name: 'Credits', amount: 99999.125, limit: 100000, unit: 'credits'}]}),
+          usage: async () => {
+            if (existsSync('hold-usage')) {
+              appendFileSync('usage-providers', options.provider + '\\n');
+              while (!existsSync('release')) await Bun.sleep(5);
+            }
+            return {windows: [{name: 'Credits', amount: 99999.125, limit: 100000, unit: 'credits'}]};
+          },
           checkinStatus: options.checkinStatus ? async () => {
             const control = JSON.parse(readFileSync('control.json', 'utf8'));
             const facts = readFacts();
@@ -803,6 +811,103 @@ void main() {
       expect(receipts[h.identity(key)]['unit'], 'credits');
     }
     expect(await h.rewards.claimSelection({}), isNull);
+  });
+
+  test('a login batch returns its receipt while the selected balance is still loading', () async {
+    final h = await open(additionalProviders: ['outside']);
+    final key = h.key;
+    await h.addSlot('other', providerId: 'outside', uid: 'other');
+    final account = h.accounts.accounts.singleWhere((a) => a.key == key);
+    await File('${h.directory.path}/hold-usage').create();
+    final login = LoginBatch()..remember(account);
+    final models = PluginModelService(
+      accounts: h.accounts,
+      store: MemoryAccountStore('login'),
+    );
+    final claim = login.apply(
+      models,
+      h.rewards,
+      grants: {},
+      claims: {account.registration},
+    );
+    try {
+      await claim.timeout(const Duration(seconds: 3));
+      expect(login.busy, isFalse);
+      expect(login.result, contains('本期已领取'));
+      expect(h.store.data['rewards'][h.identity(key)]['status'], 'claimed');
+    } finally {
+      await h.release();
+      await claim;
+      login.dispose();
+      await models.close();
+    }
+    await h.accounts.runAccountTask(key, () async {});
+    expect(await File('${h.directory.path}/usage-providers').readAsLines(), [
+      'fixture',
+    ]);
+    expect(
+      h.accounts.accounts
+          .singleWhere((a) => a.key == key)
+          .queriedAt!
+          .isAfter(account.queriedAt!),
+      isTrue,
+    );
+  });
+
+  test(
+    'a late balance refresh leaves a newer login in the same slot untouched',
+    () async {
+      final h = await open();
+      final original = h.accounts.accounts.single.registration;
+      await File('${h.directory.path}/hold-usage').create();
+      await h.rewards.claimSelection({original});
+      final reads = File('${h.directory.path}/usage-providers');
+      final deadline = Stopwatch()..start();
+      while (!reads.existsSync() &&
+          deadline.elapsed < const Duration(seconds: 3)) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      expect(reads.existsSync(), isTrue);
+      await h.accounts.authorizationSaved(original.key);
+      await h.release();
+      await h.accounts.runAccountTask(original.key, () async {});
+      final current = h.accounts.accounts.single;
+      expect(current.registration, isNot(original));
+      expect(current.queriedAt, isNull);
+      expect(current.error, isNull);
+    },
+  );
+
+  test('a requested assisted check-in takes the next free slot ahead of queued maintenance', () async {
+    final h = await open();
+    final registration = h.accounts.accounts.single.registration;
+    final slots = List.generate(3, (_) => Completer<void>());
+    final running = [
+      for (var i = 0; i < slots.length; i++)
+        h.accounts.runAccountTask('busy$i#a', () => slots[i].future),
+    ];
+    final atMaintenance = Completer<Object?>();
+    final queued = h.accounts.runAccountTask('maintenance#other', () async {
+      atMaintenance.complete(h.reward['status']);
+    });
+    // A read for this same identity is also queued by startup.
+    await h.rewards.start();
+    await pumpEventQueue();
+    final claim = h.rewards.claimSelection({registration});
+    await pumpEventQueue();
+    try {
+      slots.first.complete();
+      expect(
+        await atMaintenance.future.timeout(const Duration(seconds: 3)),
+        'claimed',
+      );
+    } finally {
+      for (final slot in slots.skip(1)) {
+        slot.complete();
+      }
+      await Future.wait([...running, queued, claim]);
+    }
+    expect(h.hooks, hasLength(1));
   });
 
   test('one gesture handles both old preferences and deduplicates official identities', () async {

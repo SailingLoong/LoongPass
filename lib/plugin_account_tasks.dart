@@ -15,16 +15,19 @@ class PluginAccountTasks {
   static const _limit = 3;
   static const _providerLimit = 2;
   final _active = <String, String>{};
+  final _foreground = <_AccountJob>[];
   final _pending = <_AccountJob>[];
 
   Future<void> run(
     String account,
     int declaredLimit,
-    Future<void> Function() action,
-  ) {
+    Future<void> Function() action, {
+    bool userInitiated = false,
+  }) {
     final provider = account.split('#').first;
     final done = Completer<void>();
-    _pending.add((
+    final queue = userInitiated ? _foreground : _pending;
+    queue.add((
       account: account,
       provider: provider,
       limit: declaredLimit > 0
@@ -48,15 +51,19 @@ class PluginAccountTasks {
 
   void _drain() {
     while (_active.length < _limit) {
-      final index = _pending.indexWhere(
-        (job) =>
-            !_active.containsKey(job.account) &&
-            _active.values.where((p) => p == job.provider).length < job.limit,
-      );
-      if (index < 0) return;
-      final job = _pending.removeAt(index);
+      final job = _takeRunnable(_foreground) ?? _takeRunnable(_pending);
+      if (job == null) return;
       _active[job.account] = job.provider;
       unawaited(job.start());
     }
+  }
+
+  _AccountJob? _takeRunnable(List<_AccountJob> queue) {
+    final index = queue.indexWhere(
+      (job) =>
+          !_active.containsKey(job.account) &&
+          _active.values.where((p) => p == job.provider).length < job.limit,
+    );
+    return index < 0 ? null : queue.removeAt(index);
   }
 }

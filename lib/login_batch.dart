@@ -9,7 +9,8 @@ import 'plugin_rewards.dart';
 class LoginBatch extends ChangeNotifier {
   final _saved = <String, AccountRegistration>{};
 
-  bool busy = false;
+  Object? _operation;
+  bool get busy => _operation != null;
   bool includeModels = true, includeRewards = false;
   String? result;
   bool _closed = false;
@@ -46,7 +47,7 @@ class LoginBatch extends ChangeNotifier {
     required Set<AccountRegistration> claims,
   }) async {
     if (busy || grants.isEmpty && claims.isEmpty) return;
-    busy = true;
+    final operation = _operation = Object();
     result = null;
     notifyListeners();
     final messages = <String>[];
@@ -58,8 +59,9 @@ class LoginBatch extends ChangeNotifier {
       if (claims.isNotEmpty) {
         final check = await rewards.claimSelection(claims);
         if (check != null) {
-          messages.add('辅助签到已检查 ${check.checked} 个账号');
-          if (check.failures.isNotEmpty)
+          final single = rewards.resultsFor(claims).singleOrNull;
+          messages.add(single?.status ?? '辅助签到已检查 ${check.checked} 个账号');
+          if (single == null && check.failures.isNotEmpty)
             messages.add('待核对：${check.failures.join('、')}');
           if (check.balanceUnavailable) messages.add('额度待更新');
         } else {
@@ -69,10 +71,12 @@ class LoginBatch extends ChangeNotifier {
     } catch (_) {
       messages.add('操作未完成，请核对账号后重试');
     } finally {
-      result = messages.join(' · ');
-      busy = false;
-      includeRewards = false;
-      if (!_closed) notifyListeners();
+      if (identical(_operation, operation)) {
+        _operation = null;
+        result = messages.join(' · ');
+        includeRewards = false;
+        if (!_closed) notifyListeners();
+      }
     }
   }
 
@@ -83,7 +87,9 @@ class LoginBatch extends ChangeNotifier {
   }
 
   void clear() {
-    if (busy) return;
+    // The submitted selection continues with its original registrations.
+    // Its completion must not change the next login session.
+    _operation = null;
     result = null;
     includeModels = true;
     includeRewards = false;
