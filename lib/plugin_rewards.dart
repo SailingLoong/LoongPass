@@ -35,7 +35,7 @@ class PluginRewards {
   final bool timers;
   final batch = ValueNotifier<RewardBatch?>(null);
   Future<void>? _batchOperation;
-  final _results =
+  var _results =
       <
         AccountRegistration,
         ({String label, String status, ClaimReceipt? receipt})
@@ -109,7 +109,7 @@ class PluginRewards {
               } else {
                 await _prepare(a, submit: false);
               }
-            }).catchError((_) {}),
+            }, userInitiated: false).catchError((_) {}),
       ]);
     } finally {
       _ticking = false;
@@ -246,7 +246,7 @@ class PluginRewards {
           _batchOperation = null;
         });
     _batchOperation = operation;
-    _results.clear();
+    _results = {};
     batch.value = (
       total: targets.length,
       checked: 0,
@@ -313,20 +313,34 @@ class PluginRewards {
     }
 
     await Future.wait(targets.map(checkAccount));
-    var balanceUnavailable = false;
-    if (!_closed && targets.any((account) => account.provider != 'zcode')) {
-      try {
-        await accounts.refresh();
-      } catch (_) {
-        balanceUnavailable = true;
-      }
-    }
     batch.value = (
       total: targets.length,
       checked: checked,
       failures: List.unmodifiable(failures),
-      balanceUnavailable: balanceUnavailable,
+      balanceUnavailable: false,
     );
+    if (!_closed) unawaited(_track(_refreshBatchBalances(targets)));
+  }
+
+  Future<void> _refreshBatchBalances(List<PluginAccount> targets) async {
+    final results = _results;
+    try {
+      await Future.wait([
+        for (final account in targets)
+          if (account.provider != 'zcode')
+            accounts.refreshRegistration(account.registration),
+      ]);
+    } catch (_) {
+      // A late balance failure belongs only to the batch that requested it.
+      if (_closed || !identical(results, _results)) return;
+      final completed = batch.value!;
+      batch.value = (
+        total: completed.total,
+        checked: completed.checked,
+        failures: completed.failures,
+        balanceUnavailable: true,
+      );
+    }
   }
 
   PluginAccount _account(String key) {
@@ -358,28 +372,32 @@ class PluginRewards {
 
   Future<void> _exclusive(
     PluginAccount account,
-    Future<void> Function() action,
-  ) {
+    Future<void> Function() action, {
+    bool userInitiated = true,
+  }) {
     final lock =
         '${accounts.store.identity}\u0000${pluginRewardIdentity(account.provider, account.realm, account.uid)}';
-    final previous = _queues[lock] ?? Future<void>.value();
-    final work = previous
-        .then((_) {}, onError: (_) {})
-        .then(
-          (_) => accounts.runAccountTask(account.key, () async {
-            if (_closed) return;
-            _check(account);
-            await action();
-          }),
-        );
-    late final Future<void> finished;
-    finished = work.whenComplete(() {
-      if (identical(_queues[lock], finished)) _queues.remove(lock);
-      _operations.remove(finished);
-    });
-    _queues[lock] = finished;
-    _operations.add(finished);
-    return finished;
+    // Reserve the identity when admitted. A queued background observation must
+    // not reserve it ahead of a user action that can take the next free slot.
+    return _track(
+      accounts.runAccountTask(account.key, () {
+        final previous = _queues[lock] ?? Future<void>.value();
+        final work = previous.then((_) {}, onError: (_) {}).then((_) async {
+          if (_closed) return;
+          _check(account);
+          await action();
+        });
+        _queues[lock] = work;
+        return work.whenComplete(() {
+          if (identical(_queues[lock], work)) _queues.remove(lock);
+        });
+      }, userInitiated: userInitiated),
+    );
+  }
+
+  Future<void> _track(Future<void> work) {
+    _operations.add(work);
+    return work.whenComplete(() => _operations.remove(work));
   }
 
   Future<void> claim(
@@ -441,10 +459,10 @@ class PluginRewards {
       });
       updateBalance = refreshUsage && _definitive.contains(result['status']);
     });
-    // Release the account slot before scheduling a whole catalog refresh.
+    // Release the account slot before scheduling its balance refresh.
     if (updateBalance && !_closed) {
       try {
-        await accounts.refresh();
+        await accounts.refreshRegistration(account.registration);
       } catch (_) {
         /* Facts retain the receipt. */
       }
@@ -614,7 +632,7 @@ class PluginRewards {
       _check(account);
     });
     if (!_closed && (includeUsage || account.provider != 'zcode')) {
-      await accounts.refresh();
+      await accounts.refreshRegistration(account.registration);
       _check(account);
     }
   }

@@ -561,9 +561,32 @@ class PluginAccounts extends ChangeNotifier {
     }
   }
 
-  Future<void> runAccountTask(String key, Future<void> Function() action) {
+  Future<void> runAccountTask(
+    String key,
+    Future<void> Function() action, {
+    bool userInitiated = false,
+  }) {
     final limit = _providers[key.split('#').first]?['maxAccounts'] as int? ?? 0;
-    return _tasks.run(key, limit, action);
+    return _tasks.run(key, limit, action, userInitiated: userInitiated);
+  }
+
+  Future<void> refreshRegistration(AccountRegistration registration) async {
+    final key = registration.key;
+    try {
+      await _refreshSlot(key, registration.id);
+      final row = _row(key);
+      if (!_active(key, row) ||
+          row!['registrationId'] != registration.id ||
+          const {
+            'account_unavailable',
+            'authorization_required',
+            'usage_unavailable',
+          }.contains(_errors[key])) {
+        throw StateError('Account balance unavailable');
+      }
+    } finally {
+      if (!_closed) notifyListeners();
+    }
   }
 
   Future<void> _refreshSlot(String key, Object? registration) => runAccountTask(
@@ -578,7 +601,7 @@ class PluginAccounts extends ChangeNotifier {
         return;
       }
       final rows = await runtime.call('providers', {'account': key}) as List;
-      if (_closed) return;
+      if (!_sameRegistration(key, registration)) return;
       final provider = rows.singleOrNull as Map?;
       final slots = provider?['accounts'] as List? ?? const [];
       final slot = slots.where((s) => s['key'] == key).firstOrNull as Map?;
@@ -729,6 +752,7 @@ class PluginAccounts extends ChangeNotifier {
           });
         }
       }
+      if (!_sameRegistration(key, expected['registrationId'])) return;
       if (usageFailure != null &&
           signIn != 'renewed' &&
           (_errors[key] == 'authorization_required' ||
@@ -750,7 +774,9 @@ class PluginAccounts extends ChangeNotifier {
         _errors[key] = usageFailure;
       }
     } catch (_) {
-      _errors.putIfAbsent(key, () => 'account_unavailable');
+      if (_sameRegistration(key, expected['registrationId'])) {
+        _errors.putIfAbsent(key, () => 'account_unavailable');
+      }
     }
   }
 
@@ -932,6 +958,11 @@ class PluginAccounts extends ChangeNotifier {
 
   Map? _row(String key) => (_data['accounts'] as Map?)?[key] as Map?;
 
+  bool _sameRegistration(String key, Object? registration) {
+    final row = _row(key);
+    return !_closed && row != null && row['registrationId'] == registration;
+  }
+
   bool _ownsSlot(String key) => enabledProviders.contains(key.split('#').first);
 
   bool _active(String key, Map? row) =>
@@ -1069,10 +1100,15 @@ class PluginAccounts extends ChangeNotifier {
     try {
       auth = await credentials.account(key);
     } catch (_) {
-      _native.remove(key);
-      _discard(key);
-      if (!_closed) notifyListeners();
+      if (_sameRegistration(key, expected['registrationId'])) {
+        _native.remove(key);
+        _discard(key);
+        notifyListeners();
+      }
       throw StateError('Account unavailable');
+    }
+    if (!_sameRegistration(key, expected['registrationId'])) {
+      throw StateError('Account changed');
     }
     _native[key] = auth;
     final row = _row(key);
@@ -1080,14 +1116,15 @@ class PluginAccounts extends ChangeNotifier {
       _discard(key);
       await edit((data) {
         final current = (data['accounts'] as Map)[key] as Map?;
-        if (current != null && !_sameIdentity(key, current, auth))
+        if (current != null &&
+            current['registrationId'] == expected['registrationId'] &&
+            !_sameIdentity(key, current, auth))
           current['quarantine'] ??= 'native_identity_mismatch';
       });
       throw StateError('Native account identity changed');
     }
     if (!_active(key, row) ||
-        row!['registrationId'] != expected['registrationId'] ||
-        row['provider'] != expected['provider'] ||
+        row!['provider'] != expected['provider'] ||
         row['uid'] != expected['uid'] ||
         row['realm'] != expected['realm'] ||
         (row['uid'] == '' && row['accountId'] != expected['accountId'])) {

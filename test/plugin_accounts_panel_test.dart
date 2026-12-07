@@ -13,6 +13,7 @@ import '../lib/workspace_accounts.dart';
 import '../lib/workspace_applications.dart';
 import '../lib/plugin_accounts.dart';
 import '../lib/login_batch.dart';
+import '../lib/login_batch_bar.dart';
 import '../lib/plugin_model_service.dart';
 import 'memory_account_store.dart';
 import '../lib/credit_summary_view.dart';
@@ -243,6 +244,59 @@ class _Rewards extends PluginRewards {
 }
 
 void main() {
+  testDesktopWidgets(
+    'a slow login action can continue after leaving the saved account',
+    (tester) async {
+      final accounts = _LoginAccounts(_Runtime());
+      await accounts.authorizationSaved('fixture#First');
+      final first = accounts.accounts.single;
+      final store = MemoryAccountStore('leave-login');
+      final models = PluginModelService(accounts: accounts, store: store);
+      await models.start();
+      final rewards = PluginRewards(accounts, timers: false);
+      final batch = LoginBatch()..remember(first);
+      final gate = Completer<void>();
+      store.beforeWrite = () => gate.future;
+      try {
+        await tester.pumpWidget(
+          DesktopTestApp(
+            home: LoginBatchBar(
+              batch: batch,
+              models: models,
+              rewards: rewards,
+              onNext: null,
+            ),
+          ),
+        );
+        await tester.tap(find.text('开放模型权限'));
+        await tester.pump();
+        expect(batch.busy, isTrue);
+        expect(find.text('后台继续'), findsOneWidget);
+        await tester.tap(find.text('后台继续'));
+        await tester.pump();
+        expect(batch.current(accounts.accounts), isEmpty);
+        await accounts.authorizationSaved('fixture#Next');
+        batch.remember(accounts.accounts.last);
+        gate.complete();
+        await tester.pumpAndSettle();
+        expect(find.text('已登录 Next'), findsOneWidget);
+        expect(batch.result, isNull);
+        expect(
+          models.grants.where((g) => g.enabled).map((g) => g.account.key),
+          [first.key],
+        );
+      } finally {
+        if (!gate.isCompleted) gate.complete();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+        batch.dispose();
+        await rewards.close();
+        await models.close();
+        accounts.dispose();
+      }
+    },
+  );
+
   Future<void> openDetailSection(WidgetTester tester, String section) async {
     final link = find.byKey(ValueKey('detail-$section'));
     await tester.ensureVisible(link);

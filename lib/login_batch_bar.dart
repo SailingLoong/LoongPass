@@ -111,14 +111,13 @@ class LoginBatchBar extends StatelessWidget {
                     variant: FButtonVariant.ghost,
                     size: FButtonSizeVariant.sm,
                     mainAxisSize: MainAxisSize.min,
-                    onPress: batch.busy
-                        ? null
-                        : () {
-                            batch.clear();
-                            onDone?.call();
-                          },
+                    onPress: onDone ?? batch.clear,
                     child: Text(
-                      grants.isEmpty && batch.result != null ? '完成' : '仅保存',
+                      batch.busy
+                          ? '后台继续'
+                          : grants.isEmpty && batch.result != null
+                          ? '完成'
+                          : '仅保存',
                     ),
                   ),
                 ],
@@ -197,7 +196,7 @@ class LoginBatchBar extends StatelessWidget {
                       onPress: batch.busy ? null : onOtherApp,
                       child: const Text('换个应用登录'),
                     ),
-                  if (useModels || useRewards)
+                  if (batch.busy || useModels || useRewards)
                     WorkspaceAction(
                       batch.busy
                           ? '处理中…'
@@ -215,7 +214,9 @@ class LoginBatchBar extends StatelessWidget {
                               claims: useRewards ? claims : {},
                             ),
                       primary: true,
-                      showRewardNotice: useRewards,
+                      showRewardNotice: batch.busy
+                          ? batch.includeRewards
+                          : useRewards,
                     ),
                   if (grants.isEmpty && (selectModels || onConnection != null))
                     FButton(

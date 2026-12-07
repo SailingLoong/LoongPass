@@ -423,47 +423,44 @@ class _AccountPageState extends State<_AccountPage> {
                   ? null
                   : ManagedApp.forProvider(last.provider);
               void leave(VoidCallback open) {
-                if (_loginBatch.busy) return;
                 Navigator.pop(ctx);
                 open();
               }
 
-              return PopScope(
-                canPop: !_loginBatch.busy,
-                child: SingleChildScrollView(
-                  child: LoginBatchBar(
-                    batch: _loginBatch,
-                    models: application.models,
-                    rewards: application.rewards,
-                    onDone: () => Navigator.pop(ctx),
-                    onNext: app == null
-                        ? null
-                        : () => _pluginPanels[app]?.currentState?.repeatLogin(),
-                    onOtherApp: () async {
-                      final next = await chooseAccountApp(ctx);
-                      if (mounted && next != null) {
-                        if (next == ManagedApp.codex) {
-                          leave(() => _addAccount(next));
-                        } else {
-                          _addAccount(next);
-                        }
+              return SingleChildScrollView(
+                child: LoginBatchBar(
+                  batch: _loginBatch,
+                  models: application.models,
+                  rewards: application.rewards,
+                  onDone: () => Navigator.pop(ctx),
+                  onNext: app == null
+                      ? null
+                      : () => _pluginPanels[app]?.currentState?.repeatLogin(),
+                  onOtherApp: () async {
+                    final next = await chooseAccountApp(ctx);
+                    if (mounted && next != null) {
+                      if (next == ManagedApp.codex) {
+                        leave(() => _addAccount(next));
+                      } else {
+                        _addAccount(next);
                       }
-                    },
-                    onConnection: () => leave(_openConnection),
-                    onModels: () => leave(() {
-                      _workspace.currentState?.selectModel(null);
-                      _modelPage.currentState?.showAvailableModels();
-                    }),
-                    onActivate:
-                        saved.length == 1 &&
-                            app == ManagedApp.workbuddy &&
-                            workBuddyDesktopSupported
-                        ? () => leave(
-                            () => _pluginPanels[app]?.currentState
-                                ?.activateSaved(saved.single),
-                          )
-                        : null,
-                  ),
+                    }
+                  },
+                  onConnection: () => leave(_openConnection),
+                  onModels: () => leave(() {
+                    _workspace.currentState?.selectModel(null);
+                    _modelPage.currentState?.showAvailableModels();
+                  }),
+                  onActivate:
+                      saved.length == 1 &&
+                          app == ManagedApp.workbuddy &&
+                          workBuddyDesktopSupported
+                      ? () => leave(
+                          () => _pluginPanels[app]?.currentState?.activateSaved(
+                            saved.single,
+                          ),
+                        )
+                      : null,
                 ),
               );
             },
