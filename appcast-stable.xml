@@ -4,29 +4,27 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <channel>
         <title>LoongPass</title>
         <item>
-            <title>1.0.3</title>
-            <pubDate>Tue, 01 Dec 2026 12:00:59 +0000</pubDate>
-            <link>https://github.com/SailingLoong/LoongPass/releases/tag/v1.0.3</link>
-            <sparkle:version>71</sparkle:version>
-            <sparkle:shortVersionString>1.0.3</sparkle:shortVersionString>
+            <title>1.0.4</title>
+            <pubDate>Mon, 07 Dec 2026 15:42:32 +0000</pubDate>
+            <link>https://github.com/SailingLoong/LoongPass/releases/tag/v1.0.4</link>
+            <sparkle:version>82</sparkle:version>
+            <sparkle:shortVersionString>1.0.4</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>12.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown">LoongPass 1.0.3
+            <description sparkle:format="markdown">LoongPass 1.0.4
 
-- 辅助签到前可以选择本次账号，完成后可逐个查看回执。按钮文字右侧的叹号跟随浅色和深色主题。悬停按钮或轻点叹号可查看封号风险提示。
-- 新首页汇集最近使用的账号和模型、待处理事项及即将到期的额度。切换首页、应用和模型页时直接显示本地目录，macOS 保存账号记录时窗口也可继续操作。
-- 可以连续登录多个账号，再选择本次要开放的模型权限或辅助签到。在模型页可查看每个模型由哪些账号提供，并单独开通、暂停或恢复某个账号的参与。
-- 额度与到期页显示可核实的剩余额度与到期批次。用量页可按账号或模型查看调用记录，以及平台已返回的结算积分。
+- 修复添加账号后长时间停在「处理中」的问题。手动发起的辅助签到会优先使用空闲名额，收到结果后即可看到「本期已领取」或「回执待核验」等状态。余额随后在后台刷新。等待时可点「后台继续」离开弹窗，再添加其他账号。
+- 应用首页直接显示账号列表。支持额度明细的应用可以从页头查看余额、近期到期批次和近 7 天利用率。MiniMax 登录码过期后，可在当前窗口获取新码。
+- 每个应用和地区可以统一选择开放给 Magpie 的模型，账号仍可单独开关本机调用。从 1.0.3 升级后，原来逐账号设置的模型清单会被清除，可在「应用 → 开放模型」确认选择。ZCode 个人套餐支持按北京时间设置开放时段。
+- 新增秒悟 Meoo，可查看积分来源和到期批次。该渠道已通过自动化测试，真实账号流程尚待验证。Qoder 国内版和海外版已从应用目录移除，原有账号记录和领取回执保存在本机。
 
-安装与升级
+**安装与升级**
 
-macOS 的通用安装包支持 Apple Silicon 和 Intel。Windows x64 提供安装版和便携 ZIP。正式版和 Beta 用户都可以在「设置」中选择「检查更新」。
-
-macOS 应用使用本地签名。macOS 和 Windows 的更新器均使用 Ed25519 验证更新包。下载文件的 SHA-256 见本页的 SHA256SUMS，构建所用源码提交见 SOURCE_COMMIT。
+在 LoongPass 的「设置」中点「检查更新」即可升级。macOS 通用安装包支持 Apple Silicon 和 Intel，使用 Developer ID 签名并经过 Apple 公证。Windows x64 提供安装版和便携 ZIP。
 </description>
-            <enclosure url="https://loongpass.com/api/download/v1.0.3/LoongPass-macOS-universal.zip" length="50134845" type="application/octet-stream" sparkle:edSignature="3aQoeRutdehgCxYSbtuKfxU9RzxH0ek1h+2xXYUauPk6gt2fpJCtLyg1ouy12a/7qfuy/lM7p90cIBe5KpgaDg=="></enclosure>
+            <enclosure url="https://loongpass.com/api/download/v1.0.4/LoongPass-macOS-universal.zip" length="50516968" type="application/octet-stream" sparkle:edSignature="9FPRn3Tt2o1bjJ0IdoR5YvodR4m/icKyWLI6qWAmfIoDEQ0iO0M9+7bzsu8kBoQdKKj4MIA5lAy/RvdIs/bsDg=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: wflR+wjsOVRHJpczF2mYg9zXBMcqsxRtBZhfesfI7ADJ+QUnrfipucbEzhp9X17sM8kBuTabdQvIzU2XY/fqBw==
-length: 2382
+edSignature: aP9vyAAIgSWqFl/PwU85uYYXRZpEv8yQGqhonr3v2LCx7BOtMxRmDL22EPLFONZiSDjulonJC/mJScUy9Jb3BQ==
+length: 2502
 -->
