@@ -1,9 +1,9 @@
 
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 4887c9c..73a93d7 100644
+index 1acc9c4..b7be31a 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -2992,6 +2992,7 @@ function rowOf(id, a, keys, stored, p, own) {
+@@ -3039,6 +3039,7 @@ function rowOf(id, a, keys, stored, p, own) {
      checkin: typeof a.auth.checkin === "function",
      calls: typeof a.auth.calls === "function",
      actions: typeof a.auth.action === "function",
@@ -11,7 +11,7 @@ index 4887c9c..73a93d7 100644
      // its sign-ins are renewed in the background as they come due, so
      // long before expires (keepSignedIn)
      renews: keepsAlive(a.auth),
-@@ -3895,30 +3896,66 @@ async function actionOf(provider, account, id, signal) {
+@@ -3956,30 +3957,66 @@ async function actionOf(provider, account, id, signal) {
  // again later that day after a failure, or at until; a hook that throws is
  // a failure.
  // Run in the account's scope, a token it renews is saved to that account.
@@ -84,7 +84,7 @@ index 4887c9c..73a93d7 100644
  }
  
  // ---- calls made outside magpie -------------------------------------------------
-@@ -4203,6 +4240,7 @@ const handlers = {
+@@ -4264,6 +4301,7 @@ const handlers = {
    checkin,
    calls,
    action,
@@ -227,10 +227,10 @@ index 6622010..3801da6 100644
        // requests, models and usage ask; the check before each request
        // stays for OpenCode, which doesn't call this
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index f662cf3..1f3af40 100644
+index 06ec9a5..d57ccee 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -3386,7 +3386,7 @@ async function meter(site, a, path, body = {}) {
+@@ -3472,7 +3472,7 @@ const vendorSaid = (e) => typeof e?.status === "number"
  // upstream failures are asked again twice (the bounded retry quota-hub
  // observed on the billing endpoint; callers may shorten the waits for a
  // test).
@@ -239,8 +239,8 @@ index f662cf3..1f3af40 100644
    let status
    try {
      status = await meter(site, a, "/v2/billing/meter/checkin-activity-status")
-@@ -3397,13 +3397,16 @@ async function checkinOf(site, a, { waits = [0, 0] } = {}) {
-     if (e?.status !== undefined || e?.code !== undefined) return { outcome: "failed", message: e.message }
+@@ -3483,13 +3483,16 @@ async function checkinOf(site, a, { waits = [0, 0] } = {}) {
+     if (vendorSaid(e)) return { outcome: "failed", message: e.message }
      throw e
    }
 +  if (readOnly && typeof status?.active !== "boolean") return { outcome: "unknown" }
@@ -256,7 +256,7 @@ index f662cf3..1f3af40 100644
    const paths = ["/v2/billing/meter/daily-checkin"]
    for (let attempt = 0; ; attempt++) {
      let i = 0
-@@ -5613,6 +5616,15 @@ function makePlugin(site) {
+@@ -5972,6 +5975,15 @@ function makePlugin(site) {
    // each is the run's and the next's: kept in STATE_FILE (keep), as digests
    // for the system prompts (digestOf)
    return async ({ client, magpie }) => {
@@ -272,7 +272,7 @@ index f662cf3..1f3af40 100644
    // each account's list as last read, for FREE_ONLY: {at, list}
    const lists = new Map()
    const listKey = (a) => `${a.uid ?? ""}|${a.enterpriseId ?? ""}|${a.source === "key" ? a.key : ""}`
-@@ -5796,14 +5808,8 @@ function makePlugin(site) {
+@@ -6169,14 +6181,8 @@ function makePlugin(site) {
        // full 30 minutes (magpie-community/plugins#149). checkinOf returns
        // an outcome only for answers it read and classified.
        ...(site.ai ? {} : {

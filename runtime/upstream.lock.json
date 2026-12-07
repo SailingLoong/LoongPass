@@ -53,11 +53,11 @@
   "sources": {
     "magpie": {
       "url": "https://github.com/yetone/magpie",
-      "commit": "dd466e33be0a7097e6557bf89687497d503ef4e0"
+      "commit": "463fb0b028b34c7b3c0df468e2d0d668834797ad"
     },
     "plugins": {
       "url": "https://github.com/magpie-community/plugins",
-      "commit": "ff3fef8ed31caa387a55254eae6f3e5009a1c9f8"
+      "commit": "c859890512703fb45358acf143f0304d12fb2bd3"
     }
   },
   "bun": {
@@ -72,7 +72,7 @@
   "packages": [
     {
       "name": "workbuddy",
-      "spec": "@magpie-community/opencode-workbuddy-auth@0.2.55",
+      "spec": "@magpie-community/opencode-workbuddy-auth@0.2.61",
       "target": "vendor/plugins/workbuddy"
     },
     {
@@ -112,8 +112,8 @@
       "source": "magpie",
       "path": "internal/plugin/host.js",
       "target": "vendor/magpie/host.js",
-      "sha256": "30397d4fb686711c32ac45a24017f74bd9a4f534f51029b23bbd4c21f1ec2731",
-      "upstreamSha256": "0c93679a1f0c61423c5898b65910ab65135971d97f59de83800939eb82486762"
+      "sha256": "ec4e1d38820a04a067338ee9b483de6555c2780958ec8802fd514fc10f0ac052",
+      "upstreamSha256": "c11ec66aafe7aa53ac3ab989aaea6440045840c6de4627ff5303fdc60521b074"
     },
     {
       "source": "magpie",
@@ -125,14 +125,14 @@
       "source": "plugins",
       "path": "packages/workbuddy/README.md",
       "target": "vendor/plugins/workbuddy/README.md",
-      "sha256": "21eef98308c531a2c41dfa97ec55c3f771b38a514ee8aad68c99bd9551bf7604"
+      "sha256": "c8ab30cd94f44f3ec9aa86f8b047b6d5bd798d2ea60e22e877b4b5f0e2d67c1b"
     },
     {
       "source": "plugins",
       "path": "packages/workbuddy/index.mjs",
       "target": "vendor/plugins/workbuddy/index.mjs",
-      "sha256": "48d99ef2df75e6cd1f20750ca4038e33ad818ee03b32e590e03494fd94ffbec7",
-      "upstreamSha256": "1d774da0e1c35e03f02050118a6e220dd239fde7e1ed1ab810db0e45714bbc49"
+      "sha256": "7cfa1873acf678662ef46353c500a75b481b64f8b136c7da05c2ea39e8ada97a",
+      "upstreamSha256": "bd59b2bf5626248a8f1332067b4a51d4e0fc15c3c92c80a7ec23a253484be309"
     },
     {
       "source": "plugins",
@@ -150,7 +150,7 @@
       "source": "plugins",
       "path": "packages/workbuddy/package.json",
       "target": "vendor/plugins/workbuddy/package.json",
-      "sha256": "ac528f5f08ec59244c3301600bf78e9158a1e27372e7d32a373908f60a40beae"
+      "sha256": "54cf60a25013c53511664c7733a7fc4fedce88ab7d4f13c5e9945b3eae152440"
     },
     {
       "source": "plugins",

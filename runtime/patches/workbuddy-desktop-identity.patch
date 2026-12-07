@@ -1,9 +1,9 @@
 
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index 1f3af40..8cbcc56 100644
+index d57ccee..2cc7f84 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -2926,7 +2926,9 @@ function readDesktop(site) {
+@@ -3005,7 +3005,9 @@ function readDesktop(site) {
    try {
      const f = JSON.parse(readFileSync(desktopFile(site), "utf8"))
      const t = f?.auth ?? {}
@@ -14,7 +14,7 @@ index 1f3af40..8cbcc56 100644
      const now = Date.now()
      const acct = f.account
      return {
-@@ -2972,7 +2974,7 @@ function desktopSignIn(site) {
+@@ -3051,7 +3053,7 @@ function desktopSignIn(site) {
      async callback() {
        const d = readDesktop(site)
        if (!d) return { type: "failed", error: notDesktop(site) }
@@ -23,32 +23,32 @@ index 1f3af40..8cbcc56 100644
      },
    }
  }
-@@ -3118,6 +3120,9 @@ async function importSignIns(site, texts) {
+@@ -3197,6 +3199,9 @@ async function importSignIns(site, texts) {
  // desktopHeld is what a desktop sign-in was renewed to here, by site and
  // account: kept in memory only, never written where the app keeps it.
  const desktopHeld = new Map()
 +const desktopKey = (site, a) => JSON.stringify([site.id, a.domain, a.uid])
-+const sameAccount = (a, b) => a.uid === b.uid && a.domain === b.domain
++const sameUidAndDomain = (a, b) => a.uid === b.uid && a.domain === b.domain
 +const desktopChanged = (site) => `${site.name} desktop account changed; sign in again for this account`
  
  // current is the sign-in a stored auth names, fresh: WorkBuddy desktop's,
  // read where it keeps it, or one kept here.
-@@ -3125,9 +3130,13 @@ async function current(site, client, auth) {
+@@ -3204,9 +3209,13 @@ async function current(site, client, auth) {
    if (auth?.source !== "desktop") return fresh(site, client, auth)
    const d = readDesktop(site)
    if (!d) throw new Error(notDesktop(site))
 -  const k = site.id + "|" + d.uid
 +  // A saved desktop grant names an account, not whichever person is now in
 +  // the app. Old grants without a domain must be authorized again.
-+  if (!sameAccount(d, auth)) throw new Error(desktopChanged(site))
++  if (!sameUidAndDomain(d, auth)) throw new Error(desktopChanged(site))
 +  const k = desktopKey(site, d)
    const h = desktopHeld.get(k)
    const a = await fresh(site, null, h && h.expires >= d.expires ? h : d)
-+  if (!sameAccount(a, auth)) throw new Error(desktopChanged(site))
++  if (!sameUidAndDomain(a, auth)) throw new Error(desktopChanged(site))
    desktopHeld.set(k, a)
    return a
  }
-@@ -3268,22 +3277,24 @@ const refreshRefused = (e) => e instanceof WBError && (e.status === 401 || /inva
+@@ -3347,22 +3356,24 @@ const refreshRefused = (e) => e instanceof WBError && (e.status === 401 || /inva
  // desktopSignIn).
  async function reissued(site, client, getAuth, a, began) {
    if (a.source === "desktop") {
@@ -56,7 +56,7 @@ index 1f3af40..8cbcc56 100644
 +    desktopHeld.delete(desktopKey(site, a))
      const d = readDesktop(site)
      if (!d) return { why: notDesktop(site), kind: "unknown" }
-+    if (!sameAccount(d, a)) return { why: desktopChanged(site), kind: "unknown" }
++    if (!sameUidAndDomain(d, a)) return { why: desktopChanged(site), kind: "unknown" }
      if (d.access !== a.access) {
 -      desktopHeld.set(site.id + "|" + d.uid, d)
 +      desktopHeld.set(desktopKey(site, d), d)
@@ -73,7 +73,7 @@ index 1f3af40..8cbcc56 100644
        const now = await getAuth().catch(() => null)
 +      // A replacement account in the same native slot is not this request's
 +      // token rotation. Stop before retrying or saving a renewal over it.
-+      if (now?.type === "oauth" && now.source !== "desktop" && !sameAccount(now, a))
++      if (now?.type === "oauth" && now.source !== "desktop" && !sameUidAndDomain(now, a))
 +        throw new Error(`${site.name} account changed; sign in again for this account`)
        if (now?.type === "oauth" && now.source !== "desktop" && now.access && now.access !== began && now.access !== a.access) return now
      }

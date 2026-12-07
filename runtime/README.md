@@ -17,12 +17,14 @@ pinned host owns direct/LAN routing as well as forwarding. A proxy change takes 
 restarting LoongPass. PAC evaluation and SOCKS-only system settings require an
 HTTP proxy endpoint; this bridge does not implement either mechanism.
 
-The pinned WorkBuddy plugin keeps what a run learned of a chat's bytes for the
-next: the salt of its conversation ids and, as digests, the system prompts and
-models WorkBuddy answered in a moved shape. It names that state file
-`OPENCODE_WORKBUDDY_STATE`. LoongPass points it into the private runtime
-directory, beside `plugin-auth.json`, so an OpenCode or magpie run of the same
-plugin neither reads nor writes it. The file holds no credential.
+The pinned WorkBuddy plugin keeps what a run learned for the next in a
+state file: the salt of its conversation ids and, as digests, the system
+prompts and models WorkBuddy answered in a moved shape; and, per site, the
+models WorkBuddy said are offline and when it said so, which stay out of that
+site's model lists for a week or until one is answered again. It names that
+state file `OPENCODE_WORKBUDDY_STATE`. LoongPass points it into the private
+runtime directory, beside `plugin-auth.json`, so an OpenCode or magpie run of
+the same plugin neither reads nor writes it. The file holds no credential.
 
 A native model hook can report plan-restricted IDs and display names alongside its callable list. The TRAE adapter derives both from the same authenticated catalog and plan read. The host sends the restrictions to the desktop account snapshot separately, so only eligible models enter native routing or client discovery.
 
@@ -94,7 +96,7 @@ component; they are not duplicated as client or Dart protocol workarounds.
 | `workbuddy-renewal.patch` | Schedule renewal of browser-owned grants through the native host before an idle refresh grant is revoked. Remove when the provider and host expose the same renewal deadline. |
 | `zcode-desktop-owner.patch` | Admit a desktop paid key only when its official regional account ID matches the selected user. Older unbound grants require confirmation through official sign-in. Remove when upstream proves the same account ownership across cached profiles. |
 | `zcode-installed-device.patch` | Reuse the installed desktop device on first browser authorization. Remove when upstream reads that device on this path. |
-| `zcode-device-ownership.patch` | Match sign-ins under the native credential lock, bind browser and desktop grants to official devices, and reject conflicting active ownership. Revisit when upstream enforces equivalent binding rules. |
+| `zcode-device-ownership.patch` | Match sign-ins under the native credential lock, bind browser and desktop grants to official devices, and reject conflicting active ownership. A sign-in lands on the account the plugin says is the same one (`auth.same`, which WorkBuddy declares by uid and enterprise), however that account is named, and an account added twice before goes with it; the account a sign-in was started for (`again`) is kept first. Revisit when upstream enforces equivalent binding rules. |
 | `zcode-gift-units.patch` | Preserve the official gift unit, measured remaining amount and deadline. Remove when upstream keeps those fields and distinguishes a missing usage reading from zero. |
 | `zcode-account-limit.patch` | Preserve the established limit of two simultaneous accounts using the native package setting. Revisit when the official service publishes a supported account concurrency policy. |
 

@@ -1,6 +1,6 @@
 // Regression from the native routing trace and free-window contracts.
 import { expect, test } from 'bun:test';
-import { cp, mkdtemp, rm } from 'node:fs/promises';
+import { appendFile, cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -33,5 +33,42 @@ test('WorkBuddy preserves a routed reset when the saved account differs only in 
     expect(freeWindowOf(refused, 'another@example.invalid', now)).toBeNull();
   } finally {
     await rm(directory, { recursive:true, force:true });
+  }
+});
+
+// WorkBuddy 0.2.57 reads magpie's usage ledger once for every account and, when calls are appended,
+// reads on from where it stopped. The free window read that way must count the same absolute tokens
+// as the whole ledger, for each account.
+test('WorkBuddy counts the same free window from a ledger it reads on as from the whole ledger', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'loongpass-workbuddy-ledger-'));
+  try {
+    const runtime = process.env.LOONGPASS_USAGE_RUNTIME ?? resolve('runtime');
+    await cp(join(runtime, 'vendor/plugins/workbuddy'), join(directory, 'workbuddy'), { recursive: true });
+    const { _internal } = await import(pathToFileURL(join(directory, 'workbuddy/index.mjs')).href);
+    const ledger = join(directory, 'usage.jsonl');
+    const mine = 'ledger@example.invalid', theirs = 'other@example.invalid';
+    const t0 = Date.parse('2026-11-02T02:00:00Z'), now = t0 + 30 * 60_000;
+    const call = (minutes, tokens, account) => JSON.stringify({ provider: 'workbuddy-ai', providerAccount: account,
+      model: 'deepseek-v4.1-flash', t: new Date(t0 + minutes * 60_000).toISOString(), status: 200, in: tokens, cache_read: 0, out: 0 });
+    const windowOf = async (account) => {
+      const rows = await _internal.freeWindowRows(account, now, directory, {}, join(directory, 'nohome'));
+      return _internal.freeWindowOf(rows, account, now);
+    };
+    const { cap } = _internal.FREE_WINDOW_AI;
+    await writeFile(ledger, [call(0, 1000, mine), call(1, 2000, theirs), call(2, 3000, mine)].join('\n') + '\n');
+    const reads = { ..._internal.ledgerReads };
+    expect(await windowOf(mine)).toMatchObject({ amount: 4000, used: (100 * 4000) / cap, limit: cap, resetsAt: new Date(t0 + _internal.FREE_WINDOW_SPAN).toISOString() });
+    // The other account's window comes from the same read of the ledger.
+    expect(await windowOf(theirs)).toMatchObject({ amount: 2000, used: (100 * 2000) / cap });
+    expect(_internal.ledgerReads.count).toBe(reads.count + 1);
+    expect(_internal.ledgerReads.appended).toBe(reads.appended);
+    // Calls appended since are read on, and each window counts them exactly.
+    await appendFile(ledger, [call(3, 500, mine), call(4, 250, theirs)].join('\n') + '\n');
+    expect(await windowOf(mine)).toMatchObject({ amount: 4500, used: (100 * 4500) / cap });
+    expect(await windowOf(theirs)).toMatchObject({ amount: 2250, used: (100 * 2250) / cap });
+    expect(_internal.ledgerReads.count).toBe(reads.count + 1);
+    expect(_internal.ledgerReads.appended).toBe(reads.appended + 1);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
   }
 });

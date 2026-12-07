@@ -1,9 +1,9 @@
 # LoongPass display-only account plan metadata, using the existing native catalog read.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index dfaec2d..95a194c 100644
+index c36e782..40bce17 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -2568,6 +2568,10 @@ async function info(id, key, strict, limit, quiet, signal, refresh) {
+@@ -2609,6 +2609,10 @@ async function info(id, key, strict, limit, quiet, signal, refresh) {
        // still answering (DistantGuy on Discord).
        const why = next?.[Symbol.for("magpie.fellBackWhy")]
        if (out.fellBack) out.listError = (typeof why === "string" && why.trim()) || l.said || "the plugin couldn't get its vendor's list"
@@ -14,7 +14,7 @@ index dfaec2d..95a194c 100644
        out.models = Object.fromEntries(Object.entries(next ?? {}).map(([k, m]) => [k, hooked({ ...m, id: k, providerID: id })]))
        refusedLists.delete(k)
        listErrorsSaid.delete(`${h.spec}\n${id}\n${k}`)
-@@ -3069,6 +3073,7 @@ function rowOf(id, a, keys, stored, p, own) {
+@@ -3110,6 +3114,7 @@ function rowOf(id, a, keys, stored, p, own) {
        accountId: whoOf(stored[k]),
        hint: hintOf(stored[k]),
        models: own.length === 0 ? undefined : i === 0 ? ids(p) : own[i - 1]?.models ? ids(own[i - 1]) : undefined,
