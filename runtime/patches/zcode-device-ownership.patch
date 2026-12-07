@@ -1,6 +1,6 @@
 # Validate official device ownership inside the native credential transaction.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index d7b70d8..2dda2df 100644
+index 5accc30..7c60fcf 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
 @@ -1311,10 +1311,23 @@ function changeAuth(change) {
@@ -27,7 +27,7 @@ index d7b70d8..2dda2df 100644
          await writeAuth(all)
          noteAuth(all, true)
        }
-@@ -1330,13 +1343,46 @@ function changeAuth(change) {
+@@ -1330,13 +1343,57 @@ function changeAuth(change) {
    return run
  }
  
@@ -42,9 +42,10 @@ index d7b70d8..2dda2df 100644
 +  }
 +}
 +
-+async function setAuth(key, info, { expected, add = false, dedup = false } = {}) {
++async function setAuth(key, info, { expected, add = false, dedup = false, again = "" } = {}) {
 +  const provider = providerOf(key)
 +  let removed
++  const gone = []
    await changeAuth((all) => {
      if (expected !== undefined && JSON.stringify(all[key]) !== expected) throw new Error("the authorization target changed")
 +    if (add) key = freshKey(provider, all)
@@ -55,12 +56,18 @@ index d7b70d8..2dda2df 100644
 +    if (old && (!next || old.owner !== next.owner)) throw new Error(provider + "_authorization_target_changed")
 +    if (next) checkDeviceBinding(all, key, binding, next)
 +    if (dedup) {
-+      const other = matchingAccount(all, provider, key, info)
-+      if (other) {
-+        if (renamedBy(info, all[other]) && all[other].accountId) info = { ...info, accountId: all[other].accountId }
++      const found = matchingAccount(all, provider, key, info, again)
++      if (found) {
++        if (found.keepId) info = { ...info, accountId: all[found.key].accountId }
 +        if (all[key]) removed = key
 +        delete all[key]
-+        key = other
++        key = found.key
++        // added twice before: every other account the plugin says is this one goes with it
++        for (const other of accountsOf(all, provider)) {
++          if (other === key || found.same(info, all[other]) !== true) continue
++          delete all[other]
++          gone.push(other)
++        }
 +      }
 +    }
      all[key] = info
@@ -69,6 +76,10 @@ index d7b70d8..2dda2df 100644
 +    forgetAccount(removed)
 +    send({ event: "auth", provider, account: removed })
 +  }
++  for (const other of gone) {
++    forgetAccount(other)
++    send({ event: "auth", provider, account: other })
++  }
    forgetAccount(key)
 -  send({ event: "auth", provider: providerOf(key), account: key })
 +  send({ event: "auth", provider, account: key })
@@ -76,7 +87,7 @@ index d7b70d8..2dda2df 100644
  }
  
  async function removeAuth(key) {
-@@ -1378,8 +1424,7 @@ function accountKey(provider, account) {
+@@ -1378,8 +1435,7 @@ function accountKey(provider, account) {
  
  // freshKey is where a new sign-in to provider goes: its own id while that
  // is free.
@@ -86,7 +97,7 @@ index d7b70d8..2dda2df 100644
    if (!(provider in all)) return provider
    for (;;) {
      const k = provider + "#" + Math.random().toString(36).slice(2, 8)
-@@ -1433,38 +1478,16 @@ function renamedBy(now, was) {
+@@ -1433,82 +1489,43 @@ function renamedBy(now, was) {
    return !!uid && uidOf(was) === uid && whoOf(now) !== whoOf(was) && (whoOf(now) === uid || whoOf(was) === uid)
  }
  
@@ -96,55 +107,124 @@ index d7b70d8..2dda2df 100644
 -// replaces that one's and goes. It gives where it is kept. An account
 -// named another way before keeps its account id, which the user's name
 -// for it, its proxy and gateway keys are kept by.
--async function settle(provider, key) {
+-//
+-// A plugin that knows its vendor's own id for an account says which two
+-// sign-ins are one account (magpie's own hook, which OpenCode ignores):
+-//   auth.same(a, b) → true (one account), false (two), or undefined (the
+-//     rules above decide), a and b sign-ins as plugin-auth.json keeps them.
+-// An account its vendor names by something the person can change
+-// (WorkBuddy's nickname, which then names it by phone no more) was added
+-// again by its next sign-in under its new name, and the row the user
+-// signed in to again still said to sign in again (Yanzhongixuy on X). One
+-// the plugin says is the same keeps its account id, as a renamed one does,
+-// and other accounts it says are the same one (added twice before this)
+-// go with it: one account is one row.
+-//
+-// again is the account the sign-in was started for ("Sign in again" on its
+-// row): of the accounts this one is, it is the one kept. A sign-in that
+-// lands on another account never goes over it.
+-async function settle(provider, key, again = "") {
+-  const sameHook = auths().get(provider)?.auth?.same
+-  const same = (a, b) => {
+-    if (typeof sameHook !== "function") return undefined
++// sameAccount is the plugin's own word on whether two sign-ins are one
++// account (magpie's auth.same hook, which OpenCode ignores): true, false, or
++// undefined when it leaves it to the rules below. a and b are sign-ins as
++// plugin-auth.json keeps them.
++function sameAccountOf(provider) {
++  const hook = auths().get(provider)?.auth?.same
++  return (a, b) => {
++    if (typeof hook !== "function") return undefined
+     try {
+-      const r = sameHook(a, b)
++      const r = hook(a, b)
+       return typeof r === "boolean" ? r : undefined
+     } catch {
+       return undefined
+     }
+   }
+-  let gone = []
 -  const k = await changeAuth((all) => {
+-    gone = []
 -    const now = all[key]
 -    if (!now) return false
 -    const who = whoOf(now)
 -    const secret = secretOf(now)
--    for (const k of accountsOf(all, provider)) {
--      if (k === key) continue
+-    const keys = accountsOf(all, provider).filter((k) => k !== key)
+-    if (again && keys.includes(again)) keys.sort((a, b) => (a === again ? -1 : b === again ? 1 : 0))
+-    let into = ""
+-    for (const k of keys) {
 -      const was = all[k]
+-      const told = same(now, was)
+-      if (into) {
+-        // added twice before: the plugin says it is this account too
+-        if (told === true) {
+-          delete all[k]
+-          gone.push(k)
+-        }
+-        continue
+-      }
 -      const other = uidOf(now) && uidOf(was) && uidOf(now) !== uidOf(was)
 -      const renamed = renamedBy(now, was)
--      if ((who && whoOf(was) === who && !other) || renamed || (!who && !whoOf(was) && secret && secretOf(was) === secret)) {
--        all[k] = renamed && typeof was.accountId === "string" && was.accountId ? { ...now, accountId: was.accountId } : now
--        delete all[key]
--        return k
--      }
+-      const match = told ?? ((who && whoOf(was) === who && !other) || renamed || (!who && !whoOf(was) && secret && secretOf(was) === secret))
+-      if (!match) continue
+-      const keepName = (renamed || told === true) && typeof was.accountId === "string" && was.accountId
+-      all[k] = keepName ? { ...now, accountId: was.accountId } : now
+-      delete all[key]
+-      into = k
 -    }
--    return false
+-    return into || false
 -  })
 -  if (k) {
 -    forgetAccount(k)
 -    forgetAccount(key)
 -    send({ event: "auth", provider, account: k })
+-    for (const g of gone) {
+-      forgetAccount(g)
+-      send({ event: "auth", provider, account: g })
+-    }
 -    return k
++}
++
 +// Match sign-ins by the same native identity rules under the write lock so
 +// overlapping callbacks cannot overwrite a slot chosen by another sign-in.
-+function matchingAccount(all, provider, key, now) {
++// What the plugin says of two sign-ins comes first: one it says is the same
++// account matches however each is named, and two it says are different do
++// not. again is the account the sign-in was started for ("Sign in again" on
++// its row): of the accounts this one is, it is the one kept.
++function matchingAccount(all, provider, key, now, again = "") {
++  const same = sameAccountOf(provider)
 +  const who = whoOf(now), secret = secretOf(now)
-+  for (const k of accountsOf(all, provider)) {
-+    if (k === key) continue
++  const keys = accountsOf(all, provider).filter((k) => k !== key)
++  if (again && keys.includes(again)) keys.sort((a, b) => (a === again ? -1 : b === again ? 1 : 0))
++  for (const k of keys) {
 +    const was = all[k]
 +    const other = uidOf(now) && uidOf(was) && uidOf(now) !== uidOf(was)
-+    if ((who && whoOf(was) === who && !other) || renamedBy(now, was) || (!who && !whoOf(was) && secret && secretOf(was) === secret)) return k
++    const told = same(now, was)
++    const renamed = renamedBy(now, was)
++    const match = told ?? ((who && whoOf(was) === who && !other) || renamed || (!who && !whoOf(was) && secret && secretOf(was) === secret))
++    if (!match) continue
++    return { key: k, same, keepId: (renamed || told === true) && typeof was.accountId === "string" && !!was.accountId }
    }
 -  return key
  }
  
  // ---- the client plugins are given --------------------------------------------
-@@ -3139,18 +3162,19 @@ function validate(provider, index, key, value) {
+@@ -3186,20 +3203,21 @@ function validate(provider, index, key, value) {
  // save keeps a successful sign-in as OpenCode's CLI does, at key (or, for
  // a sign-in the plugin says is another provider's, a new account of
- // that one). It gives the provider and where the account is kept.
--async function save(provider, key, result, inputs, apiKey, method, accountId, expected) {
-+async function save(provider, key, result, inputs, apiKey, method, accountId, expected, add = true) {
+ // that one). It gives the provider and where the account is kept. again is
+-// the account the sign-in was started for, which settle keeps when the
+-// sign-in is that account.
+-async function save(provider, key, result, inputs, apiKey, method, again = "", accountId, expected) {
++// the account the sign-in was started for, which is kept when the sign-in is
++// that account.
++async function save(provider, key, result, inputs, apiKey, method, again = "", accountId, expected, add = true) {
    const id = result.provider ?? provider
    if (expected !== undefined && id !== provider) throw new Error("the authorization provider changed")
 -  if (id !== provider) key = freshKey(id)
 +  if (id !== provider) key = id
-+  const options = { expected, add: (id !== provider || add) && auths().get(id)?.auth?.single !== true, dedup: expected === undefined }
++  const options = { expected, add: (id !== provider || add) && auths().get(id)?.auth?.single !== true, dedup: expected === undefined, again: id === provider ? again : "" }
    if ("refresh" in result) {
      const { type: _t, provider: _p, refresh, access, expires, ...extra } = result
 -    await setAuth(key, { type: "oauth", refresh, access, expires, ...extra }, expected)
@@ -154,36 +234,46 @@ index d7b70d8..2dda2df 100644
 -    await setAuth(key, { type: "api", key: result.key ?? apiKey, ...(accountId ? { accountId } : {}), ...(Object.keys(md).length ? { metadata: md } : {}) }, expected)
 +    key = await setAuth(key, { type: "api", key: result.key ?? apiKey, ...(accountId ? { accountId } : {}), ...(Object.keys(md).length ? { metadata: md } : {}) }, options)
    }
--  return { provider: id, account: expected === undefined ? await settle(id, key) : key }
+-  return { provider: id, account: expected === undefined ? await settle(id, key, id === provider ? again : "") : key }
 +  return { provider: id, account: key }
  }
  
  // plainAnswers are the answers to an "api" method's questions that the
-@@ -3216,7 +3240,7 @@ async function authorize({ provider, method, inputs, account, proxy, context },
+@@ -3247,8 +3265,7 @@ let nextSession = 1
+ //
+ // again is the account a sign-in is started for from its row ("Sign in
+ // again", `magpie plugin login --account`): the sign-in still goes to a new
+-// account (account "new"), and settle keeps it there only when it is that
+-// account.
++// account (account "new"), and is kept there only when it is that account.
+ async function authorize({ provider, method, inputs, account, again, proxy, context }, signal) {
+   const auth = authOf(provider)
+   const targeted = account && account !== "new" && typeof auth.reauthorize === "function"
+@@ -3276,7 +3293,7 @@ async function authorize({ provider, method, inputs, account, again, proxy, cont
    if (a?.type === "failed") return failed(a)
    if (typeof a?.callback !== "function") return { ok: false, error: `${provider}'s sign-in gave nothing to finish it with` }
    const session = String(nextSession++)
--  sessions.set(session, { provider, key, a, inputs, expected, proxy: proxy ?? "" })
-+  sessions.set(session, { provider, key, a, inputs, expected, add: !account || account === "new", proxy: proxy ?? "" })
+-  sessions.set(session, { provider, key, a, inputs, expected, proxy: proxy ?? "", again: againOf(provider, again) })
++  sessions.set(session, { provider, key, a, inputs, expected, add: !account || account === "new", proxy: proxy ?? "", again: againOf(provider, again) })
    // opened (not OpenCode's) is a page the plugin's own CLI opened already:
    // Grok Build's `grok login` opens it on macOS and Windows, and magpie's
    // opening it too showed it twice (andyfmyth on X)
-@@ -3250,7 +3274,7 @@ async function callback({ session, code }, signal) {
+@@ -3310,7 +3327,7 @@ async function callback({ session, code }, signal) {
    if (!r || r.type !== "success") return failed(r)
    const kept = keptAs(r)
    if (!kept) return { ok: false, error: `${s.provider}'s sign-in gave nothing to keep` }
--  return { ok: true, ...(await save(s.provider, s.key, kept, undefined, undefined, undefined, undefined, s.expected)) }
-+  return { ok: true, ...(await save(s.provider, s.key, kept, undefined, undefined, undefined, undefined, s.expected, s.add)) }
+-  return { ok: true, ...(await save(s.provider, s.key, kept, undefined, undefined, undefined, s.again, undefined, s.expected)) }
++  return { ok: true, ...(await save(s.provider, s.key, kept, undefined, undefined, undefined, s.again, undefined, s.expected, s.add)) }
  }
  
  // keptAs is an OAuth callback's success r as save keeps it. save keeps an
-@@ -3364,15 +3388,15 @@ async function apiKey({ provider, method, inputs, key, account, accountId, proxy
-   const at = signInKey(provider, account)
+@@ -3425,15 +3442,15 @@ async function apiKey({ provider, method, inputs, key, account, accountId, again
+   const to = againOf(provider, again)
    if (typeof m.authorize !== "function") {
      const md = inputs && Object.keys(inputs).length ? { metadata: inputs } : {}
 -    await setAuth(at, { type: "api", key, ...(accountId ? { accountId } : {}), ...md })
--    return { ok: true, provider, account: await settle(provider, at) }
-+    const saved = await setAuth(at, { type: "api", key, ...(accountId ? { accountId } : {}), ...md }, { add: (!account || account === "new") && authOf(provider).single !== true, dedup: true })
+-    return { ok: true, provider, account: await settle(provider, at, to) }
++    const saved = await setAuth(at, { type: "api", key, ...(accountId ? { accountId } : {}), ...md }, { add: (!account || account === "new") && authOf(provider).single !== true, dedup: true, again: to })
 +    return { ok: true, provider, account: saved }
    }
    const r = await signingIn(signal, proxy ?? "", provider, at, () => m.authorize(inputs ?? {}, { signal }))
@@ -191,12 +281,12 @@ index d7b70d8..2dda2df 100644
    if (!r || r.type !== "success") return failed(r)
    // nothing to keep: no key typed, and the plugin's authorize gave none
    if (!("key" in r) && !("refresh" in r) && !key) return { ok: false, error: `${provider}'s sign-in gave no key` }
--  return { ok: true, ...(await save(provider, at, r, inputs, key, method, accountId)) }
-+  return { ok: true, ...(await save(provider, at, r, inputs, key, method, accountId, undefined, !account || account === "new")) }
+-  return { ok: true, ...(await save(provider, at, r, inputs, key, method, to, accountId)) }
++  return { ok: true, ...(await save(provider, at, r, inputs, key, method, to, accountId, undefined, !account || account === "new")) }
  }
  
  // ---- renewing a sign-in ------------------------------------------------------
-@@ -3966,6 +3990,11 @@ async function checkinOf(provider, account, expectedScope) {
+@@ -4027,6 +4044,11 @@ async function checkinOf(provider, account, expectedScope) {
    if (!readAuth()[key]) throw new Error("not signed in")
    await fresh(provider, key)
    const p = await infoOf(provider, key)
@@ -208,7 +298,7 @@ index d7b70d8..2dda2df 100644
    const r = (await inScope(provider, key, () => a.checkin(async () => authCopy(key), JSON.parse(JSON.stringify(p)), { expectedScope }))) ?? {}
    const num = (v) => (typeof v === "number" && isFinite(v) ? Math.max(0, v) : 0)
    // An absent or invalid receipt amount is unknown, never zero credits.
-@@ -4324,9 +4353,7 @@ const handlers = {
+@@ -4385,9 +4407,7 @@ const handlers = {
        await setAuth(p.key, p.auth)
        return { account: p.key }
      }

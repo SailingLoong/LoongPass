@@ -295,20 +295,39 @@ test('ZCode desktop follows same-account renewed credentials after a label chang
   expect(results[2]).toEqual({ apiKey: 'initial.secret', baseURL: 'https://open.bigmodel.cn/api/anthropic/v1' });
 });
 
-async function nativeHost(run) {
+// extra are further synthetic providers beside Loomy and ZCode: { provider, same }, where same says
+// the plugin tells which two of its sign-ins are one account (auth.same), as WorkBuddy's does by the
+// vendor's uid and enterprise. events are the host's account events.
+async function nativeHost(run, extra = []) {
   const directory = await mkdtemp(join(temporary, 'host-'));
+  const method = `methods: [{ type: 'oauth', label: 'Synthetic', prompts: [{type: 'text', key: 'result'}], authorize: async inputs => ({ method: 'auto', callback: async () => inputs.result }) }]`;
   const fixture = join(directory, 'auth.mjs');
-  await writeFile(fixture, `export const Synthetic = async (_, options) => ({ auth: { provider: options.provider, methods: [{ type: 'oauth', label: 'Synthetic', prompts: [{type: 'text', key: 'result'}], authorize: async inputs => ({ method: 'auto', callback: async () => inputs.result }) }] } });`);
+  await writeFile(fixture, `export const Synthetic = async (_, options) => ({ auth: { provider: options.provider, ${method} } });`);
+  const plugins = ['loomy', 'zcode'].map(provider => ({ spec: `synthetic-${provider}`, target: fixture, options: { provider } }));
+  if (extra.some(item => item.same)) {
+    const knowing = join(directory, 'same.mjs');
+    await writeFile(knowing, `export const Synthetic = async (_, options) => ({ auth: { provider: options.provider,
+      same: (a, b) => typeof a?.uid === 'string' && typeof b?.uid === 'string' ? a.uid === b.uid && a.enterpriseId === b.enterpriseId : undefined,
+      ${method} } });`);
+  }
+  for (const item of extra) {
+    const target = join(directory, item.same ? 'same.mjs' : 'auth.mjs');
+    plugins.push({ spec: `synthetic-${item.provider}`, target, options: { provider: item.provider } });
+  }
   const entry = join(directory, 'host.mjs');
   await writeFile(entry, `globalThis.fetch = async () => { throw new Error('Network forbidden'); }; await import(${JSON.stringify(pathToFileURL(join(runtime, 'vendor/magpie/host.js')).href)});`);
   const child = spawn(process.execPath, [entry], { cwd: directory, env: { ...process.env, HOME: directory, USERPROFILE: directory }, stdio: ['pipe', 'pipe', 'pipe'] });
   const pending = new Map();
   const lines = createInterface({ input: child.stdout });
   let next = 0, errors = '';
+  const events = [];
   child.stderr.on('data', chunk => { errors += chunk; });
   lines.on('line', line => {
     const message = JSON.parse(line), finish = pending.get(message.id);
-    if (!finish) return;
+    if (!finish) {
+      if (message.event === 'auth') events.push(message);
+      return;
+    }
     pending.delete(message.id);
     clearTimeout(finish.timeout);
     if (message.error) finish.reject(new Error(message.error.message)); else finish.resolve(message.result);
@@ -322,13 +341,13 @@ async function nativeHost(run) {
   });
   const authPath = join(directory, 'plugin-auth.json');
   try {
-    const initialized = await rpc('init', { directory, authPath, plugins: ['loomy', 'zcode'].map(provider => ({ spec: `synthetic-${provider}`, target: fixture, options: { provider } })) });
+    const initialized = await rpc('init', { directory, authPath, plugins });
     expect(initialized.plugins.every(plugin => !plugin.error)).toBe(true);
     const signIn = async (provider, result) => {
       const start = await rpc('authorize', { provider, method: 0, inputs: { result } });
       return rpc('callback', { session: start.session });
     };
-    await run({ rpc, signIn, saved: async () => JSON.parse(await readFile(authPath, 'utf8')) });
+    await run({ rpc, signIn, events, saved: async () => JSON.parse(await readFile(authPath, 'utf8')) });
   } finally {
     child.stdin.end();
     const kill = setTimeout(() => child.kill(), 1500);
@@ -372,4 +391,33 @@ test('native host reuses canonical migrated ZCode slot and isolates equal UID/em
     expect(all[other.account]).toMatchObject({ accountId: 'zai:shared-uid', uid: 'shared-uid', access: jwt });
     expect(all['loomy#unrelated']).toEqual(untouched);
   });
+}, 10000);
+
+test('native host keeps one account for the sign-ins the plugin says are one, and tells of the ones it lets go', async () => {
+  const who = { uid: 'uid-1', enterpriseId: 'team-1', accountId: 'Nickname', name: 'Nickname' };
+  const named = { type: 'success', ...who };
+  // Added twice before this rule: the same account under two keys.
+  const stale = { type: 'oauth', ...who, access: 'stale', refresh: '', expires: 0 };
+  await nativeHost(async ({ rpc, signIn, saved, events }) => {
+    for (const key of ['twin#old', 'twin#older']) expect(await rpc('import', { provider: 'twin', key, auth: stale })).toEqual({ account: key });
+    expect(await signIn('twin', { ...named, access: 'first' })).toMatchObject({ ok: true, account: 'twin#old' });
+    expect(Object.keys(await saved())).toEqual(['twin#old']);
+    // LoongPass lists its accounts again on an auth event, as it does for a sign-in or a sign-out.
+    expect(events).toContainEqual({ event: 'auth', provider: 'twin', account: 'twin#older' });
+    // Renamed by its vendor since: named by its phone, which is neither its old name nor its uid.
+    expect(await signIn('twin', { ...named, accountId: '13800001234', name: '13800001234', access: 'second' })).toMatchObject({ ok: true, account: 'twin#old' });
+    // The same person's other enterprise is another account, whatever it is named.
+    const seat = await signIn('twin', { ...named, enterpriseId: 'team-2', access: 'third' });
+    expect(seat.account).not.toBe('twin#old');
+    // A plugin that says nothing of its sign-ins leaves the renamed one apart.
+    const one = await signIn('plain', { ...named, access: 'one' });
+    const two = await signIn('plain', { ...named, accountId: '13800001234', name: '13800001234', access: 'two' });
+    expect(two.account).not.toBe(one.account);
+    const all = await saved();
+    expect(Object.keys(all).sort()).toEqual([seat.account, one.account, two.account, 'twin#old'].sort());
+    expect(all[one.account]).toMatchObject({ access: 'one' });
+    expect(all[two.account]).toMatchObject({ access: 'two' });
+    // The account keeps the id it had, and holds the latest sign-in.
+    expect(all['twin#old']).toMatchObject({ uid: 'uid-1', enterpriseId: 'team-1', accountId: 'Nickname', access: 'second' });
+  }, [{ provider: 'twin', same: true }, { provider: 'plain' }]);
 }, 10000);

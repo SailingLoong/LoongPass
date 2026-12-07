@@ -1,9 +1,9 @@
 # Signed-in account profile hooks for the pinned native host and providers.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index ac09cb1..dfaec2d 100644
+index c3345d9..c36e782 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -3040,6 +3040,7 @@ function rowOf(id, a, keys, stored, p, own) {
+@@ -3081,6 +3081,7 @@ function rowOf(id, a, keys, stored, p, own) {
      calls: typeof a.auth.calls === "function",
      actions: typeof a.auth.action === "function",
      reauthorize: typeof a.auth.reauthorize === "function",
@@ -11,7 +11,7 @@ index ac09cb1..dfaec2d 100644
      rewardContext: typeof a.auth.rewardContext === "function",
      checkinStatus: typeof a.auth.checkinStatus === "function",
      // its sign-ins are renewed in the background as they come due, so
-@@ -3954,6 +3955,26 @@ async function actionOf(provider, account, id, signal) {
+@@ -4008,6 +4009,26 @@ async function actionOf(provider, account, id, signal) {
  
  // ---- check-in ----------------------------------------------------------------
  
@@ -38,7 +38,7 @@ index ac09cb1..dfaec2d 100644
  // checkin presses the vendor's daily check-in (签到) for the account at key,
  // as the plugin's auth.checkin does it (magpie's own hook, which OpenCode
  // ignores; Lemon on Discord: 签到 belongs in the plugins):
-@@ -4345,6 +4366,7 @@ const handlers = {
+@@ -4399,6 +4420,7 @@ const handlers = {
    calls,
    action,
    checkinStatus,
@@ -94,13 +94,13 @@ index 367d015..6b1e926 100644
        checkin: (getAuth) => checkin(getAuth),
        ...(site.checkin ? { checkinStatus: (getAuth) => checkin(getAuth, true) } : {}),
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index 80bd5b8..02935f7 100644
+index 638f72d..120df7e 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -5841,6 +5841,16 @@ function makePlugin(site) {
-     },
-     auth: {
-       provider: site.id,
+@@ -6214,6 +6214,16 @@ function makePlugin(site) {
+       // its new name, beside its own row (Yanzhongixuy on X: "31" beside
+       // 17100571056, which still said to sign in again).
+       same: sameAccount,
 +      async accountProfile(auth) {
 +        // A desktop-reference grant holds no token of its own.
 +        if (!auth.access) return null

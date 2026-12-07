@@ -1,9 +1,9 @@
 # Carry native provider batch evidence and dated debit totals into the local usage snapshot.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index bd510e9..6da809f 100644
+index 5598b83..484d888 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -3821,7 +3821,16 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
+@@ -3875,7 +3875,16 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
    const num = (v) => (typeof v === "number" && isFinite(v) ? v : 0)
    const quantity = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null) // null: unknown, not zero
    const ids = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : [])
@@ -20,7 +20,7 @@ index bd510e9..6da809f 100644
      plan: text(u.plan),
      until: when(u.until),
      renew: u.renew === "auto" || u.renew === "off" ? u.renew : "",
-@@ -3857,7 +3866,7 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
+@@ -3911,7 +3920,7 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
        family: text(w?.family),
        pool: text(w?.pool),
        aside: !!w?.aside,
@@ -311,10 +311,10 @@ index 5d8e83e..367d015 100644
    let limit = 0
    let used = 0
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index 179f9d0..80bd5b8 100644
+index 5a316d9..638f72d 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -4782,6 +4782,30 @@ function endOf(p) {
+@@ -5138,6 +5138,30 @@ function endOf(p) {
    return 0
  }
  
@@ -345,7 +345,7 @@ index 179f9d0..80bd5b8 100644
  // runsOutOf is the soonest moment credits left in one of the account's
  // packages are lost, and how many (cdredfox on X): smart routing spends
  // the account whose credits expire first. Only packages the summary
-@@ -6175,6 +6199,7 @@ function makePlugin(site) {
+@@ -6564,6 +6588,7 @@ function makePlugin(site) {
            if (credits) {
              try {
                const packages = await packagesOf(site, a)
