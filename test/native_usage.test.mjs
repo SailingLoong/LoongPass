@@ -14,7 +14,7 @@ const realFetch = globalThis.fetch;
 const noNetwork = async () => { throw new Error('Network forbidden in native usage tests'); };
 const future = Date.UTC(2100, 0, 1);
 const auth = { type: 'oauth', uid: 'synthetic', accountId: 'synthetic', access: 'fake', refresh: '', expires: 0 };
-let temporary, packages, mini, trae, LoomyAuthPlugin, TraeCNAuthPlugin;
+let temporary, packages, mini, trae, MiniMaxCodeAuthPlugin, LoomyAuthPlugin, TraeCNAuthPlugin;
 beforeAll(async () => {
   globalThis.fetch = noNetwork;
   temporary = await mkdtemp(join(tmpdir(), 'loongpass-native-usage-'));
@@ -23,7 +23,7 @@ beforeAll(async () => {
   for (const name of ['minimax', 'trae', 'loomy']) {
     await cp(join(runtime, 'vendor/plugins', name), join(packages, name), { recursive: true });
   }
-  ({ _internal: mini } = await import(pathToFileURL(join(packages, 'minimax/index.mjs')).href));
+  ({ MiniMaxCodeAuthPlugin, _internal: mini } = await import(pathToFileURL(join(packages, 'minimax/index.mjs')).href));
   ({ LoomyAuthPlugin } = await import(pathToFileURL(join(packages, 'loomy/index.mjs')).href));
   ({ TraeCNAuthPlugin, _internal: trae } = await import(pathToFileURL(join(packages, 'trae/index.mjs')).href));
 });
@@ -59,6 +59,32 @@ test('MiniMax sums every remaining batch at the same earliest expiry', () => {
   expect(window.limit).toBe(160.25);
   expect(window.limit - window.amount).toBe(108.6875);
   expect(window.runsOutAt).toBe('2100-01-01T00:00:00.000Z');
+});
+
+test('MiniMax M4 keeps verified context and output limits over advertised model config', async () => {
+  globalThis.fetch = async (input) => {
+    expect(new URL(String(input)).pathname).toBe('/mavis/api/v1/models');
+    return Response.json({
+      providers: [{
+        providerId: 'minimax',
+        config: {
+          models: {
+            'MiniMax-M4': {
+              name: 'MiniMax-M4',
+              limit: { context: 400000, output: 128000 },
+              modalities: { input: ['text', 'image'] },
+            },
+          },
+        },
+      }],
+    });
+  };
+  const hooks = await MiniMaxCodeAuthPlugin({ magpie: true });
+  const models = await hooks.provider.models(
+    { id: 'minimax-code', models: {} },
+    { auth: { ...auth, expires: future } },
+  );
+  expect(models['MiniMax-M4'].limit).toEqual({ context: 1048536, output: 262144 });
 });
 
 test('TRAE CN public usage retains exact credits, not two-decimal amounts', async () => {

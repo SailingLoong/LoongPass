@@ -1,8 +1,8 @@
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 428cd14..321bb61 100644
+index d4eef05..10005cd 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -3319,7 +3319,9 @@ async function authorize({ provider, method, inputs, account, again, proxy, cont
+@@ -3367,7 +3367,9 @@ async function authorize({ provider, method, inputs, account, again, proxy, cont
    // opened (not OpenCode's) is a page the plugin's own CLI opened already:
    // Grok Build's `grok login` opens it on macOS and Windows, and magpie's
    // opening it too showed it twice (andyfmyth on X)
@@ -14,7 +14,7 @@ index 428cd14..321bb61 100644
  
  // failed is a sign-in's failure, with why, where the plugin tells it
 diff --git a/runtime/vendor/plugins/minimax/index.mjs b/runtime/vendor/plugins/minimax/index.mjs
-index 70e9108..382f179 100644
+index dcaa34a..235197d 100644
 --- a/runtime/vendor/plugins/minimax/index.mjs
 +++ b/runtime/vendor/plugins/minimax/index.mjs
 @@ -23,7 +23,7 @@ const AUDIENCE = "agent-backend"
@@ -26,7 +26,7 @@ index 70e9108..382f179 100644
  const KEEP_RENEWED_MS = 30 * 24 * 3600 * 1000 // how long a refresh's result answers for the token it spent
  const SIGN_SECRET = "I*7Cf%WZ#S&%1RlZJ&C2" // MiniMax Code's request signing (x-signature)
  const NPM = "@ai-sdk/anthropic"
-@@ -368,8 +368,10 @@ async function startDevice(site) {
+@@ -379,8 +379,10 @@ async function startDevice(site) {
    // end that may be an at-ms, an interval in ms
    const byUser = !deviceCode && !!userCode && expiredIn !== undefined
    const uri = str(b, "verification_uri") ?? str(b, "verification_url")
@@ -39,7 +39,7 @@ index 70e9108..382f179 100644
    const interval = pos(b, "interval")
    if (!(deviceCode ?? (byUser ? userCode : undefined)) || !userCode || !uri) throw new OAuthError("invalid_device_authorization_response")
    return {
-@@ -377,7 +379,7 @@ async function startDevice(site) {
+@@ -388,7 +390,7 @@ async function startDevice(site) {
      userCode,
      poll: byUser ? { user_code: userCode } : { device_code: deviceCode },
      url: str(b, "verification_uri_complete") ?? uri,
@@ -48,7 +48,7 @@ index 70e9108..382f179 100644
      intervalMs: byUser && interval !== undefined ? interval : (interval ?? 5) * 1000,
    }
  }
-@@ -1459,6 +1461,7 @@ function makePlugin(site) {
+@@ -1518,6 +1520,7 @@ function makePlugin(site) {
                const d = await startDevice(site)
                return {
                  url: d.url,
@@ -56,7 +56,7 @@ index 70e9108..382f179 100644
                  instructions: `Sign in to ${site.name} in the browser and confirm the code ${d.userCode}; this finishes by itself.`,
                  method: "auto",
                  async callback() {
-@@ -1481,6 +1484,7 @@ function makePlugin(site) {
+@@ -1540,6 +1543,7 @@ function makePlugin(site) {
                        ...(who.name ? { name: who.name } : {}),
                      }
                    } catch (e) {
@@ -78,7 +78,7 @@ index 26c98a7..7c18065 100644
  const LEAD_MS = 10 * 60 * 1000 // and this close, magpie renews it ahead of time (auth.refresh)
  const DAY = 24 * 3600 * 1000
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index 120df7e..a83eb4d 100644
+index 628bdbe..66d9aa9 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
 @@ -18,7 +18,7 @@ import { createGunzip, gzipSync } from "node:zlib"

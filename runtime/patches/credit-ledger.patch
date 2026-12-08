@@ -1,9 +1,9 @@
 # Carry native provider batch evidence and dated debit totals into the local usage snapshot.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 5598b83..484d888 100644
+index d8837c4..1588439 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -3875,7 +3875,16 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
+@@ -3977,7 +3977,16 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
    const num = (v) => (typeof v === "number" && isFinite(v) ? v : 0)
    const quantity = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null) // null: unknown, not zero
    const ids = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : [])
@@ -20,7 +20,7 @@ index 5598b83..484d888 100644
      plan: text(u.plan),
      until: when(u.until),
      renew: u.renew === "auto" || u.renew === "off" ? u.renew : "",
-@@ -3911,7 +3920,7 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
+@@ -4013,7 +4022,7 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
        family: text(w?.family),
        pool: text(w?.pool),
        aside: !!w?.aside,
@@ -180,10 +180,10 @@ index 8df45b4..3eaadd9 100644
    businessRefusal,
    ID,
 diff --git a/runtime/vendor/plugins/minimax/index.mjs b/runtime/vendor/plugins/minimax/index.mjs
-index b7c942a..c2cafc3 100644
+index 2aef10e..bbac3f1 100644
 --- a/runtime/vendor/plugins/minimax/index.mjs
 +++ b/runtime/vendor/plugins/minimax/index.mjs
-@@ -879,8 +879,7 @@ function amountOf(v, clampNegative = false) {
+@@ -890,8 +890,7 @@ function amountOf(v, clampNegative = false) {
  
  // ledgerBatches is the batches of every page, or null when the list
  // couldn't be read whole: a part of the ledger would tell a wrong share.
@@ -193,7 +193,7 @@ index b7c942a..c2cafc3 100644
    for (let page = 1; page <= LEDGER_PAGES; page++) {
      const env = await accountCall(site, "/minimax-cloud/api/v1/credit/details", {
        access, userID, origin: site.agent,
-@@ -894,6 +893,30 @@ async function ledgerBatches(site, access, userID) {
+@@ -905,6 +904,30 @@ async function ledgerBatches(site, access, userID) {
    return null
  }
  
@@ -224,7 +224,7 @@ index b7c942a..c2cafc3 100644
  // creditsWindow is the batches not yet expired as one window: what they
  // granted, what of it is used, and when the soonest of them runs out. None
  // when no batch is live or a batch can't be read.
-@@ -1384,16 +1407,18 @@ function makePlugin(site) {
+@@ -1443,16 +1466,18 @@ function makePlugin(site) {
                ])
              }
              const resets = resetsOf(cards)
@@ -244,7 +244,7 @@ index b7c942a..c2cafc3 100644
                ...(resets ? { resets } : {}),
                // magpie shows the button and runs it on the user's click (action)
                ...(resets && magpie?.cardActions ? { actions: [RESET_ACTION] } : {}),
-@@ -1664,4 +1689,4 @@ export const MiniMaxCodeAuthPlugin = makePlugin(SITES["minimax-code"])
+@@ -1723,4 +1748,4 @@ export const MiniMaxCodeAuthPlugin = makePlugin(SITES["minimax-code"])
  export const MiniMaxCodeGlobalAuthPlugin = makePlugin(SITES["minimax-code-global"])
  
  // for tests
@@ -311,10 +311,10 @@ index 5d8e83e..367d015 100644
    let limit = 0
    let used = 0
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index 5a316d9..638f72d 100644
+index fdf8d09..9e0b56f 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -5138,6 +5138,30 @@ function endOf(p) {
+@@ -5210,6 +5210,30 @@ function endOf(p) {
    return 0
  }
  
@@ -345,7 +345,7 @@ index 5a316d9..638f72d 100644
  // runsOutOf is the soonest moment credits left in one of the account's
  // packages are lost, and how many (cdredfox on X): smart routing spends
  // the account whose credits expire first. Only packages the summary
-@@ -6564,6 +6588,7 @@ function makePlugin(site) {
+@@ -6636,6 +6660,7 @@ function makePlugin(site) {
            if (credits) {
              try {
                const packages = await packagesOf(site, a)

@@ -1,9 +1,9 @@
 # Signed-in account profile hooks for the pinned native host and providers.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index c3345d9..c36e782 100644
+index 3a493d6..eb88751 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -3081,6 +3081,7 @@ function rowOf(id, a, keys, stored, p, own) {
+@@ -3129,6 +3129,7 @@ function rowOf(id, a, keys, stored, p, own) {
      calls: typeof a.auth.calls === "function",
      actions: typeof a.auth.action === "function",
      reauthorize: typeof a.auth.reauthorize === "function",
@@ -11,7 +11,7 @@ index c3345d9..c36e782 100644
      rewardContext: typeof a.auth.rewardContext === "function",
      checkinStatus: typeof a.auth.checkinStatus === "function",
      // its sign-ins are renewed in the background as they come due, so
-@@ -4008,6 +4009,26 @@ async function actionOf(provider, account, id, signal) {
+@@ -4110,6 +4111,26 @@ async function actionOf(provider, account, id, signal) {
  
  // ---- check-in ----------------------------------------------------------------
  
@@ -38,7 +38,7 @@ index c3345d9..c36e782 100644
  // checkin presses the vendor's daily check-in (签到) for the account at key,
  // as the plugin's auth.checkin does it (magpie's own hook, which OpenCode
  // ignores; Lemon on Discord: 签到 belongs in the plugins):
-@@ -4399,6 +4420,7 @@ const handlers = {
+@@ -4506,6 +4527,7 @@ const handlers = {
    calls,
    action,
    checkinStatus,
@@ -47,10 +47,10 @@ index c3345d9..c36e782 100644
    // setOptions takes the user's option values over, as init did: the
    // plugin reads them when it next asks (#2038)
 diff --git a/runtime/vendor/plugins/minimax/index.mjs b/runtime/vendor/plugins/minimax/index.mjs
-index c2cafc3..70e9108 100644
+index bbac3f1..dcaa34a 100644
 --- a/runtime/vendor/plugins/minimax/index.mjs
 +++ b/runtime/vendor/plugins/minimax/index.mjs
-@@ -572,7 +572,7 @@ async function identity(site, access) {
+@@ -583,7 +583,7 @@ async function identity(site, access) {
    const id = str(u, "realUserID") ?? str(u, "real_user_id")
    if (!id) throw new Error("account: no user id in the reply")
    const first = (...ks) => ks.map((k) => str(u, k)).find(Boolean)
@@ -59,7 +59,7 @@ index c2cafc3..70e9108 100644
  }
  
  // membershipOf reads a membership answer (or a workspace) as mcode does.
-@@ -1288,6 +1288,10 @@ function makePlugin(site) {
+@@ -1347,6 +1347,10 @@ function makePlugin(site) {
        },
        auth: {
          provider: site.id,
@@ -94,10 +94,10 @@ index 367d015..6b1e926 100644
        checkin: (getAuth) => checkin(getAuth),
        ...(site.checkin ? { checkinStatus: (getAuth) => checkin(getAuth, true) } : {}),
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index 638f72d..120df7e 100644
+index 9e0b56f..628bdbe 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -6214,6 +6214,16 @@ function makePlugin(site) {
+@@ -6286,6 +6286,16 @@ function makePlugin(site) {
        // its new name, beside its own row (Yanzhongixuy on X: "31" beside
        // 17100571056, which still said to sign in again).
        same: sameAccount,
