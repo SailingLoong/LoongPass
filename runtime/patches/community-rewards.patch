@@ -1,8 +1,8 @@
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 484d888..c3345d9 100644
+index 1588439..3a493d6 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -1393,15 +1393,29 @@ async function setAuth(key, info, { expected, add = false, dedup = false, again
+@@ -1398,15 +1398,29 @@ async function setAuth(key, info, { expected, add = false, dedup = false, again
    }
    forgetAccount(key)
    send({ event: "auth", provider, account: key })
@@ -32,7 +32,7 @@ index 484d888..c3345d9 100644
  }
  
  // ---- accounts ----------------------------------------------------------------
-@@ -3063,6 +3077,7 @@ function rowOf(id, a, keys, stored, p, own) {
+@@ -3111,6 +3125,7 @@ function rowOf(id, a, keys, stored, p, own) {
      icon: iconOf(a),
      usage: typeof a.auth.usage === "function",
      checkin: typeof a.auth.checkin === "function",
@@ -40,7 +40,7 @@ index 484d888..c3345d9 100644
      calls: typeof a.auth.calls === "function",
      actions: typeof a.auth.action === "function",
      reauthorize: typeof a.auth.reauthorize === "function",
-@@ -3888,7 +3903,8 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
+@@ -3990,7 +4005,8 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
      plan: text(u.plan),
      until: when(u.until),
      renew: u.renew === "auto" || u.renew === "off" ? u.renew : "",
@@ -50,7 +50,7 @@ index 484d888..c3345d9 100644
      error: text(u.error),
      user: text(u.user),
      signIn: ["expired", "kept", "renewed"].includes(u.signIn) ? u.signIn : "",
-@@ -4032,7 +4048,7 @@ async function checkinStatus({ provider, account, proxy }) {
+@@ -4134,7 +4150,7 @@ async function checkinStatus({ provider, account, proxy }) {
        const quantity = v => typeof v === "number" && Number.isFinite(v) && v >= 0
        return {
          outcome,
@@ -59,7 +59,7 @@ index 484d888..c3345d9 100644
          ...(quantity(r.streak) ? { streak: r.streak } : {}),
          ...(typeof r.message === "string" ? { message: r.message } : {}),
          ...(typeof r.scope === "string" && r.scope.trim() ? { scope: r.scope } : {}),
-@@ -4064,6 +4080,7 @@ async function checkinOf(provider, account, expectedScope) {
+@@ -4166,6 +4182,7 @@ async function checkinOf(provider, account, expectedScope) {
    const num = (v) => (typeof v === "number" && isFinite(v) ? Math.max(0, v) : 0)
    // An absent or invalid receipt amount is unknown, never zero credits.
    const credit = typeof r.credit === "number" && Number.isFinite(r.credit) && r.credit >= 0 ? { credit: r.credit } : {}
@@ -67,11 +67,11 @@ index 484d888..c3345d9 100644
    if (r.outcome === "claimed" && credit.credit > 0 && typeof r.creditExpiresAt === "string" && Number.isFinite(Date.parse(r.creditExpiresAt)))
      credit.creditExpiresAt = r.creditExpiresAt
    const message = typeof r.message === "string" ? r.message : ""
-@@ -4341,6 +4358,7 @@ const handlers = {
+@@ -4447,6 +4464,7 @@ const handlers = {
      if (p.listMillis > 0) listWait = p.listMillis
      if (Number.isSafeInteger(p.lineMax) && p.lineMax > 0) wireLineMax = p.lineMax
      await loadPlugins(p.plugins ?? [])
 +    await Promise.all([...auths().keys()].map(retainBrowserProfiles))
      // from here on, when magpie holds this host as the one calls go to
      watchHeavy(p.heavy)
-     return { plugins: loaded.map(withProviders) }
+     const paths = new Map((p.plugins ?? []).filter((x) => x.path).map((x) => [x.spec, x.target]))
