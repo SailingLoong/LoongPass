@@ -19,7 +19,13 @@ function executable() {
   return file
 }
 
-export async function openBrowser(profile, visible, signal, browserPath = executable()) {
+export async function openBrowser(
+  profile,
+  visible,
+  signal,
+  browserPath = executable(),
+  { startupTimeoutMs = 45000, rpcTimeoutMs = 15000 } = {},
+) {
   const args = ['--remote-debugging-pipe', '--no-first-run', '--no-default-browser-check',
     '--disable-extensions', '--disable-sync', '--disable-session-crashed-bubble', '--disable-background-mode',
     '--user-data-dir=' + profile, ...(visible ? [] : ['--headless']), 'about:blank']
@@ -54,14 +60,14 @@ export async function openBrowser(profile, visible, signal, browserPath = execut
       else waiter.resolve(reply.result)
     }
   })
-  function send(method, params = {}, sessionId) {
+  function send(method, params = {}, sessionId, timeoutMs = rpcTimeoutMs) {
     if (ended || signal?.aborted) return Promise.reject(new Error('浏览器操作已取消'))
     const id = ++serial
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         pending.delete(id)
         reject(new Error('浏览器响应超时'))
-      }, 15000)
+      }, timeoutMs)
       pending.set(id, {
         resolve: value => { clearTimeout(timer); resolve(value) },
         reject: error => { clearTimeout(timer); reject(error) },
@@ -75,14 +81,18 @@ export async function openBrowser(profile, visible, signal, browserPath = execut
     signal?.removeEventListener('abort', abort)
     if (!ended) {
       const kill = setTimeout(abort, 2000)
+      const force = setTimeout(() => { if (!ended) child.kill('SIGKILL') }, 5000)
       try {
-        await send('Browser.close').catch(abort)
+        await send('Browser.close', {}, undefined, 2000).catch(abort)
         await exited
-      } finally { clearTimeout(kill) }
+      } finally {
+        clearTimeout(kill)
+        clearTimeout(force)
+      }
     }
   }
   try {
-    const { targetInfos } = await send('Target.getTargets')
+    const { targetInfos } = await send('Target.getTargets', {}, undefined, startupTimeoutMs)
     const target = targetInfos.find(info => info.type === 'page' && info.url === 'about:blank')
     const targetId = target?.targetId ?? (await send('Target.createTarget', { url: 'about:blank' })).targetId
     const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true })
