@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/operation_channel.dart';
 import '../lib/operation_log.dart';
+import 'temp_directory.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -18,16 +19,14 @@ void main() {
       .toList();
 
   setUp(() {
-    dir = Directory.systemTemp.createTempSync('loongpass-operations-');
+    dir = createTestTempDirSync('loongpass-operations-');
     now = DateTime(2026, 11, 28, 23, 59);
     log = OperationLog(dir, clock: () => now);
     OperationLog.current = log;
-  });
-
-  tearDown(() {
-    OperationLog.current = null;
-    log.close();
-    dir.deleteSync(recursive: true);
+    addTearDown(() {
+      OperationLog.current = null;
+      log.close();
+    });
   });
 
   test('rolls on midnight and restart, keeping seven dated logs and unrelated files', () {

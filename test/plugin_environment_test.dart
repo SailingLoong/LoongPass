@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/plugin_environment.dart';
+import 'temp_directory.dart';
 
 const macSettings = '''<dictionary> {
   HTTPEnable : 1
@@ -172,11 +173,11 @@ void main() {
   test(
     'actual pinned host forwards public requests and keeps loopback direct',
     () async {
-      final directory = await Directory.systemTemp.createTemp(
-        'loongpass-proxy-',
-      );
+      final directory = await createTestTempDir('loongpass-proxy-');
       final proxy = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => proxy.close(force: true));
       final direct = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => direct.close(force: true));
       final proxied = <Uri>[];
       var directCalls = 0;
       proxy.listen((request) async {
@@ -232,9 +233,6 @@ process.exit(0);
       } finally {
         child?.kill();
         await child?.stdin.close();
-        await proxy.close(force: true);
-        await direct.close(force: true);
-        await directory.delete(recursive: true);
       }
     },
   );

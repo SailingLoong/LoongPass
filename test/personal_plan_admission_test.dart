@@ -9,6 +9,7 @@ import '../lib/plugin_model_service.dart';
 import '../lib/plugin_runtime.dart';
 import 'memory_account_store.dart';
 import 'model_workspace_fixture.dart';
+import 'temp_directory.dart';
 
 class _LoopbackHttp extends HttpOverrides {}
 
@@ -48,9 +49,7 @@ class _Accounts extends WorkspaceFixtureAccounts {
 void main() {
   final night = PersonalPlanSchedule.daily(startMinute: 1260, endMinute: 360);
   test('the native commercial endpoint checks the saved window immediately before sending', () async {
-    final directory = await Directory.systemTemp.createTemp(
-      'loongpass-personal-hours-',
-    );
+    final directory = await createTestTempDir('loongpass-personal-hours-');
     final entry = File('${directory.path}/fixture-host.mjs');
     final host = File('runtime/vendor/magpie/host.js').absolute.uri;
     await entry.writeAsString('''
@@ -170,7 +169,6 @@ export const CommercialFixture = async () => ({
       await service.close();
       await runtime.close();
       accounts.dispose();
-      await directory.delete(recursive: true);
     }
   });
   testWidgets(

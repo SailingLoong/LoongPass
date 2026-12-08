@@ -72,7 +72,22 @@ jobs:
         if: env.PACKAGE_APP == 'true'
         run: python3 tool/build_macos_release.py
       - name: Check native macOS field accessibility
-        run: python3 tool/check_macos_select_semantics.py
+        timeout-minutes: 20
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          if [ "$PACKAGE_APP" = "true" ]; then
+            python3 tool/check_macos_select_semantics.py
+          else
+            base="${PR_BASE_SHA:-$PUSH_BEFORE_SHA}"
+            if [ -n "$base" ] && [ "$base" != "0000000000000000000000000000000000000000" ] \
+              && git fetch --no-tags --depth=1 origin "$base"; then
+              python3 tool/check_macos_select_semantics.py --changed-since FETCH_HEAD
+            else
+              python3 tool/check_macos_select_semantics.py
+            fi
+          fi
       - name: Package the macOS build
         id: package
         if: env.PACKAGE_APP == 'true'

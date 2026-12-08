@@ -9,8 +9,27 @@ import 'package:material_ui/material_ui.dart';
 import '../lib/select_field_semantics.dart';
 import 'read_only_field_smoke.dart';
 
+const _probe = MethodChannel('loongpass.test/accessibility');
+
+Future<void> _terminateApp(int code) async {
+  await stdout.flush();
+  await stderr.flush();
+  if (code == 0) {
+    try {
+      await _probe.invokeMethod<void>('terminate');
+      await Future<void>.delayed(const Duration(seconds: 5));
+    } catch (_) {}
+  }
+  exit(code);
+}
+
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  final field = Platform.environment['LOONGPASS_TEST_FIELD'];
+  final fields = (Platform.environment['LOONGPASS_TEST_FIELDS'] ?? '')
+      .split(',')
+      .where((name) => name.isNotEmpty)
+      .toList();
   // AppKit enables semantics after its native bridge exists. Let that signal
   // create the first tree, as in the desktop app.
   runApp(
@@ -19,23 +38,75 @@ void main() {
       supportedLocales: FLocalizations.supportedLocales,
       builder: (context, child) =>
           FTheme(data: FTheme.neutral.light.desktop, child: child!),
-      home: switch (Platform.environment['LOONGPASS_TEST_FIELD']) {
-        final String field => ReadOnlyFieldSmoke(field),
+      home: switch (field) {
+        final String single => ReadOnlyFieldSmoke(single),
+        null when fields.isNotEmpty && !const bool.fromEnvironment('LEGACY_SELECTOR') =>
+          _CombinedSmoke(fields),
         null => const _Smoke(),
       },
     ),
   );
 }
 
+class _CombinedSmoke extends StatefulWidget {
+  const _CombinedSmoke(this.fields);
+  final List<String> fields;
+
+  @override
+  State<_CombinedSmoke> createState() => _CombinedSmokeState();
+}
+
+class _CombinedSmokeState extends State<_CombinedSmoke> {
+  // null = selector stage, '' = blank transition frame, non-empty = field stage.
+  String? _stage;
+  int _nextField = 0;
+  var _failed = false;
+
+  void _advance() {
+    if (_nextField >= widget.fields.length) {
+      unawaited(_terminateApp(_failed ? 1 : 0));
+      return;
+    }
+    final next = widget.fields[_nextField++];
+    setState(() => _stage = '');
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      stdout.writeln('Checking native $next');
+      await stdout.flush();
+      if (!mounted) return;
+      setState(() => _stage = next);
+    });
+  }
+
+  void _recordFailure(Object _, StackTrace _) {
+    _failed = true;
+    _advance();
+  }
+
+  @override
+  Widget build(BuildContext context) => switch (_stage) {
+    null => _Smoke(onPassed: _advance, onFailed: _recordFailure),
+    '' => const Scaffold(body: SizedBox.shrink()),
+    final String field => ReadOnlyFieldSmoke(
+      field,
+      key: ValueKey(field),
+      onPassed: _advance,
+      onFailed: _recordFailure,
+    ),
+  };
+}
+
 class _Smoke extends StatefulWidget {
-  const _Smoke();
+  const _Smoke({this.onPassed, this.onFailed});
+  final VoidCallback? onPassed;
+  final void Function(Object error, StackTrace stack)? onFailed;
+
   @override
   State<_Smoke> createState() => _SmokeState();
 }
 
 class _SmokeState extends State<_Smoke> {
   var value = 'zcode';
-  static const _probe = MethodChannel('loongpass.test/accessibility');
 
   @override
   void initState() {
@@ -94,15 +165,26 @@ class _SmokeState extends State<_Smoke> {
           await _select('workbuddy');
           final fields = await _expectSearchField(query);
           stdout.writeln('NATIVE_TEXT_FIELD_FRAME_AND_ROLE $fields');
+          await stdout.flush();
           navigator.pop();
           await route.completed;
         }
       }
       stdout.writeln('NATIVE_SELECTOR_SMOKE_PASS');
-      exit(0);
+      await stdout.flush();
+      if (widget.onPassed case final onPassed?) {
+        onPassed();
+      } else {
+        await _terminateApp(0);
+      }
     } catch (error, stack) {
       stderr.writeln('$error\n$stack');
-      exit(1);
+      await stderr.flush();
+      if (widget.onFailed case final onFailed?) {
+        onFailed(error, stack);
+      } else {
+        exit(1);
+      }
     }
   }
 

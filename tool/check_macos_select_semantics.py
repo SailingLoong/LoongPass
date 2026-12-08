@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -14,20 +15,114 @@ from build_macos_release import build_lock
 from macos_flutter import BASE, SOURCE, digest, macos_flutter
 
 ROOT = Path(__file__).resolve().parents[1]
+FIELDS = ('calendar', 'selectable', 'readOnly', 'disabled', 'disabledSemantics')
+FIXTURE_INPUTS = frozenset({
+    'pubspec.yaml',
+    'pubspec.lock',
+    'lib/select_field_semantics.dart',
+    'tool/check_macos_select_semantics.py',
+    'tool/select_semantics_smoke.dart',
+    'tool/read_only_field_smoke.dart',
+    'tool/macos_flutter.py',
+    'tool/flutter_macos_semantics.patch',
+    'tool/verify_flutter.py',
+    'tool/build_macos_release.py',
+    '.github/workflows/macos-beta.yml',
+})
 
 
-async def run_fixture(command, *, env=None, idle_timeout=90):
-    """Allow a cold launch and bound the wait for each distinct native transition."""
+def inputs_changed_since(root, base_rev):
+    """Return whether any fixture input changed since base_rev; fail safe on git errors."""
+    if not base_rev or set(base_rev) == {'0'}:
+        return True
+    result = subprocess.run(
+        ['git', 'diff', '--name-only', base_rev, 'HEAD'],
+        cwd=root, capture_output=True, text=True, timeout=30, check=False,
+    )
+    if result.returncode != 0:
+        return True
+    changed = {line.strip() for line in result.stdout.splitlines() if line.strip()}
+    return bool(changed & FIXTURE_INPUTS)
+
+
+def combined_failures(result):
+    """Validate output from a single-process run covering selector and all fields."""
+    failures = []
+    if 'Invalid engine handle' in result.stderr:
+        failures.append(f'Invalid engine handle:\n{result.stderr}')
+    if 'Failed to update ui::AXTree' in result.stderr:
+        failures.append(f'AXTree update failure:\n{result.stderr}')
+    if result.returncode != 0:
+        failures.append(f'exit {result.returncode}: {result.stdout}\n{result.stderr}')
+    if 'NATIVE_SELECTOR_SMOKE_PASS' not in result.stdout:
+        failures.append(f'Missing NATIVE_SELECTOR_SMOKE_PASS:\n{result.stdout}\n{result.stderr}')
+    if result.stdout.count('NATIVE_TEXT_FIELD_FRAME_AND_ROLE') != 2:
+        failures.append(f'Expected 2 NATIVE_TEXT_FIELD_FRAME_AND_ROLE lines:\n{result.stdout}')
+    missing = [field for field in FIELDS if f'NATIVE_FIELD_PASS {field}' not in result.stdout]
+    if missing:
+        failures.append(f'Missing native field passes {missing}:\n{result.stdout}\n{result.stderr}')
+    return failures
+
+
+def _kill_process_tree(process):
+    if process.returncode is not None:
+        return
+    if os.name == 'posix':
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+            return
+        except ProcessLookupError:
+            return
+        except PermissionError:
+            pass
+    try:
+        process.kill()
+    except ProcessLookupError:
+        pass
+
+
+async def run_fixture(command, *, env=None, idle_timeout=90, total_timeout=300, stderr_grace=5):
+    """Allow a cold launch and bound both per-transition waits and total runtime."""
     process = await asyncio.create_subprocess_exec(
-        *command, env=env, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
-    errors = asyncio.create_task(process.stderr.read())
+        *command, env=env,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+        start_new_session=(os.name == 'posix'),
+    )
+    err_chunks = []
+
+    async def drain_stderr():
+        while True:
+            chunk = await process.stderr.read(4096)
+            if not chunk:
+                break
+            err_chunks.append(chunk)
+
+    errors = asyncio.create_task(drain_stderr())
     clock = asyncio.get_running_loop().time
-    deadline = clock() + idle_timeout
+    start = clock()
+    overall_deadline = start + total_timeout
+    idle_deadline = start + idle_timeout
     states = set()
     output = []
+
+    def remaining():
+        return min(idle_deadline, overall_deadline) - clock()
+
+    async def collect_stderr():
+        try:
+            await asyncio.wait_for(errors, stderr_grace)
+        except asyncio.TimeoutError:
+            errors.cancel()
+            try:
+                await errors
+            except asyncio.CancelledError:
+                pass
+        return b''.join(err_chunks)
+
     try:
         while True:
-            line = await asyncio.wait_for(process.stdout.readline(), deadline - clock())
+            line = await asyncio.wait_for(process.stdout.readline(), remaining())
             if not line:
                 break
             output.append(line)
@@ -36,25 +131,36 @@ async def run_fixture(command, *, env=None, idle_timeout=90):
             state = message.strip()
             if state.startswith('Checking ') and state not in states:
                 states.add(state)
-                deadline = clock() + idle_timeout
-        await asyncio.wait_for(process.wait(), deadline - clock())
+                idle_deadline = clock() + idle_timeout
+        await asyncio.wait_for(process.wait(), remaining())
     except asyncio.TimeoutError:
-        if process.returncode is None:
-            process.kill()
-        await process.wait()
+        _kill_process_tree(process)
+        try:
+            await asyncio.wait_for(process.wait(), stderr_grace)
+        except asyncio.TimeoutError:
+            pass
+        stderr_bytes = await collect_stderr()
+        limit = total_timeout if clock() >= overall_deadline else idle_timeout
         raise subprocess.TimeoutExpired(
-            command, idle_timeout, output=b''.join(output), stderr=await errors) from None
+            command, limit, output=b''.join(output), stderr=stderr_bytes) from None
+    stderr_bytes = await collect_stderr()
     return subprocess.CompletedProcess(command, process.returncode,
                                       b''.join(output).decode(errors='replace'),
-                                      (await errors).decode(errors='replace'))
+                                      stderr_bytes.decode(errors='replace'))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--legacy', action='store_true', help='Confirm the original SDK crash')
+    parser.add_argument('--changed-since', metavar='REV',
+                        help='Skip unless fixture inputs changed between REV and HEAD')
     args = parser.parse_args()
     if sys.platform != 'darwin':
         parser.error('This check requires the macOS embedder')
+    if args.changed_since and not args.legacy and not inputs_changed_since(ROOT, args.changed_since):
+        print(f'Skipping native macOS field accessibility check: no fixture inputs changed since {args.changed_since}',
+              flush=True)
+        return
     if args.legacy:
         flutter = shutil.which(os.environ.get('FLUTTER_BIN') or 'flutter')
         if not flutter or digest(Path(flutter).resolve().parents[1] / SOURCE) != BASE:
@@ -70,9 +176,9 @@ def main():
 
     with build_lock(ROOT), tempfile.TemporaryDirectory(prefix='loongpass-select-semantics-') as scratch:
         fixture = Path(scratch) / 'select_smoke'
-        subprocess.run([flutter, 'create', '--empty', '--platforms=macos', '--no-pub',
+        subprocess.run([flutter, '--suppress-analytics', 'create', '--empty', '--platforms=macos', '--no-pub',
                         '--org', 'com.sailingloong.smoke', '--project-name', 'select_smoke',
-                        str(fixture)], env=environment, check=True)
+                        str(fixture)], env=environment, timeout=120, check=True)
         (fixture / 'pubspec.yaml').write_text(
             "name: select_smoke\npublish_to: none\nversion: 1.0.0+1\nenvironment:\n"
             "  sdk: '>=3.14.0 <4.0.0'\ndependencies:\n  flutter:\n    sdk: flutter\n"
@@ -93,6 +199,11 @@ def main():
     let probe = FlutterMethodChannel(name: "loongpass.test/accessibility",
                                      binaryMessenger: flutterViewController.engine.binaryMessenger)
     probe.setMethodCallHandler { [weak flutterViewController] call, result in
+      if call.method == "terminate" {
+        result(nil)
+        DispatchQueue.main.async { NSApp.terminate(nil) }
+        return
+      }
       guard let view = flutterViewController?.view else { result(0); return }
       // AppKit materializes Flutter's native editable fields when an AX client
       // accesses their parents. Exercise the same public traversal first.
@@ -138,24 +249,35 @@ def main():
       flutterViewController.engine.setValue(true, forKey: "semanticsEnabled")
     }""")
         window.write_text(native)
-        subprocess.run([flutter, 'pub', 'get', '--offline'], cwd=fixture, env=environment, check=True)
-        subprocess.run([flutter, 'build', 'macos', '--release', '--no-pub',
+        subprocess.run([flutter, '--suppress-analytics', 'pub', 'get', '--offline'],
+                       cwd=fixture, env=environment, timeout=120, check=True)
+        subprocess.run([flutter, '--suppress-analytics', 'build', 'macos', '--release', '--no-pub',
                         '--dart-define=LEGACY_SELECTOR=' + str(args.legacy).lower()],
-                       cwd=fixture, env=environment, check=True)
+                       cwd=fixture, env=environment, timeout=900, check=True)
         executable = fixture / 'build/macos/Build/Products/Release/select_smoke.app/Contents/MacOS/select_smoke'
+        if not args.legacy:
+            try:
+                result = asyncio.run(run_fixture(
+                    [str(executable)],
+                    env=dict(environment, LOONGPASS_TEST_FIELDS=','.join(FIELDS)),
+                ))
+            except subprocess.TimeoutExpired as error:
+                output = (error.stdout or b'') + (error.stderr or b'')
+                raise SystemExit(
+                    f'Native accessibility fixture timed out after {error.timeout}s:\n'
+                    + output.decode(errors='replace'))
+            failures = combined_failures(result)
+            if failures:
+                raise SystemExit('\n'.join(failures))
+            print('Native selectors, search field frames and accessibility roles passed')
+            return
+
         result = asyncio.run(run_fixture([str(executable)], env=environment))
         assert 'Invalid engine handle' not in result.stderr, result.stderr
-        if args.legacy:
-            assert result.returncode != 0 and 'startEditing' in result.stderr, result.stderr
-            print('Confirmed original startEditing crash with native semantics')
-        else:
-            assert result.returncode == 0, f"exit {result.returncode}: {result.stdout}\n{result.stderr}"
-            assert 'Failed to update ui::AXTree' not in result.stderr, result.stderr
-            assert 'NATIVE_SELECTOR_SMOKE_PASS' in result.stdout, result.stderr
-            assert result.stdout.count('NATIVE_TEXT_FIELD_FRAME_AND_ROLE') == 2, result.stdout
-            print('Native selectors, search field frames and accessibility roles passed')
+        assert result.returncode != 0 and 'startEditing' in result.stderr, result.stderr
+        print('Confirmed original startEditing crash with native semantics')
         failures = []
-        for field in ('calendar', 'selectable', 'readOnly', 'disabled', 'disabledSemantics'):
+        for field in FIELDS:
             print(f'Checking native {field}', flush=True)
             try:
                 check = asyncio.run(run_fixture([str(executable)],
@@ -164,14 +286,10 @@ def main():
                 output = (error.stdout or b'') + (error.stderr or b'')
                 failures.append(f'{field} made no progress for {error.timeout}s:\n{output.decode(errors="replace")}')
                 continue
-            if args.legacy:
-                passed = check.returncode != 0 and 'AXPlatformNodeCocoa startEditing' in check.stderr
-            else:
-                passed = (check.returncode == 0 and f'NATIVE_FIELD_PASS {field}' in check.stdout
-                          and 'Failed to update ui::AXTree' not in check.stderr)
+            passed = check.returncode != 0 and 'AXPlatformNodeCocoa startEditing' in check.stderr
             if not passed:
                 failures.append(f'{field} (exit {check.returncode}): {check.stdout}\n{check.stderr}')
-            elif args.legacy:
+            else:
                 print(f'Confirmed original {field} crash')
         if failures:
             raise SystemExit('\n'.join(failures))

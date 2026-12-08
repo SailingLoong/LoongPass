@@ -9,6 +9,7 @@ import '../lib/plugin_model_service.dart';
 import '../lib/plugin_rewards.dart';
 import '../lib/plugin_sign_in.dart';
 import 'memory_account_store.dart';
+import 'temp_directory.dart';
 
 void main() {
   _identityTests();
@@ -64,7 +65,7 @@ void main() {
   test(
     'account snapshots use native catalog and keep credentials out of UI facts',
     () async {
-      final root = await Directory.systemTemp.createTemp('loongpass-accounts-');
+      final root = await createTestTempDir('loongpass-accounts-');
       final runtime = await PluginRuntime.start(
         executable: Platform.environment['LOONGPASS_BUN'] ?? 'bun',
         hostPath: File('runtime/vendor/magpie/host.js').absolute.path,
@@ -134,7 +135,6 @@ void main() {
       } finally {
         await accounts.close();
         await runtime.close();
-        await root.delete(recursive: true);
       }
     },
   );
@@ -148,6 +148,7 @@ class _IdentityHarness {
     this.accounts,
     this.provider,
     this.auth,
+    this._cleanup,
   );
   final Directory directory;
   final PluginRuntime runtime;
@@ -155,6 +156,7 @@ class _IdentityHarness {
   final PluginAccounts accounts;
   final String provider;
   Map<String, dynamic> auth;
+  final Future<void> Function() _cleanup;
   String get key => '$provider#synthetic';
   File get callsFile => File('${directory.path}/calls');
   List<String> get calls =>
@@ -173,11 +175,7 @@ class _IdentityHarness {
 
   Future<String> saved() =>
       File('${directory.path}/plugin-auth.json').readAsString();
-  Future<void> close() async {
-    await accounts.close();
-    await runtime.close();
-    await directory.delete(recursive: true);
-  }
+  Future<void> close() => _cleanup();
 
   static Future<_IdentityHarness> open({
     String provider = 'fixture',
@@ -185,9 +183,7 @@ class _IdentityHarness {
     Map<String, dynamic>? facts,
     bool start = true,
   }) async {
-    final directory = await Directory.systemTemp.createTemp(
-      'loongpass-account-identity-',
-    );
+    final directory = await createTestTempDir('loongpass-account-identity-');
     final fixture = File('${directory.path}/fixture.mjs');
     await fixture.writeAsString('''
       import {appendFileSync,existsSync,readFileSync,writeFileSync} from 'node:fs';
@@ -247,12 +243,22 @@ class _IdentityHarness {
       ],
     );
     final store = MemoryAccountStore(directory.path);
+    var closed = false;
+    PluginAccounts? accounts;
+    Future<void> cleanup() async {
+      if (closed) return;
+      closed = true;
+      await accounts?.close();
+      await runtime.close();
+    }
+
+    addTearDown(cleanup);
     if (facts != null)
       store.data = {
         'version': 1,
         'accounts': {'$provider#synthetic': facts},
       };
-    final accounts = PluginAccounts(
+    accounts = PluginAccounts(
       runtime: runtime,
       directory: directory.path,
       store: store,
@@ -273,6 +279,7 @@ class _IdentityHarness {
         'expires': 0,
         ...auth,
       },
+      cleanup,
     );
     await harness.replace({});
     if (start) {
@@ -284,29 +291,17 @@ class _IdentityHarness {
 }
 
 void _identityTests() {
-  final opened = <_IdentityHarness>[];
   Future<_IdentityHarness> open({
     String provider = 'fixture',
     Map<String, dynamic> auth = const {},
     Map<String, dynamic>? facts,
     bool start = true,
-  }) async {
-    final h = await _IdentityHarness.open(
-      provider: provider,
-      auth: auth,
-      facts: facts,
-      start: start,
-    );
-    opened.add(h);
-    return h;
-  }
-
-  tearDown(() async {
-    for (final h in opened) {
-      await h.close();
-    }
-    opened.clear();
-  });
+  }) => _IdentityHarness.open(
+    provider: provider,
+    auth: auth,
+    facts: facts,
+    start: start,
+  );
   Map<String, dynamic> row({
     String provider = 'fixture',
     String uid = 'official',

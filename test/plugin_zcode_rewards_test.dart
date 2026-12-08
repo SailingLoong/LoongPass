@@ -12,6 +12,7 @@ import '../lib/plugin_zcode_binding.dart';
 import '../lib/plugin_zcode_rewards.dart';
 import '../lib/zcode_api.dart';
 import 'memory_account_store.dart';
+import 'temp_directory.dart';
 
 const _key = 'zcode#synthetic';
 const _teamKey = 'zcode#synthetic-team';
@@ -235,9 +236,7 @@ void main() {
   });
 
   setUp(() async {
-    directory = await Directory.systemTemp.createTemp(
-      'loongpass-zcode-reward-',
-    );
+    directory = await createTestTempDir('loongpass-zcode-reward-');
     runtime = await PluginRuntime.start(
       executable: Platform.environment['LOONGPASS_BUN'] ?? 'bun',
       hostPath: File('runtime/vendor/magpie/host.js').absolute.path,
@@ -265,6 +264,7 @@ void main() {
         },
       ],
     );
+    addTearDown(runtime.close);
     await runtime.call('import', {
       'provider': 'zcode',
       'key': _key,
@@ -289,6 +289,7 @@ void main() {
       store: store,
       enabledProviders: {'zcode'},
     );
+    addTearDown(accounts.close);
     await accounts.start();
     await accounts.refresh();
     await legacy({});
@@ -298,13 +299,7 @@ void main() {
       api: ZcodeApi(official),
       now: () => _time,
     );
-  });
-
-  tearDown(() async {
-    await rewards.close();
-    await accounts.close();
-    await runtime.close();
-    await directory.delete(recursive: true);
+    addTearDown(rewards.close);
   });
 
   test(

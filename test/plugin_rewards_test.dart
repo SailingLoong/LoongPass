@@ -21,13 +21,21 @@ import '../lib/workspace_accounts.dart';
 import '../lib/zcode_api.dart';
 import 'desktop_test_app.dart';
 import 'memory_account_store.dart';
+import 'temp_directory.dart';
 
 class _Harness {
-  _Harness(this.directory, this.runtime, this.accounts, this.store);
+  _Harness(
+    this.directory,
+    this.runtime,
+    this.accounts,
+    this.store,
+    this._cleanup,
+  );
   final Directory directory;
   final PluginRuntime runtime;
   final PluginAccounts accounts;
   final MemoryAccountStore store;
+  final Future<void> Function() _cleanup;
   late PluginRewards rewards;
   DateTime now = DateTime.utc(2026, 11, 8, 1);
   String get key => accounts.accounts.single.key;
@@ -99,13 +107,7 @@ class _Harness {
 
   Future<void> release() =>
       File('${directory.path}/release').writeAsString('yes');
-  Future<void> close() async {
-    await release();
-    await rewards.close();
-    await accounts.close();
-    await runtime.close();
-    await directory.delete(recursive: true);
-  }
+  Future<void> close() => _cleanup();
 
   static Future<_Harness> open({
     String uid = 'official',
@@ -115,9 +117,7 @@ class _Harness {
     String provider = 'fixture',
     List<String> additionalProviders = const [],
   }) async {
-    final directory = await Directory.systemTemp.createTemp(
-      'loongpass-rewards-',
-    );
+    final directory = await createTestTempDir('loongpass-rewards-');
     final plugin = File('${directory.path}/plugin.mjs');
     await plugin.writeAsString('''
       import { appendFileSync, existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -180,6 +180,21 @@ class _Harness {
       ],
     );
     final store = MemoryAccountStore(directory.path);
+    var closed = false;
+    PluginAccounts? accounts;
+    PluginRewards? rewards;
+    Future<void> cleanup() async {
+      if (closed) return;
+      closed = true;
+      if (await directory.exists()) {
+        await File('${directory.path}/release').writeAsString('yes');
+      }
+      await rewards?.close();
+      await accounts?.close();
+      await runtime.close();
+    }
+
+    addTearDown(cleanup);
     final snapshots = await Directory('${directory.path}/facts').create();
     store.afterWrite = () async {
       // A Windows hook may still have the previous revision open for reading.
@@ -188,7 +203,7 @@ class _Harness {
       await staged.writeAsString(jsonEncode(store.data));
       await staged.rename('${snapshots.path}/$revision.json');
     };
-    final accounts = PluginAccounts(
+    accounts = PluginAccounts(
       runtime: runtime,
       directory: directory.path,
       store: store,
@@ -208,12 +223,13 @@ class _Harness {
     });
     await accounts.start();
     await accounts.refresh();
-    final harness = _Harness(directory, runtime, accounts, store);
-    harness.rewards = PluginRewards(
+    final harness = _Harness(directory, runtime, accounts, store, cleanup);
+    rewards = PluginRewards(
       accounts,
       now: () => harness.now,
       timers: false,
     );
+    harness.rewards = rewards;
     await harness.control({});
     return harness;
   }
@@ -237,7 +253,6 @@ class _Zcode extends PluginZcodeRewards {
 }
 
 void main() {
-  final opened = <_Harness>[];
   Future<_Harness> open({
     String uid = 'official',
     bool checkin = true,
@@ -245,25 +260,14 @@ void main() {
     bool interactive = false,
     String provider = 'fixture',
     List<String> additionalProviders = const [],
-  }) async {
-    final h = await _Harness.open(
-      uid: uid,
-      checkin: checkin,
-      checkinStatus: checkinStatus,
-      interactive: interactive,
-      provider: provider,
-      additionalProviders: additionalProviders,
-    );
-    opened.add(h);
-    return h;
-  }
-
-  tearDown(() async {
-    for (final h in opened.reversed) {
-      await h.close();
-    }
-    opened.clear();
-  });
+  }) => _Harness.open(
+    uid: uid,
+    checkin: checkin,
+    checkinStatus: checkinStatus,
+    interactive: interactive,
+    provider: provider,
+    additionalProviders: additionalProviders,
+  );
 
   test(
     'starting with a legacy enabled account only observes the claim window',

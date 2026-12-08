@@ -2,19 +2,17 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import '../tool/workbuddy_journal_checks.dart' as fixture;
 import '../lib/workbuddy_claim.dart';
+import 'temp_directory.dart';
 
 void main() {
   test(
     'journal retains last settled success when next day is pending',
     () async {
-      final temp = await Directory.systemTemp.createTemp(
-        'loongpass-receipt-test-',
-      );
+      final temp = await createTestTempDir('loongpass-receipt-test-');
       final root = Directory(await temp.resolveSymbolicLinks());
       if (!Platform.isWindows) {
         await Process.run('chmod', ['700', root.path]);
       }
-      addTearDown(() => temp.delete(recursive: true));
       final f = fixture.Fixture(root);
       final journal = f.open();
       await journal.compareAndSet(fixture.subject.key, null, fixture.row());
