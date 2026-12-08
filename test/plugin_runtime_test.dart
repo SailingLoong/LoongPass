@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/plugin_runtime.dart';
+import 'temp_directory.dart';
 
 void main() {
   late Directory directory;
@@ -57,12 +58,11 @@ void main() {
   };
 
   setUp(() async {
-    directory = await Directory.systemTemp.createTemp('loongpass-plugin-test-');
-  });
-  tearDown(() async {
-    await runtime?.close();
-    runtime = null;
-    await directory.delete(recursive: true);
+    directory = await createTestTempDir('loongpass-plugin-test-');
+    addTearDown(() async {
+      await runtime?.close();
+      runtime = null;
+    });
   });
 
   test('the packaged MiniMax host exposes code expiry and accepts a new authorization attempt', () async {
@@ -113,11 +113,13 @@ export { MiniMaxCodeGlobalAuthPlugin }
     });
     final before = DateTime.now().millisecondsSinceEpoch;
     final next = await begin();
+    // Expiry is computed in the Bun host process; allow cross-process clock skew.
+    const clockSkewMs = 1000;
     expect(
       next['deviceCodeExpiresAt'],
       inInclusiveRange(
-        before + 300000,
-        DateTime.now().millisecondsSinceEpoch + 300000,
+        before + 300000 - clockSkewMs,
+        DateTime.now().millisecondsSinceEpoch + 300000 + clockSkewMs,
       ),
     );
     expect(next['url'], 'https://fixture.invalid/verify/2');

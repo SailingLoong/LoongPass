@@ -7,6 +7,7 @@ import '../lib/plugin_account_migration.dart';
 import '../lib/plugin_migration.dart';
 import '../lib/plugin_runtime.dart';
 import '../lib/account_document_store.dart';
+import 'temp_directory.dart';
 
 void main() {
   Map<String, dynamic> source(Map<String, dynamic> accounts) => {
@@ -202,9 +203,7 @@ void main() {
   test(
     'interrupted migration resumes without restoring an old rotated grant',
     () async {
-      final root = await Directory.systemTemp.createTemp(
-        'loongpass-migration-',
-      );
+      final root = await createTestTempDir('loongpass-migration-');
       final runtime = await PluginRuntime.start(
         executable: Platform.environment['LOONGPASS_BUN'] ?? 'bun',
         hostPath: File('runtime/vendor/magpie/host.js').absolute.path,
@@ -275,7 +274,6 @@ void main() {
         );
       } finally {
         await runtime.close();
-        await root.delete(recursive: true);
       }
     },
   );

@@ -9,6 +9,7 @@ import '../lib/plugin_credentials.dart';
 import '../lib/plugin_migration.dart';
 import '../lib/plugin_runtime.dart';
 import 'memory_account_store.dart';
+import 'temp_directory.dart';
 
 void main() {
   final sources = <String, dynamic>{
@@ -43,9 +44,7 @@ void main() {
   test(
     'migration and account reads retain the native recovered grant',
     () async {
-      final root = await Directory.systemTemp.createTemp(
-        'loongpass-auth-recovery-',
-      );
+      final root = await createTestTempDir('loongpass-auth-recovery-');
       final runtime = await start(root);
       PluginAccounts? accounts;
       try {
@@ -92,7 +91,6 @@ void main() {
       } finally {
         await accounts?.close();
         await runtime.close();
-        await root.delete(recursive: true);
       }
     },
   );
@@ -100,9 +98,7 @@ void main() {
   test(
     'unknown native storage cannot retire sources or import over them',
     () async {
-      final root = await Directory.systemTemp.createTemp(
-        'loongpass-auth-unknown-',
-      );
+      final root = await createTestTempDir('loongpass-auth-unknown-');
       final runtime = await start(root);
       try {
         expect(await PluginCredentials(runtime).all(), isEmpty);
@@ -132,7 +128,6 @@ void main() {
         expect(await backup.readAsString(), '{also-truncated');
       } finally {
         await runtime.close();
-        await root.delete(recursive: true);
       }
     },
   );

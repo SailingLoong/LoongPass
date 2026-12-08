@@ -6,9 +6,16 @@ import 'package:material_ui/material_ui.dart';
 
 /// Exercises the unwrapped widgets against AppKit, including changes of role.
 class ReadOnlyFieldSmoke extends StatefulWidget {
-  const ReadOnlyFieldSmoke(this.field, {super.key});
+  const ReadOnlyFieldSmoke(
+    this.field, {
+    this.onPassed,
+    this.onFailed,
+    super.key,
+  });
 
   final String field;
+  final VoidCallback? onPassed;
+  final void Function(Object error, StackTrace stack)? onFailed;
 
   @override
   State<ReadOnlyFieldSmoke> createState() => _ReadOnlyFieldSmokeState();
@@ -91,10 +98,20 @@ class _ReadOnlyFieldSmokeState extends State<ReadOnlyFieldSmoke> {
         await _expectValue('AXStaticText', 'Final value');
       }
       stdout.writeln('NATIVE_FIELD_PASS ${widget.field}');
-      exit(0);
+      await stdout.flush();
+      if (widget.onPassed case final onPassed?) {
+        onPassed();
+      } else {
+        exit(0);
+      }
     } catch (error, stack) {
       stderr.writeln('$error\n$stack');
-      exit(1);
+      await stderr.flush();
+      if (widget.onFailed case final onFailed?) {
+        onFailed(error, stack);
+      } else {
+        exit(1);
+      }
     }
   }
 

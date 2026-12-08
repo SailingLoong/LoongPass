@@ -7,10 +7,11 @@ import '../lib/plugin_accounts.dart';
 import '../lib/workbuddy_plugin_features.dart';
 import '../lib/workbuddy_api.dart';
 import 'memory_account_store.dart';
+import 'temp_directory.dart';
 
 void main() {
   test('desktop activation verifies the full profile using the current native grant', () async {
-    final root = await Directory.systemTemp.createTemp('loongpass-desktop-');
+    final root = await createTestTempDir('loongpass-desktop-');
     final runtime = await PluginRuntime.start(
       executable: Platform.environment['LOONGPASS_BUN'] ?? 'bun',
       hostPath: File('runtime/vendor/magpie/host.js').absolute.path,
@@ -111,7 +112,6 @@ void main() {
     } finally {
       await accounts.close();
       await runtime.close();
-      await root.delete(recursive: true);
     }
   });
 }

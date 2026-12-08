@@ -7,6 +7,7 @@ import '../lib/plugin_runtime.dart';
 import '../lib/plugin_accounts.dart';
 import '../lib/plugin_model_service.dart';
 import 'memory_account_store.dart';
+import 'temp_directory.dart';
 
 // Inject the account owner's published authorization state while retaining the
 // real native fixture, registration lifetime, and local HTTP admission path.
@@ -77,9 +78,7 @@ class _Accounts extends PluginAccounts {
 
 void main() {
   test('native account grants preserve context and errors and revoke by lifetime', () async {
-    final dir = await Directory.systemTemp.createTemp(
-      'loongpass-model-native-',
-    );
+    final dir = await createTestTempDir('loongpass-model-native-');
     final runtime = await PluginRuntime.start(
       executable: Platform.environment['LOONGPASS_BUN'] ?? 'bun',
       hostPath: File('runtime/vendor/magpie/host.js').absolute.path,
@@ -253,9 +252,7 @@ void main() {
         )).$1,
         400,
       );
-      final bridgeDir = await Directory.systemTemp.createTemp(
-        'loongpass-bridge-host-',
-      );
+      final bridgeDir = await createTestTempDir('loongpass-bridge-host-');
       final bridge = await PluginRuntime.start(
         executable: Platform.environment['LOONGPASS_BUN'] ?? 'bun',
         hostPath: File('runtime/vendor/magpie/host.js').absolute.path,
@@ -303,7 +300,6 @@ void main() {
         expect(payload['session'], 'bridge-session');
       } finally {
         await bridge.close();
-        await bridgeDir.delete(recursive: true);
       }
       // A regional app policy applies to discovery and admission for both grants.
       await service.setAppModel('fixture', 'deepseek-flash', false);
@@ -472,7 +468,6 @@ void main() {
       await service.close();
       await accounts.close();
       await runtime.close();
-      await dir.delete(recursive: true);
     }
   });
 }

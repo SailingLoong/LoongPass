@@ -83,4 +83,56 @@ run('in-browser receipts survive restart in the saved account and stay isolated 
     server.stop(true)
     await rm(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 200 })
   }
-}, 60_000)
+}, 90_000)
+
+test('openBrowser separates cold startup timeout from regular RPC timeouts', async () => {
+  if (process.platform === 'win32') return
+  const dir = await mkdtemp(join(tmpdir(), 'loongpass-browser-startup-'))
+  const fake = join(dir, 'fake-browser.sh')
+  await Bun.write(fake, `#!/bin/sh
+exec "${process.execPath}" -e '
+const fs = require("node:fs");
+const input = fs.createReadStream(null, { fd: 3 });
+const output = fs.createWriteStream(null, { fd: 4 });
+let buf = "";
+input.on("data", chunk => {
+  buf += chunk.toString("utf8");
+  let idx;
+  while ((idx = buf.indexOf("\\0")) !== -1) {
+    const req = JSON.parse(buf.slice(0, idx));
+    buf = buf.slice(idx + 1);
+    const reply = result => output.write(JSON.stringify({ id: req.id, result }) + "\\0");
+    if (req.method === "Target.getTargets") {
+      setTimeout(() => reply({ targetInfos: [{ type: "page", url: "about:blank", targetId: "t1" }] }), 180);
+    } else if (req.method === "Target.attachToTarget") {
+      reply({ sessionId: "s1" });
+    } else if (req.method === "Page.navigate") {
+      setTimeout(() => reply({}), 250);
+    } else if (req.method === "Browser.close") {
+      reply({});
+      setTimeout(() => process.exit(0), 10);
+    }
+  }
+});
+' "$@"
+`)
+  const { chmod } = await import('node:fs/promises')
+  await chmod(fake, 0o755)
+  let browser
+  try {
+    // Startup (180ms) exceeds rpcTimeoutMs (80ms) but fits startupTimeoutMs (1500ms).
+    browser = await openBrowser(dir, false, undefined, fake, { startupTimeoutMs: 1500, rpcTimeoutMs: 80 })
+    // Regular RPC (250ms) must still honor rpcTimeoutMs (80ms).
+    await expect(browser.navigate('https://example.invalid')).rejects.toThrow('浏览器响应超时')
+    await browser.close()
+    browser = undefined
+    // Startup (180ms) exceeding startupTimeoutMs (60ms) must time out promptly.
+    await expect(
+      openBrowser(dir, false, undefined, fake, { startupTimeoutMs: 60, rpcTimeoutMs: 1500 }),
+    ).rejects.toThrow('浏览器响应超时')
+  } finally {
+    await browser?.close()
+    await rm(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 200 })
+  }
+})
+

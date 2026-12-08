@@ -7,11 +7,12 @@ import '../lib/magpie_connection.dart';
 import '../lib/plugin_accounts.dart';
 import '../lib/plugin_model_service.dart';
 import 'magpie_fixture.dart';
+import 'temp_directory.dart';
 
 void main() {
   late Directory directory;
   setUp(() async {
-    directory = await Directory.systemTemp.createTemp('loongpass-bridge-');
+    directory = await createTestTempDir('loongpass-bridge-');
     await File('${directory.path}/package.json').writeAsString(
       jsonEncode({
         'name': '@sailing-loong/magpie-bridge',
@@ -21,7 +22,6 @@ void main() {
       }),
     );
   });
-  tearDown(() => directory.delete(recursive: true));
 
   final grant = PluginModelGrant(
     PluginAccount(
