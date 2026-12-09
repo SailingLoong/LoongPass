@@ -204,11 +204,18 @@ bool appUsesGiftOnly(Map settings, String provider) =>
 bool _trialId(Object? id) =>
     id is String && id.toLowerCase().endsWith('-trial');
 
+/// Video, speech and transcription models give neither text nor an image.
+/// As with video, their requests need a model and SDK context that native
+/// polling has not been verified to carry, so they stay out of discovery and
+/// admission. A model whose outputs were never said is kept.
 bool supportedNativeModel(Map<String, dynamic> model) {
   final outputs = model['outputs'];
   return model['id'] is String &&
       (model['id'] as String).isNotEmpty &&
-      (outputs is! List || !outputs.contains('video'));
+      (outputs is! List || !outputs.contains('video')) &&
+      (model['outputsSaid'] != true ||
+          outputs is List &&
+              (outputs.contains('text') || outputs.contains('image')));
 }
 
 const modelRoutingVersion = 5;

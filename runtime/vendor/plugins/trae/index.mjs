@@ -94,6 +94,17 @@ const SITES = {
     // deepseek-v4.1-flash.
     clientVersion: "0.1.69",
     clientVersionCode: "20260917",
+    // the Trae CN IDE the list is asked as a second time, for the models
+    // Trae lists only to a 3.4.x IDE: on one Free account on 2026-12-09
+    // (plugins#2241, surge-me), the same batch_get_detail_param with only
+    // the four version headers changed listed 88 models as SOLO 0.1.69 and
+    // 101 as this IDE, the extra ones (Kuka-T, deepseek-v4.1-flash-350K to
+    // -500K, glm-5.3_advisor, search_agent_dpsk_v4.1_flash) all in
+    // solo_agent, and nothing SOLO's list had left out. A chat with such a
+    // model as SOLO answered 4001 on every function, as this IDE 200 (and a
+    // place in Trae's queue), so it is asked as the IDE that lists it. Every
+    // model SOLO lists keeps SOLO's identity.
+    ideClient: { version: "3.4.30", code: "20261201" },
     pluginVersion: "2.3.24254",
     brand: "ASUS TUF Gaming A15 FA507RM_FA507RM",
     // the IDE's chat functions: the classic IDE's agent, then SOLO's Work
@@ -324,7 +335,6 @@ const SITES = {
     regionOf: (s) => String(s?.region ?? s?.aiRegion ?? s?.Region ?? s?.AIRegion ?? "").trim(),
     // the international deployment also answers these
     lapsed: [1001, "1001", 20101, "20101", 401, "401"],
-    quota: [4008, "4008", 1005, "1005", 4011, "4011"],
     // where usage is asked, and which page it is (Global: the dollar
     // billing's entitlements)
     usage: {
@@ -653,8 +663,17 @@ function errorOf(v) {
 const CN_LAPSED = [1001, "1001", 401, "401"]
 const lapsedCode = (code, site) => (site?.lapsed ?? CN_LAPSED).includes(code)
 const lapsedWords = /not ?log(ged)? ?in|unauthori[sz]ed|token (is )?(expired|invalid)|jwt|未登录|登录(已)?(过期|失效)/i
-const CN_QUOTA = [4008, "4008", 1005, "1005"]
-const quotaCode = (code, site) => (site?.quota ?? CN_QUOTA).includes(code)
+// quota: Trae refused for now, which goes out as a 429. 4008 is a quota
+// used up, 1005 a plan's refusal, and 4011 worded as a rate limit ("your
+// requests have exceeded the rate limit. Please wait and try again
+// later."), which both realms answer: Trae CN's went out as a 502
+// (orange27 on Discord, whose account still got it after 15 minutes and
+// ~10 calls that day, while the Trae CN app answered, so it may be a
+// refusal of this request and not a real limit; the cause isn't known).
+// Its words are passed on as Trae wrote them, so magpie reads a rate limit
+// (a short rest) and not a plan used up.
+const QUOTA = [4008, "4008", 1005, "1005", 4011, "4011"]
+const quotaCode = (code) => QUOTA.includes(code)
 const quotaWords = /quota|credit|insufficient|exceed|limit|额度|积分|次数|上限|用完/i
 
 // errorResponse is an OpenAI-style error, as the agent reads one
@@ -945,8 +964,12 @@ async function browserSignIn(site, { enterprise = false } = {}) {
 
 // ---- requests ---------------------------------------------------------------------
 
-// headers are the IDE's, for the account and its device
-function ideHeaders(a, site, extra = {}) {
+// headers are the IDE's, for the account and its device. client is the
+// client named instead of the site's own ({version, code}: site.ideClient
+// for a model only the IDE's list has)
+function ideHeaders(a, site, extra = {}, client = null) {
+  const version = client?.version ?? site.clientVersion
+  const code = client?.code ?? site.clientVersionCode
   return {
     "Content-Type": "application/json",
     Authorization: `Cloud-IDE-JWT ${a.token}`,
@@ -957,10 +980,10 @@ function ideHeaders(a, site, extra = {}) {
     "x-device-id": a.deviceId,
     "x-machine-id": a.machineId,
     "x-request-id": randomUUID(),
-    "x-app-version": site.clientVersion,
-    "x-app-version-code": site.clientVersionCode,
-    "x-ide-version": site.clientVersion,
-    "x-ide-version-code": site.clientVersionCode,
+    "x-app-version": version,
+    "x-app-version-code": code,
+    "x-ide-version": version,
+    "x-ide-version-code": code,
     "x-ide-version-type": "stable",
     "x-device-cpu": "AMD",
     "x-device-brand": site.brand,
@@ -3721,7 +3744,7 @@ function failure(site, status, code, message, ctx = "") {
   if (status === 401 || lapsedCode(code, site) || (status === 403 && lapsedWords.test(message))) {
     return errorResponse(401, `${site.realm}'s sign-in has expired (${message}); sign in again`, "expired")
   }
-  if (status === 429 || quotaCode(code, site) || (status === 403 && quotaWords.test(message))) return errorResponse(429, `${site.realm}: ${message}`)
+  if (status === 429 || quotaCode(code) || (status === 403 && quotaWords.test(message))) return errorResponse(429, `${site.realm}: ${message}`)
   return errorResponse(status >= 400 ? status : 502, `${site.realm}: ${message}${code ? ` (code ${code})` : ""}${ctx ? `; ${ctx}` : ""}`)
 }
 
@@ -4458,6 +4481,10 @@ const makePlugin = (site) => async ({ client }) => {
   const listedAs = new WeakMap()
   const idOf = (m) => listedAs.get(m) ?? String(m.config_name)
   const twins = new Map()
+  // the client each model the list last read is asked as, when it isn't the
+  // site's own: site.ideClient for a model only the IDE's list has
+  // (plugins#2241)
+  const clientOf = new Map()
   // when each account's list was last read, and what that read returned:
   // {at, p, done, expired}. A read that answered, failed or hung all leave
   // their stamp, so a list that fails or leaves the model out costs one read
@@ -4754,8 +4781,8 @@ const makePlugin = (site) => async ({ client }) => {
   }
 
   // post asks one of Trae's JSON pages with the account
-  const post = async (a, url, body) => {
-    const res = await fetch(url, { method: "POST", headers: ideHeaders(a, site, { Accept: "application/json" }), body: JSON.stringify(body), signal: AbortSignal.timeout(20_000) })
+  const post = async (a, url, body, client = null) => {
+    const res = await fetch(url, { method: "POST", headers: ideHeaders(a, site, { Accept: "application/json" }, client), body: JSON.stringify(body), signal: AbortSignal.timeout(20_000) })
     const text = await res.text()
     return { status: res.status, text, v: parseJSON(text) }
   }
@@ -5022,11 +5049,12 @@ const makePlugin = (site) => async ({ client }) => {
   // null when Trae answers it with no lists, or with lists that hold no
   // entry: the one-at-a-time lists are asked then, as for no batch at all
   // (plugins#1928).
-  const batchLists = async (a) => {
+  // client names another client than the site's own (site.ideClient).
+  const batchLists = async (a, client = null) => {
     const r = await post(a, site.apiOf(a) + "/api/ide/v1/batch_get_detail_param", {
       functions: site.functions, agent_type: "", current_config_info: { config_name: "", is_custom_model: false },
       mode_type: 0, access_type: 0, ab_force_vids: "", ab_autotest_advanced_mode: 0, show_custom_model: true,
-    })
+    }, client)
     if (r.status === 401 || lapsedCode(errorOf(r.v).code, site)) throw new Expired(`${site.realm}'s sign-in has expired; sign in again`)
     if (r.status !== 200) throw new Error(`${site.realm} models: ${statusLine(r.status)}`)
     const groups = r.v.function_configs ?? r.v.data?.function_configs
@@ -5069,11 +5097,20 @@ const makePlugin = (site) => async ({ client }) => {
   // carries the lists (plugins#1928), so a batch that timed out or came
   // back cut short fell through to lists that are always empty, and the
   // account was handed the short fallback list as its own.
+  //
+  // A site with an ideClient (Trae CN) asks the batch as that IDE too, at
+  // the same time, and adds the entries of every model none of its own
+  // lists has: Trae lists some models only to a 3.4.x IDE (plugins#2241).
+  // Such a model is asked as the IDE (clientOf). That ask failing, or
+  // giving nothing, costs only those models. An enterprise seat's console
+  // was not measured, so a seat asks as before.
   const liveModels = async (a) => {
     let lists = null
     let why = null
+    const mine = batchLists(a)
+    const ide = site.ideClient && !isEnterprise(a, site) ? batchLists(a, site.ideClient).catch(() => null) : Promise.resolve(null)
     try {
-      lists = await batchLists(a)
+      lists = await mine
     } catch (e) {
       if (e instanceof Expired) throw e
       why = e
@@ -5088,6 +5125,19 @@ const makePlugin = (site) => async ({ client }) => {
         if (g.status === "fulfilled") lists[site.functions[i]] = g.value
       })
       if (!Object.values(lists).some((l) => l.length)) throw new Error(`${site.realm} models: no list had a model (${why?.message ?? "batch_get_detail_param gave none"}; get_detail_param empty)`)
+    }
+    // the models only the IDE's lists have, by config_name: added to the
+    // function that lists them there
+    const ideOnly = new Set()
+    const ideLists = await ide
+    if (ideLists) {
+      const own = new Set(Object.values(lists).flatMap((l) => l.map((m) => String(m.config_name))))
+      for (const fn of site.functions) {
+        const extra = (ideLists[fn] ?? []).filter((m) => !own.has(String(m.config_name)))
+        if (!extra.length) continue
+        lists[fn] = [...(lists[fn] ?? []), ...extra]
+        for (const m of extra) ideOnly.add(String(m.config_name))
+      }
     }
     // a function can give a model another's name: chat_v3 calls
     // deepseek-v4.1-flash "DeepSeek-V4-Flash 正式版", as it does
@@ -5150,8 +5200,10 @@ const makePlugin = (site) => async ({ client }) => {
       }
     }
     twins.clear()
+    clientOf.clear()
     for (const [id, { m, fn }] of out) {
       listedAs.set(m, id)
+      if (ideOnly.has(String(m.config_name))) clientOf.set(id, site.ideClient)
       if (id !== String(m.config_name)) twins.set(String(m.config_name), id)
       listedBy.set(id, fn)
       liveEntry.set(id, m)
@@ -5378,11 +5430,16 @@ const makePlugin = (site) => async ({ client }) => {
             const signIn = a.renewed ? "renewed" : "kept"
             const who = a.uid || a.name
             // a twin id asked before the list was read here: Trae knows it by
-            // no name, so the list is read (once per REREAD_MS) for its entry
+            // no name, so the list is read (once per REREAD_MS) for its entry.
+            // So is a model the site's fallback list doesn't name, on a site
+            // with an ideClient: only the list tells a model Trae lists to
+            // the IDE alone, which Trae answers 4001 when asked as SOLO
+            // (plugins#2241)
             {
               const asked = String(req.model)
               const base = asked.endsWith(MAX) ? asked.slice(0, -MAX.length) : asked
-              if (base.includes(TWIN) && !liveEntry.has(base)) await readList(a)
+              const ide = site.ideClient && !isEnterprise(a, site) && !site.models?.[base]
+              if ((base.includes(TWIN) || ide) && !liveEntry.has(base)) await readList(a)
             }
             // the function that lists the model first, then the one that
             // served this account last, then the rest
@@ -5403,6 +5460,9 @@ const makePlugin = (site) => async ({ client }) => {
             // a model the list hasn't said of is sent its images: the agent
             // sends them only to a model it was told takes them
             const base = max?.base ?? String(req.model)
+            // a model only the IDE's list has is asked as that IDE
+            // (clientOf; read for above)
+            const askAs = clientOf.get(base) ?? null
             const sees = sight.get(base) ?? (site.models[base]?.modalities?.input?.includes("image") ?? true)
             // the levels the base model takes, from the entry its lists gave
             // it: what the request's effort is sent as, and left out when the
@@ -5461,7 +5521,7 @@ const makePlugin = (site) => async ({ client }) => {
               debugSent(host + "/api/agent/v3/llm_utils_chat", rid, sent)
               const res = await fetch(host + "/api/agent/v3/llm_utils_chat", {
                 method: "POST",
-                headers: ideHeaders(a, site, { Accept: "text/event-stream", "X-Request-ID": rid }),
+                headers: ideHeaders(a, site, { Accept: "text/event-stream", "X-Request-ID": rid }, askAs),
                 body: JSON.stringify(sent),
                 signal: ac.signal,
               })
@@ -5528,7 +5588,7 @@ const makePlugin = (site) => async ({ client }) => {
                 debugSent(host + "/api/agent/v3/llm_utils_chat", id, body)
                 const r = await fetch(host + "/api/agent/v3/llm_utils_chat", {
                   method: "POST",
-                  headers: ideHeaders(a, site, { Accept: "text/event-stream", "X-Request-ID": id }),
+                  headers: ideHeaders(a, site, { Accept: "text/event-stream", "X-Request-ID": id }, askAs),
                   body: JSON.stringify(body),
                   signal: ac.signal,
                 })

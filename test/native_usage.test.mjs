@@ -61,6 +61,25 @@ test('MiniMax sums every remaining batch at the same earliest expiry', () => {
   expect(window.runsOutAt).toBe('2100-01-01T00:00:00.000Z');
 });
 
+test('MiniMax goes on to the credits from 98% of an M Plan window, and only while credits are left', () => {
+  const plan = { name: '5 hours', used: 98, resetsAt: '2100-01-01T05:00:00.000Z' };
+  const credits = { name: 'Credits', used: 25, amount: 25, limit: 100, unit: 'credits' };
+  const video = { name: 'Video · 7 days', used: 100, aside: true };
+  // With 75 of 100 credits left, a plan window at 98% or more is used up on the
+  // credits (plugins#2214); 97.99% is still the plan's own, and a window already aside is left as it is.
+  expect(mini.onCredits([plan, { ...plan, used: 97.99 }, video], credits, true)).toEqual([
+    { ...plan, credits: true, aside: true },
+    { ...plan, used: 97.99 },
+    video,
+    { ...credits, aside: true },
+  ]);
+  // With none left, a plan window used up stops the account, as before.
+  const spent = { ...credits, used: 100, amount: 100 };
+  expect(mini.onCredits([{ ...plan, used: 100 }], spent, true)).toEqual([{ ...plan, used: 100 }, { ...spent, aside: true }]);
+  // Without a plan the credits are the account's own window.
+  expect(mini.onCredits([], credits, false)).toEqual([credits]);
+});
+
 test('MiniMax M4 keeps verified context and output limits over advertised model config', async () => {
   globalThis.fetch = async (input) => {
     expect(new URL(String(input)).pathname).toBe('/mavis/api/v1/models');

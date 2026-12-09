@@ -144,9 +144,10 @@ for (const [name, reply] of [
 
 test('the free plan sees advertised models separately from callable models', async () => {
   const requests = [];
-  globalThis.fetch = async input => {
+  globalThis.fetch = async (input, init) => {
     const route = new URL(input).pathname;
-    requests.push(route);
+    // a personal account's list is asked as the site's own client and as the 3.4.x IDE (plugins#2241)
+    requests.push(init?.headers?.['x-app-version'] === '3.4.30' ? `${route} as the IDE` : route);
     if (route === '/trae/api/v2/pay/ide_user_ent_usage') {
       return Response.json({user_entitlement_pack_list: []});
     }
@@ -161,7 +162,42 @@ test('the free plan sees advertised models separately from callable models', asy
   expect(Object.keys(models)).toContain('deepseek-v4.1-flash');
   expect(Object.keys(models)).not.toContain('glm-5.4');
   expect(models[Symbol.for('loongpass.planRestrictedModels')]).toEqual([{id:'glm-5.4',name:'GLM-5.4'}]);
-  expect(requests.sort()).toEqual(['/api/ide/v1/batch_get_detail_param','/trae/api/v2/pay/ide_user_ent_usage']);
+  expect(requests.sort()).toEqual(['/api/ide/v1/batch_get_detail_param','/api/ide/v1/batch_get_detail_param as the IDE','/trae/api/v2/pay/ide_user_ent_usage']);
+});
+
+test('TRAE CN keeps its plan restriction on a model only the IDE lists, and asks an IDE-only model as that IDE', async () => {
+  const ideOnly = {config_name:'kuka-t',display_config:{display_name:'Kuka-T'}};
+  const ideRestricted = {config_name:'glm-5.4',display_config:{display_name:'GLM-5.4'},display_contact_config:{access:{data:{identity_list:[2]}}}};
+  const catalogs = [], chats = [];
+  globalThis.fetch = async (input, init) => {
+    const {pathname} = new URL(input);
+    const version = init?.headers?.['x-app-version'];
+    if (pathname === '/trae/api/v2/pay/ide_user_ent_usage') return Response.json({user_entitlement_pack_list: []});
+    if (pathname === '/api/ide/v1/batch_get_detail_param') {
+      catalogs.push(version);
+      return Response.json({function_configs:[{function:'solo_agent',config_info_list:[
+        {config_name:'glm-5'}, ...(version === '3.4.30' ? [ideOnly, ideRestricted] : []),
+      ]}]});
+    }
+    if (pathname !== '/api/agent/v3/llm_utils_chat') throw new Error(`Unexpected request ${pathname}`);
+    chats.push([JSON.parse(init.body).model, version]);
+    return accepted();
+  };
+  const hooks = await TraeCNAuthPlugin({client:{}});
+  const models = await hooks.provider.models({models:{}},{auth});
+  expect(Object.keys(models).sort()).toEqual(['glm-5','kuka-t']);
+  expect(models[Symbol.for('loongpass.planRestrictedModels')]).toEqual([{id:'glm-5.4',name:'GLM-5.4'}]);
+  expect(catalogs.sort()).toEqual(['0.1.69','3.4.30']);
+  const loader = await hooks.auth.loader(async () => auth);
+  for (const model of ['glm-5','kuka-t']) {
+    const response = await loader.fetch(loader.baseURL + '/chat/completions', {
+      method: 'POST', body: JSON.stringify({model, messages: [{role: 'user', content: 'hello'}]}),
+    });
+    expect(response.status).toBe(200);
+    expect((await response.json()).choices[0].message.content).toBe('accepted');
+  }
+  // a model the IDE's list alone names is asked as that IDE; Trae answers it 4001 as SOLO
+  expect(chats).toEqual([['glm-5','0.1.69'],['kuka-t','3.4.30']]);
 });
 
 test('TRAE CN keeps the last list and its plan restrictions when a later list read fails', async () => {

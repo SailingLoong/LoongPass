@@ -69,7 +69,7 @@ index 162922c..9266236 100644
            // A request draws the daily credits first and the permanent ones
            // after, so the account stops only when both are gone (gocccy0 on
 diff --git a/runtime/vendor/plugins/minimax/index.mjs b/runtime/vendor/plugins/minimax/index.mjs
-index a444932..6cb1eaa 100644
+index d673d54..77a8ac4 100644
 --- a/runtime/vendor/plugins/minimax/index.mjs
 +++ b/runtime/vendor/plugins/minimax/index.mjs
 @@ -917,7 +917,10 @@ function creditsWindow(batches, now = Date.now()) {
@@ -99,10 +99,10 @@ index a444932..6cb1eaa 100644
  }
  
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index 5975629..6622010 100644
+index b525343..7ef2081 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
-@@ -209,15 +209,15 @@ const SITES = {
+@@ -220,15 +220,15 @@ const SITES = {
            const windows = []
            if (tokens?.unlimited || q.unlimited) out.balance = "unlimited"
            else if (tokens) windows.push(tokens.window)
@@ -121,7 +121,7 @@ index 5975629..6622010 100644
                unit: "credits",
                aside: true,
              }
-@@ -242,7 +242,7 @@ const SITES = {
+@@ -253,7 +253,7 @@ const SITES = {
            // WorkBuddy's does, so magpie says it in the window's row, used or
            // left, in its own words and number format, rather than as an
            // English balance line beside it (yetone/magpie#694)
@@ -130,7 +130,7 @@ index 5975629..6622010 100644
            if (c.until) w.resetsAt = new Date(c.until).toISOString()
            if (c.until && c.lapsing > 0) Object.assign(w, { runsOutAt: new Date(c.until).toISOString(), runsOut: round(c.lapsing) })
            out.windows = [w]
-@@ -371,9 +371,7 @@ const SITES = {
+@@ -381,9 +381,7 @@ const SITES = {
            if (!q) return { error: "Trae Global usage: the console named no seat pool", signIn, user: a.name }
            const out = { plan: "Enterprise", user: a.name || a.uid, signIn }
            if (q.unlimited) out.balance = "unlimited"
@@ -141,7 +141,7 @@ index 5975629..6622010 100644
            return out
          },
        },
-@@ -4270,13 +4268,13 @@ function seatUsageWindow(pool, used, until, money, unit) {
+@@ -4293,13 +4291,13 @@ function seatUsageWindow(pool, used, until, money, unit) {
    const w = {
      name: "Seat Usage",
      display: used === null ? `? / ${money(pool.limit)}` : `${money(used)} / ${money(pool.limit)}`,
@@ -158,7 +158,7 @@ index 5975629..6622010 100644
    }
    if (until) w.resetsAt = until
    return w
-@@ -4326,6 +4324,7 @@ function seatSpentOf(v, uid, field = "total_cost_currency") {
+@@ -4349,6 +4347,7 @@ function seatSpentOf(v, uid, field = "total_cost_currency") {
    const me = uid === undefined || uid === null || uid === "" ? null : String(uid)
    const ids = new Set(list.map((u) => (u?.user_id === undefined || u?.user_id === null ? "" : String(u.user_id))).filter((s) => s !== ""))
    let seats = list

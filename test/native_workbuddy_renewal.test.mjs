@@ -289,3 +289,55 @@ test('WorkBuddy keeps renewing an account whose unsaved renewal moved its domain
     }
   }
 })
+
+test('WorkBuddy spends a refused refresh token once and leaves a slot replaced afterwards alone', async () => {
+  const { _internal } = await import(join(runtime, 'vendor/plugins/workbuddy/index.mjs'))
+  const site = _internal.SITES.workbuddy
+  const realFetch = globalThis.fetch
+  const base = Date.now()
+  const mine = {
+    type: 'oauth', uid: 'uid-revoked', domain: 'www.workbuddy.cn', access: longJwt(base, 'revoked'),
+    refresh: 'revoked-refresh', expires: base + 2 * day, tokenObtainedAt: base - 26 * day,
+  }
+  const other = { ...mine, uid: 'uid-other', access: 'other-access', refresh: 'other-refresh' }
+  let stored = mine
+  const spent = []
+  let saves = 0, locks = 0
+  globalThis.fetch = async (input, init = {}) => {
+    const { pathname } = new URL(String(input))
+    if (pathname !== '/v2/plugin/auth/token/refresh') throw Error('Unexpected path: ' + pathname)
+    spent.push(new Headers(init.headers).get('x-refresh-token'))
+    // the 12153 of plugins#2156: WorkBuddy revoked this refresh token
+    return new Response(JSON.stringify({ code: 12153, msg: 'refresh token failed:idsvc token: invalid_grant: refresh token revoked (http 401)' }), { status: 401 })
+  }
+  const save = async () => { saves++ }
+  const client = {
+    auth: { set: save, lock: async (_opts, fn) => { locks++; return fn(structuredClone(stored)) } },
+    app: { log: async () => {} },
+  }
+  try {
+    // the renewal ahead of a request spends the token once and keeps the live access token
+    const first = await _internal.fresh(site, client, structuredClone(mine))
+    expect(first).toMatchObject({ uid: 'uid-revoked', access: mine.access, refresh: 'revoked-refresh' })
+    expect(locks).toBe(1)
+    // the slot now holds another account. Once the failed renewal's hold has
+    // elapsed, the refused token is neither spent again nor taken into the
+    // lock, so the other account's tokens can't be taken or saved over
+    stored = other
+    expect(_internal.aheadHeld.has('workbuddy\nrevoked-refresh')).toBe(true)
+    _internal.aheadHeld.delete('workbuddy\nrevoked-refresh')
+    const second = await _internal.fresh(site, client, structuredClone(mine))
+    expect(second).toMatchObject({ uid: 'uid-revoked', access: mine.access, refresh: 'revoked-refresh' })
+    expect(locks).toBe(1)
+    expect(spent).toEqual(['revoked-refresh'])
+    expect(saves).toBe(0)
+  } finally {
+    globalThis.fetch = realFetch
+    for (const token of ['revoked-refresh', 'other-refresh']) {
+      _internal.refusedRefresh.delete('workbuddy\n' + token)
+      _internal.renewed.delete('workbuddy\n' + token)
+      _internal.renewing.delete('workbuddy\n' + token)
+      _internal.aheadHeld.delete('workbuddy\n' + token)
+    }
+  }
+})

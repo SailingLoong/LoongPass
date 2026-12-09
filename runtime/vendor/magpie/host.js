@@ -3182,6 +3182,9 @@ function rowOf(id, a, keys, stored, p, own) {
     // refused (invalid_grant). magpie never carries such a sign-in to
     // another computer (#5583)
     rotating: a.auth.rotating === true,
+    // its usage hook takes usageCmdOnly: magpie's own ten-minute read of
+    // the account agy is on runs `agy usage` alone or nothing (#9577)
+    usageCmdOnly: a.auth.usageCmdOnly === true,
     options: optionsOf(a.auth),
     decide: p.decide === true,
     searches: p.searches === true,
@@ -3991,7 +3994,13 @@ async function load({ provider, account, proxy }) {
 //       (how much is left, in unit, of a prepaid wallet with no total:
 //       sent without used, it is no share, yet routing knows the account
 //       and puts the one with the most left first among the provider's
-//       accounts in the same unit, #3950) }],
+//       accounts in the same unit, #3950), balanceText? (with balance:
+//       the words the window says in place of magpie's "6,291 积分
+//       left", the plugin's own figure; routing still goes by balance,
+//       and one at 0 is still used up, #9532), marker? (a percent, 0 to
+//       100: a line drawn on the window's meter at that share used, a
+//       position the vendor names, beside the fill or alone; display
+//       only, #9314) }],
 //     signIn?: "expired" | "kept" | "renewed" (what the read means for the
 //       account's sign-in, as a model request's X-Magpie-Sign-In says;
 //       without it an error saying to sign in again marks the account and
@@ -4006,29 +4015,33 @@ async function load({ provider, account, proxy }) {
 // read (a refresh they pressed or ran), not magpie by itself (Switch
 // automatically): agy-cli lets agy renew an ended sign-in then
 // (plugins#1923), with the user there if Google asks them to sign in.
-async function usage({ provider, account, proxy, printOnly, asked }, signal) {
-  return via.run(proxy ?? "", () => usageOf(provider, account, signal, printOnly === true, asked === true))
+// usageCmdOnly says the read is magpie's ten-minute auto-read of the
+// account agy is on: agy-cli runs `agy usage` alone on the agy it picks,
+// or answers { notRead: true } without running `agy -p /usage`.
+async function usage({ provider, account, proxy, printOnly, asked, usageCmdOnly }, signal) {
+  return via.run(proxy ?? "", () => usageOf(provider, account, signal, printOnly === true, asked === true, usageCmdOnly === true))
 }
 
 // usageOptions are the options a usage hook is handed: none when there
 // is nothing to say, as before any was
-function usageOptions(signal, printOnly, asked = false) {
-  if (signal === undefined && !printOnly && !asked) return undefined
+function usageOptions(signal, printOnly, asked = false, usageCmdOnly = false) {
+  if (signal === undefined && !printOnly && !asked && !usageCmdOnly) return undefined
   return {
     ...(signal === undefined ? {} : { signal }),
     ...(printOnly ? { printOnly: true } : {}),
     ...(asked ? { asked: true } : {}),
+    ...(usageCmdOnly ? { usageCmdOnly: true } : {}),
   }
 }
 
-async function usageOf(provider, account, signal, printOnly = false, asked = false) {
+async function usageOf(provider, account, signal, printOnly = false, asked = false, usageCmdOnly = false) {
   const a = auths().get(provider)?.auth
   if (typeof a?.usage !== "function") throw new Error(`${provider}'s plugin doesn't tell its usage`)
   const key = accountKey(provider, account)
   if (!readAuth()[key]) throw new Error("not signed in")
   await fresh(provider, key)
   const p = await infoOf(provider, key)
-  const u = (await inScope(provider, key, () => a.usage(async () => authCopy(key), JSON.parse(JSON.stringify(p)), usageOptions(signal, printOnly, asked)))) ?? {}
+  const u = (await inScope(provider, key, () => a.usage(async () => authCopy(key), JSON.parse(JSON.stringify(p)), usageOptions(signal, printOnly, asked, usageCmdOnly)))) ?? {}
   const when = (v) => {
     if (v === undefined || v === null || v === "") return ""
     const d = new Date(typeof v === "number" && v < 1e11 ? v * 1000 : v)
@@ -4040,6 +4053,7 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
   const ids = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : [])
   const deadline = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : when(v)
   return {
+    ...(u.notRead === true ? { notRead: true } : {}),
     ...(Array.isArray(u.creditBatches) ? { creditBatches: u.creditBatches.filter(b => b && deadline(b.at) && text(b.unit)).map(b => ({
       id: text(b.id), at: deadline(b.at), unit: text(b.unit), issued: quantity(b.issued),
       remaining: quantity(b.remaining), unused: quantity(b.unused),
@@ -4089,6 +4103,8 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
       outlasts: Math.max(0, num(w?.outlasts)),
       credits: !!w?.credits,
       balance: typeof w?.balance === "number" && isFinite(w.balance) ? Math.max(0, w.balance) : null, // null: not said
+      balanceText: text(w?.balanceText),
+      marker: typeof w?.marker === "number" && isFinite(w.marker) ? Math.max(0, Math.min(100, w.marker)) : null, // null: none
     })),
     actions: actionsOf(provider, key, a, u.actions),
   }
@@ -4186,7 +4202,9 @@ async function accountProfile({ provider, account, proxy }, signal) {
 //       user checks in in its own app; never solved) | "failed",
 //     credit? (what it gave), streak? (days in a row), message?,
 //     until? (when the vendor's own day turns: an RFC 3339 time or epoch
-//       milliseconds; Qoder's daily credits open at 10:00 UTC+8)
+//       milliseconds; Qoder's daily credits open at 10:00 UTC+8),
+//     signIn?: "expired" | "kept" | "renewed" (what the check-in means
+//       for this account's sign-in, as an error thrown by the hook may say)
 //   }
 // magpie asks once a Beijing day per account while the user has it on, and
 // again later that day after a failure, or at until; a hook that throws is
@@ -4244,14 +4262,23 @@ async function checkinOf(provider, account, expectedScope) {
     if (!binding) throw new Error(provider + "_device_required")
     checkDeviceBinding(all, key, a.deviceBinding, binding)
   }
-  const r = (await inScope(provider, key, () => a.checkin(async () => authCopy(key), JSON.parse(JSON.stringify(p)), { expectedScope }))) ?? {}
+  let r
+  try {
+    r = (await inScope(provider, key, () => a.checkin(async () => authCopy(key), JSON.parse(JSON.stringify(p)), { expectedScope }))) ?? {}
+  } catch (e) {
+    if (["expired", "kept", "renewed"].includes(e?.signIn)) send({ event: "signIn", provider, account: key, said: e.signIn })
+    throw e
+  }
+  if (["expired", "kept", "renewed"].includes(r.signIn)) send({ event: "signIn", provider, account: key, said: r.signIn })
   const num = (v) => (typeof v === "number" && isFinite(v) ? Math.max(0, v) : 0)
   // An absent or invalid receipt amount is unknown, never zero credits.
   const credit = typeof r.credit === "number" && Number.isFinite(r.credit) && r.credit >= 0 ? { credit: r.credit } : {}
   if (credit.credit != null && typeof r.unit === "string" && r.unit.trim()) credit.unit = r.unit.trim().slice(0, 64)
   if (r.outcome === "claimed" && credit.credit > 0 && typeof r.creditExpiresAt === "string" && Number.isFinite(Date.parse(r.creditExpiresAt)))
     credit.creditExpiresAt = r.creditExpiresAt
-  const message = typeof r.message === "string" ? r.message : ""
+  // shown to the user as plain text beside the outcome (a captcha's says
+  // where to answer it, plugins#2220), so held to an action's 300
+  const message = typeof r.message === "string" ? r.message.slice(0, 300) : ""
   // a time that doesn't read is not told
   const t = typeof r.until === "number" ? r.until : typeof r.until === "string" ? Date.parse(r.until) : NaN
   const until = Number.isFinite(t) && t > 0 ? new Date(t).toISOString() : ""

@@ -1,8 +1,8 @@
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index d4eef05..10005cd 100644
+index 4e390ed..2e5fc2c 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -3367,7 +3367,9 @@ async function authorize({ provider, method, inputs, account, again, proxy, cont
+@@ -3370,7 +3370,9 @@ async function authorize({ provider, method, inputs, account, again, proxy, cont
    // opened (not OpenCode's) is a page the plugin's own CLI opened already:
    // Grok Build's `grok login` opens it on macOS and Windows, and magpie's
    // opening it too showed it twice (andyfmyth on X)
@@ -14,7 +14,7 @@ index d4eef05..10005cd 100644
  
  // failed is a sign-in's failure, with why, where the plugin tells it
 diff --git a/runtime/vendor/plugins/minimax/index.mjs b/runtime/vendor/plugins/minimax/index.mjs
-index dcaa34a..235197d 100644
+index 491cc50..31c12eb 100644
 --- a/runtime/vendor/plugins/minimax/index.mjs
 +++ b/runtime/vendor/plugins/minimax/index.mjs
 @@ -23,7 +23,7 @@ const AUDIENCE = "agent-backend"
@@ -48,7 +48,7 @@ index dcaa34a..235197d 100644
      intervalMs: byUser && interval !== undefined ? interval : (interval ?? 5) * 1000,
    }
  }
-@@ -1518,6 +1520,7 @@ function makePlugin(site) {
+@@ -1594,6 +1596,7 @@ function makePlugin(site) {
                const d = await startDevice(site)
                return {
                  url: d.url,
@@ -56,7 +56,7 @@ index dcaa34a..235197d 100644
                  instructions: `Sign in to ${site.name} in the browser and confirm the code ${d.userCode}; this finishes by itself.`,
                  method: "auto",
                  async callback() {
-@@ -1540,6 +1543,7 @@ function makePlugin(site) {
+@@ -1616,6 +1619,7 @@ function makePlugin(site) {
                        ...(who.name ? { name: who.name } : {}),
                      }
                    } catch (e) {
@@ -65,10 +65,10 @@ index dcaa34a..235197d 100644
                    }
                  },
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index 26c98a7..7c18065 100644
+index 9f041e9..1be97b8 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
-@@ -453,7 +453,7 @@ function accountOf(info) {
+@@ -463,7 +463,7 @@ function accountOf(info) {
    return out
  }
  
@@ -78,7 +78,7 @@ index 26c98a7..7c18065 100644
  const LEAD_MS = 10 * 60 * 1000 // and this close, magpie renews it ahead of time (auth.refresh)
  const DAY = 24 * 3600 * 1000
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index 628bdbe..66d9aa9 100644
+index da1d6f5..bf0babe 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
 @@ -18,7 +18,7 @@ import { createGunzip, gzipSync } from "node:zlib"

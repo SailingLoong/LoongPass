@@ -1,5 +1,5 @@
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 1588439..3a493d6 100644
+index 870a5fd..96f395c 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
 @@ -1398,15 +1398,29 @@ async function setAuth(key, info, { expected, add = false, dedup = false, again
@@ -40,7 +40,7 @@ index 1588439..3a493d6 100644
      calls: typeof a.auth.calls === "function",
      actions: typeof a.auth.action === "function",
      reauthorize: typeof a.auth.reauthorize === "function",
-@@ -3990,7 +4005,8 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
+@@ -4004,7 +4019,8 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
      plan: text(u.plan),
      until: when(u.until),
      renew: u.renew === "auto" || u.renew === "off" ? u.renew : "",
@@ -50,7 +50,7 @@ index 1588439..3a493d6 100644
      error: text(u.error),
      user: text(u.user),
      signIn: ["expired", "kept", "renewed"].includes(u.signIn) ? u.signIn : "",
-@@ -4134,7 +4150,7 @@ async function checkinStatus({ provider, account, proxy }) {
+@@ -4152,7 +4168,7 @@ async function checkinStatus({ provider, account, proxy }) {
        const quantity = v => typeof v === "number" && Number.isFinite(v) && v >= 0
        return {
          outcome,
@@ -59,15 +59,15 @@ index 1588439..3a493d6 100644
          ...(quantity(r.streak) ? { streak: r.streak } : {}),
          ...(typeof r.message === "string" ? { message: r.message } : {}),
          ...(typeof r.scope === "string" && r.scope.trim() ? { scope: r.scope } : {}),
-@@ -4166,6 +4182,7 @@ async function checkinOf(provider, account, expectedScope) {
+@@ -4191,6 +4207,7 @@ async function checkinOf(provider, account, expectedScope) {
    const num = (v) => (typeof v === "number" && isFinite(v) ? Math.max(0, v) : 0)
    // An absent or invalid receipt amount is unknown, never zero credits.
    const credit = typeof r.credit === "number" && Number.isFinite(r.credit) && r.credit >= 0 ? { credit: r.credit } : {}
 +  if (credit.credit != null && typeof r.unit === "string" && r.unit.trim()) credit.unit = r.unit.trim().slice(0, 64)
    if (r.outcome === "claimed" && credit.credit > 0 && typeof r.creditExpiresAt === "string" && Number.isFinite(Date.parse(r.creditExpiresAt)))
      credit.creditExpiresAt = r.creditExpiresAt
-   const message = typeof r.message === "string" ? r.message : ""
-@@ -4447,6 +4464,7 @@ const handlers = {
+   // shown to the user as plain text beside the outcome (a captcha's says
+@@ -4474,6 +4491,7 @@ const handlers = {
      if (p.listMillis > 0) listWait = p.listMillis
      if (Number.isSafeInteger(p.lineMax) && p.lineMax > 0) wireLineMax = p.lineMax
      await loadPlugins(p.plugins ?? [])
