@@ -43,7 +43,7 @@ import Darwin
     static func sqlite(_ path: URL, _ statement: String, readOnly: Bool = false) throws -> String {
         let process = Process(), output = Pipe()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")
-        process.arguments = (readOnly ? ["-readonly"] : []) + ["-batch", "-noinit", path.path, statement]
+        process.arguments = (readOnly ? ["-readonly"] : []) + ["-batch", "-init", "/dev/null", path.path, statement]
         process.standardOutput = output
         try process.run()
         let data = output.fileHandleForReading.readDataToEndOfFile()
