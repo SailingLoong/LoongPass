@@ -80,21 +80,18 @@ if sys.platform == "darwin":
              "macos/Runner/WorkBuddyDesktopTransaction.swift", "macos/Runner/DesktopClientProcesses.swift",
              "tool/workbuddy_process_checks.swift", "-o", processes])
         run([processes])
-        codex_accounts = str(Path(scratch) / "codex-accounts-checks")
-        run(["xcrun", "swiftc", "macos/Runner/AppDataDirectory.swift", "macos/Runner/AccountFile.swift",
-             "macos/Runner/CodexAccounts.swift", "macos/Runner/CodexLocalSettings.swift", "tool/codex_accounts_checks.swift", "-o", codex_accounts])
-        run([codex_accounts])
-        for name in ["codex_local_settings", "codex_settings_transaction", "codex_contract"]:
+        codex_account_sources = ["macos/Runner/AppDataDirectory.swift", "macos/Runner/AccountFile.swift",
+                                 "macos/Runner/CodexAccounts.swift", "macos/Runner/CodexLocalSettings.swift",
+                                 "macos/Runner/CodexSettingsDatabase.swift"]
+        for name in ["codex_accounts", "codex_local_settings", "codex_settings_transaction", "codex_contract"]:
             executable = str(Path(scratch) / (name + "-checks"))
-            run(["xcrun", "swiftc", "macos/Runner/AppDataDirectory.swift", "macos/Runner/AccountFile.swift",
-                 "macos/Runner/CodexAccounts.swift", "macos/Runner/CodexLocalSettings.swift", "tool/" + name + "_checks.swift", "-o", executable])
+            run(["xcrun", "swiftc", *codex_account_sources, "tool/" + name + "_checks.swift", "-o", executable])
             run([executable])
         codex_runtime = str(Path(scratch) / "codex-runtime-checks")
         run(["xcrun", "swiftc", "macos/Runner/CodexAppServer.swift", "tool/codex_runtime_checks.swift", "-o", codex_runtime])
         run([codex_runtime])
         codex_renewal = str(Path(scratch) / "codex-renewal-checks")
-        run(["xcrun", "swiftc", "macos/Runner/AppDataDirectory.swift", "macos/Runner/AccountFile.swift",
-             "macos/Runner/CodexAccounts.swift", "macos/Runner/CodexLocalSettings.swift",
+        run(["xcrun", "swiftc", *codex_account_sources,
              "macos/Runner/CodexAppServer.swift", "macos/Runner/CodexRenewal.swift",
              "tool/codex_renewal_checks.swift", "-o", codex_renewal])
         run([codex_renewal])

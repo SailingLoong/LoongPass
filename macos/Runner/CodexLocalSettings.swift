@@ -8,7 +8,7 @@ enum CodexLocalSettings {
     /// Protocol keys from the installed official renderer's account-state
     /// controller. Transfer only explicitly local state; all other values remain
     /// owned by their original account, including unknown future fields.
-    private enum Keys {
+    enum Keys {
         static let renderer = "electron-account-renderer-state-v1"
         static let rendererPrefix = "electron-account-renderer-state-"
         static let persistedAtoms = "electron-persisted-atom-state"
@@ -56,6 +56,8 @@ enum CodexLocalSettings {
                 key != "composer-prompt-drafts-v1" && key != "composer-prompt-drafts-v2" &&
                 !key.hasPrefix("thread-tab-routes-v1:")
         }
+
+        static func contentGlobal(_ key: String, owner: String) -> String { ownerValue + key + ":" + owner }
     }
 
     private static func document(_ data: Data) throws -> [String: Any] {
@@ -155,20 +157,29 @@ enum CodexLocalSettings {
             return map
         }
         var document = original
-        var sourceAtoms = try atoms(Keys.ownerAtoms + owner)
-        for (key, value) in try atoms(Keys.persistedAtoms) { sourceAtoms[key] = value }
         let targetKey = Keys.ownerAtoms + target.rendererOwnerKey
-        var targetAtoms = try atoms(targetKey).filter { !Keys.isContentLocalAtom($0.key) }
-        for (key, value) in sourceAtoms where Keys.isContentLocalAtom(key) { targetAtoms[key] = value }
+        let targetAtoms = try contentAtoms(source: atoms(Keys.ownerAtoms + owner),
+            shared: atoms(Keys.persistedAtoms), target: atoms(targetKey))
         if original[targetKey] != nil || !targetAtoms.isEmpty { document[targetKey] = targetAtoms }
-        for key in Keys.contentGlobals {
-            let sourceKey = Keys.ownerValue + key + ":" + owner
-            let targetKey = Keys.ownerValue + key + ":" + target.rendererOwnerKey
-            document[targetKey] = original[sourceKey] ?? original[key]
-        }
+        transferContentGlobals(&document, from: owner, to: target.rendererOwnerKey)
         if NSDictionary(dictionary: document).isEqual(to: original) { return data }
         let bytes = try JSONSerialization.data(withJSONObject: document, options: [.sortedKeys])
         guard bytes.count <= maximumBytes else { throw CodexFailure.settingsUnavailable }
         return bytes
+    }
+
+    static func contentAtoms<Value>(source: [String: Value], shared: [String: Value],
+        target: [String: Value]) -> [String: Value] {
+        var result = target.filter { !Keys.isContentLocalAtom($0.key) }
+        for values in [source, shared] {
+            for (key, value) in values where Keys.isContentLocalAtom(key) { result[key] = value }
+        }
+        return result
+    }
+
+    static func transferContentGlobals<Value>(_ values: inout [String: Value], from owner: String, to target: String) {
+        for key in Keys.contentGlobals {
+            values[Keys.contentGlobal(key, owner: target)] = values[Keys.contentGlobal(key, owner: owner)] ?? values[key]
+        }
     }
 }

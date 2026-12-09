@@ -263,14 +263,25 @@ import FlutterMacOS
             default:
                 issue = "runtimeUnavailable"; message = "无法连接已安装的官方 Codex，请更新或重新打开官方客户端后重启 Pass。"
             }
-        } else {
-            if let failure = error as? CodexFailure, failure == .settingsUnavailable {
-                message = "无法安全确认 Codex 的本机设置，未切换账号。请保留现有数据并核对客户端版本与当前登录。"
-            } else if let failure = error as? CodexFailure, failure == .recoveryConflict {
-                message = "上次切换的登录或本机设置存在冲突，已保留恢复记录；请先核对现有数据。"
-            } else {
-                message = "未能完成账号操作，请保留现有登录记录，核对文件访问和其他运行中的 Codex 后重试。"
+        } else if let failure = error as? CodexFailure {
+            switch failure {
+            case .settingsUnavailable:
+                message = "无法读取或识别 Codex 的本机设置。请确认 Codex 已正常退出，并检查 LoongPass 是否有更新。"
+            case .recoveryConflict:
+                message = "上次切换的登录或本机设置存在冲突。已保留恢复记录，请先核对现有数据。"
+            case .busy:
+                message = "Codex 登录记录或本机设置正在使用。请让其他 Codex 窗口和命令行任务正常退出后重试。"
+            case .sourceChanged:
+                message = "操作期间 Codex 登录或本机设置发生变化。请在 Codex 完全退出后重试。"
+            case .invalidCredential:
+                message = "无法识别此 Codex 登录记录。请通过「添加账号」重新完成官方授权。"
+            case .accountNotFound:
+                message = "此 Codex 账号已不在保存列表中。请点击「刷新记录」后重试。"
+            case .unavailable, .unsafePath:
+                message = "无法访问 Codex 登录记录。请核对数据目录和文件权限后重试。"
             }
+        } else {
+            message = "未能完成 Codex 账号操作，请稍后重试。"
         }
         outcome = nil
     }

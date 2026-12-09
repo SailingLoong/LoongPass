@@ -10,6 +10,8 @@ Explicit activation confirms closure, quits the official desktop, refuses other 
 
 The adapter does not rewrite `config.toml`, conversation databases, MCP configuration or skills. Local project order, pins, sidebar choices, draft/model preferences and local conversation associations are carried through the audited renderer snapshot contract. A desktop that stays closed can retain renderer owner A after auth advances to B; the settings source follows that known saved renderer owner, while outgoing credentials still follow the live authentication file. Unknown owners or unsupported renderer schemas stop before authentication changes. Cloud conversations, subscriptions, connected services and workspace permissions remain controlled by the selected official account. Applied/reopened outcomes do not assert a verified online client switch.
 
+The macOS adapter recognizes the SQLite v1 renderer settings store used by ChatGPT desktop `26.1201.41126`. It uses the existing allowlist to seed the target account's local preferences in the active store. SQLite row changes are journaled with the authentication change so a refused or interrupted switch can restore the affected rows. The older JSON store remains supported when the SQLite store is absent.
+
 ## Automated and local verification
 
 - 263 Flutter tests and static analysis passed, including controller/widget actions, confirmation cancellation, late responses, narrow layout, unsupported platforms and preserved navigation preferences.

@@ -229,6 +229,10 @@ final class CodexAuthFile {
         try withRoot(exclusive: false) { try snapshot($0).data }
     }
 
+    fileprivate func settingsDatabase(in root: Root) throws -> CodexSettingsDatabase? {
+        try CodexSettingsDatabase.existing(in: root.path) { try self.validate(root) }
+    }
+
     private static func validStage(_ name: String) -> Bool {
         for prefix in [".loongpass-auth-", ".loongpass-settings-"] {
             if name.hasPrefix(prefix) && UUID(uuidString: String(name.dropFirst(prefix.count))) != nil { return true }
@@ -378,7 +382,7 @@ final class CodexAccounts {
 
     private func recover(authFile: CodexAuthFile, root: CodexAuthFile.Root, ensureStopped: () throws -> Void) throws {
         guard var journal = try file.read(name: journalName) else { return }
-        guard [1, 2].contains(journal["schema"] as? Int ?? 0), let state = journal["state"] as? String,
+        guard let schema = journal["schema"] as? Int, (1...3).contains(schema), let state = journal["state"] as? String,
               ["prepared", "applied", "aborted"].contains(state) else { throw CodexFailure.recoveryConflict }
         guard state == "prepared" else { return }
         guard journal["root"] as? String == root.path,
@@ -388,7 +392,7 @@ final class CodexAccounts {
               let after = journal["after"] as? String,
               let stage = journal["stage"] as? String else { throw CodexFailure.recoveryConflict }
         let current = try authFile.snapshot(root).digest
-        if journal["schema"] as? Int == 2 {
+        if schema == 2 {
             guard let settings = journal["settings"] as? [String: Any],
                 let encoded = settings["before"] as? String, let original = Data(base64Encoded: encoded),
                 original.count <= CodexLocalSettings.maximumBytes,
@@ -406,6 +410,12 @@ final class CodexAccounts {
                 guard current == after, observed.digest == afterDigest else { throw CodexFailure.recoveryConflict }
             }
             try authFile.discardStage(settingsStage, digest: afterDigest, in: root)
+        } else if schema == 3 {
+            guard current == before || current == after, let value = journal["database"] as? [String: Any],
+                  let data = try? JSONSerialization.data(withJSONObject: value),
+                  let patch = try? JSONDecoder().decode(CodexSettingsDatabase.Patch.self, from: data),
+                  let database = try authFile.settingsDatabase(in: root) else { throw CodexFailure.recoveryConflict }
+            try database.reconcile(patch, keep: current != before, ensureStopped: ensureStopped)
         }
         // Authentication is never rolled back from an older token snapshot.
         if current == after { journal["state"] = "applied" }
@@ -428,8 +438,9 @@ final class CodexAccounts {
                 // retains its newest outgoing credentials, not an earlier copy.
                 guard let target = saved[id] else { throw CodexFailure.accountNotFound }
                 let stage = ".loongpass-auth-\(UUID().uuidString)"
-                let preferences = try authFile.snapshot(root, name: CodexLocalSettings.fileName)
-                let nextPreferences = try preferences.data.map { data in
+                let database = try authFile.settingsDatabase(in: root)
+                let preferences = try database == nil ? authFile.snapshot(root, name: CodexLocalSettings.fileName) : nil
+                let nextPreferences = try preferences?.data.map { data in
                     var rendererSource = source
                     // A closed desktop can retain owner A after auth advances
                     // to B. Preferences follow their own known renderer owner;
@@ -442,19 +453,27 @@ final class CodexAccounts {
                     }
                     return try CodexLocalSettings.transfer(data: data, source: rendererSource, target: target)
                 }
-                let settingsChanged = nextPreferences != preferences.data
+                let settingsChanged = nextPreferences != preferences?.data
                 let settingsStage = ".loongpass-settings-\(UUID())"
                 var journal: [String: Any] = ["schema": 1, "state": "prepared", "root": root.path,
                     "device": String(root.device), "inode": String(root.inode),
                     "before": before.digest, "after": codexDigest(target.data), "stage": stage]
-                if settingsChanged, let original = preferences.data, let nextPreferences {
+                if settingsChanged, let preferences, let original = preferences.data, let nextPreferences {
                     journal["schema"] = 2
                     journal["settings"] = ["before": original.base64EncodedString(), "beforeDigest": preferences.digest,
                         "afterDigest": codexDigest(nextPreferences), "stage": settingsStage]
                 }
-                try file.write(journal, name: journalName)
                 do {
-                    if settingsChanged, let nextPreferences {
+                    let patch = try database?.seed(target: target.rendererOwnerKey,
+                        knownOwners: Set(saved.values.map(\.rendererOwnerKey))) { patch in
+                        journal["schema"] = 3
+                        journal["database"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(patch))
+                        try file.write(journal, name: journalName)
+                        try codexStopped(ensureStopped)
+                        guard try authFile.snapshot(root) == before else { throw CodexFailure.sourceChanged }
+                    }
+                    if patch == nil { try file.write(journal, name: journalName) }
+                    if settingsChanged, let preferences, let nextPreferences {
                         try authFile.replace(nextPreferences, expected: preferences, stage: settingsStage, in: root,
                             name: CodexLocalSettings.fileName) {
                             try codexStopped(ensureStopped)
@@ -463,10 +482,11 @@ final class CodexAccounts {
                     }
                     try authFile.replace(target.data, expected: before, stage: stage, in: root) {
                         try codexStopped(ensureStopped)
-                        if let nextPreferences {
-                            guard try authFile.snapshot(root, name: CodexLocalSettings.fileName).data == nextPreferences else {
-                                throw CodexFailure.sourceChanged
-                            }
+                        if let database, let patch {
+                            try database.reconcile(patch, keep: true, ensureStopped: ensureStopped)
+                            try codexStopped(ensureStopped)
+                        } else if try authFile.snapshot(root, name: CodexLocalSettings.fileName).data != nextPreferences {
+                            throw CodexFailure.sourceChanged
                         }
                     }
                     journal["state"] = "applied"

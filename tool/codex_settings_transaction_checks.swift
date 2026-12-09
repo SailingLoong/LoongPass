@@ -40,6 +40,119 @@ import Darwin
         _ = try accounts.capture(a); _ = try accounts.capture(b)
         return accounts
     }
+    static func sqlite(_ path: URL, _ statement: String, readOnly: Bool = false) throws -> String {
+        let process = Process(), output = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")
+        process.arguments = (readOnly ? ["-readonly"] : []) + ["-batch", "-init", "/dev/null", path.path, statement]
+        process.standardOutput = output
+        try process.run()
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        precondition(process.terminationStatus == 0, "Failed to run SQLite fixture statement")
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    static func runDatabase(_ root: URL, crash: Bool = false) throws {
+        let (a, b, shadow) = try setup(root)
+        let accounts = try owner(root, a: a, b: b)
+        let first = try CodexCredential(data: a), second = try CodexCredential(data: b)
+        let home = root.appendingPathComponent("native"), authFile = CodexAuthFile(root: home)
+        let path = home.appendingPathComponent(".codex-global-state.sqlite")
+        let source = "electron-owner-atoms:" + first.rendererOwnerKey
+        let target = "electron-owner-atoms:" + second.rendererOwnerKey
+        _ = try sqlite(path, """
+            PRAGMA user_version=1;
+            CREATE TABLE settings (
+              scope TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL,
+              PRIMARY KEY (scope, key)
+            ) WITHOUT ROWID;
+            INSERT INTO settings VALUES
+              ('global', 'electron-renderer-content-owner', '"\(first.rendererOwnerKey)"'),
+              ('global', 'electron-persisted-atom-state', '{}'),
+              ('global', 'local-projects', '["shared-project"]'),
+              ('global', 'selected-project', '"shared-fallback"'),
+              ('global', 'electron-owner-value:selected-project:\(first.rendererOwnerKey)', '"project-a"'),
+              ('global', 'electron-owner-value:selected-project:\(second.rendererOwnerKey)', '"old-b-project"'),
+              ('global', '\(source)', '{}'),
+              ('global', '\(target)', '{}'),
+              ('atom', 'sidebar-collapsed-sections-v1', '["shared-sidebar"]'),
+              ('\(source)', 'composer-auto-context-enabled', 'true'),
+              ('\(source)', 'chatgpt-sidebar-state-v2', '"a-cloud"'),
+              ('\(source)', 'composer-prompt-drafts-v2', '"private-a-draft"'),
+              ('\(target)', 'composer-auto-context-enabled', 'false'),
+              ('\(target)', 'chatgpt-sidebar-state-v2', '"b-cloud"'),
+              ('\(target)', 'composer-prompt-drafts-v2', '"private-b-draft"');
+            """)
+        let dump = "SELECT scope, key, value FROM settings ORDER BY scope, key"
+        let before = try sqlite(path, dump, readOnly: true)
+        var refused = false
+        do {
+            try accounts.activate(id: second.id, authFile: authFile) {
+                if !refused, try sqlite(path, dump, readOnly: true) != before {
+                    if crash { kill(getpid(), SIGKILL); _exit(77) }
+                    refused = true
+                    throw CodexFailure.busy
+                }
+            }
+            preconditionFailure("A writer appearing after the SQLite commit must stop the switch")
+        } catch CodexFailure.busy {}
+        let restored = try sqlite(path, dump, readOnly: true), originalAuth = try authFile.read()
+        precondition(refused && restored == before && originalAuth == a, "Rollback lost SQLite preferences or authentication")
+
+        try accounts.activate(id: second.id, authFile: authFile, ensureStopped: {})
+        let active = try authFile.read()
+        let selected = try sqlite(path, """
+            SELECT value FROM settings
+            WHERE scope = 'global' AND key = 'electron-owner-value:selected-project:\(second.rendererOwnerKey)'
+            """, readOnly: true)
+        let atoms = try sqlite(path, "SELECT key, value FROM settings WHERE scope='\(target)' ORDER BY key", readOnly: true)
+        precondition(active == b && selected == "\"project-a\"\n")
+        precondition(atoms == """
+            chatgpt-sidebar-state-v2|"b-cloud"
+            composer-auto-context-enabled|true
+            composer-prompt-drafts-v2|"private-b-draft"
+            sidebar-collapsed-sections-v1|["shared-sidebar"]
+
+            """, "The target must retain account data and receive local preferences")
+        try accounts.activate(id: first.id, authFile: authFile, ensureStopped: {})
+        let switchedBack = try authFile.read()
+        let sourceValues = try sqlite(path, "SELECT key, value FROM settings WHERE scope='\(source)' ORDER BY key", readOnly: true)
+        let originalSource = before.split(separator: "\n").filter { $0.hasPrefix(source + "|") }
+            .map { String($0.dropFirst(source.count + 1)) + "\n" }.joined()
+        precondition(switchedBack == a && sourceValues == originalSource)
+        let storedShadow = try Data(contentsOf: home.appendingPathComponent(".codex-global-state.json"))
+        precondition(storedShadow == shadow, "The superseded JSON file must not be rewritten")
+    }
+
+    static func checkDatabaseRecovery(_ root: URL) throws {
+        let child = Process()
+        child.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
+        child.arguments = ["--crash-sqlite", root.path]
+        child.standardOutput = FileHandle.nullDevice; child.standardError = FileHandle.nullDevice
+        try child.run(); child.waitUntilExit()
+        precondition(child.terminationReason == .uncaughtSignal && child.terminationStatus == SIGKILL)
+        let home = root.appendingPathComponent("native"), authFile = CodexAuthFile(root: home)
+        let path = home.appendingPathComponent(".codex-global-state.sqlite")
+        let accounts = try CodexAccounts(file: AccountFile(root: root.appendingPathComponent("saved")))
+        let target = try CodexCredential(data: auth("b"))
+        let oldAuth = try authFile.read()
+        let readAtom = "SELECT value FROM settings WHERE scope='electron-owner-atoms:\(target.rendererOwnerKey)' AND key='composer-auto-context-enabled'"
+        var recovered = false, refused = false
+        do {
+            try accounts.activate(id: target.id, authFile: authFile) {
+                let atom = try sqlite(path, readAtom, readOnly: true)
+                if atom == "false\n" { recovered = true }
+                if atom == "true\n" && recovered && !refused {
+                    refused = true
+                    throw CodexFailure.busy
+                }
+            }
+            preconditionFailure("Writer restart after SQLite recovery must stop the switch")
+        } catch CodexFailure.busy {}
+        let restored = try sqlite(path, readAtom, readOnly: true), restoredAuth = try authFile.read()
+        precondition(recovered && refused && restored == "false\n" && restoredAuth == oldAuth)
+    }
+
     static func run(_ root: URL) throws {
         let (a, b, original) = try setup(root)
         let accounts = try owner(root, a: a, b: b), target = try CodexCredential(data: b)
@@ -112,6 +225,10 @@ import Darwin
         }
     }
     static func main() throws {
+        if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--crash-sqlite" {
+            try runDatabase(URL(fileURLWithPath: CommandLine.arguments[2]), crash: true)
+            preconditionFailure("SQLite crash boundary missing")
+        }
         if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--crash" {
             let root = URL(fileURLWithPath: CommandLine.arguments[2])
             let (a, b, original) = try setup(root)
@@ -128,6 +245,8 @@ import Darwin
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? FileManager.default.removeItem(at: root) }
         try run(root)
+        try runDatabase(root.appendingPathComponent("sqlite"))
+        try checkDatabaseRecovery(root.appendingPathComponent("sqlite-recovery"))
         let crash = root.appendingPathComponent("crash")
         let child = Process()
         child.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
