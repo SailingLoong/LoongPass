@@ -1,9 +1,9 @@
 
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index c024f9c..ce5294b 100644
+index 8e98db0..bb351a6 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -3087,6 +3087,7 @@ function rowOf(id, a, keys, stored, p, own) {
+@@ -3201,6 +3201,7 @@ function rowOf(id, a, keys, stored, p, own) {
      checkin: typeof a.auth.checkin === "function",
      calls: typeof a.auth.calls === "function",
      actions: typeof a.auth.action === "function",
@@ -11,7 +11,7 @@ index c024f9c..ce5294b 100644
      // its sign-ins are renewed in the background as they come due, so
      // long before expires (keepSignedIn)
      renews: keepsAlive(a.auth),
-@@ -4076,13 +4077,47 @@ async function actionOf(provider, account, id, signal) {
+@@ -4207,13 +4208,47 @@ async function actionOf(provider, account, id, signal) {
  // again later that day after a failure, or at until; a hook that throws is
  // a failure.
  // Run in the account's scope, a token it renews is saved to that account.
@@ -62,7 +62,7 @@ index c024f9c..ce5294b 100644
    const a = auths().get(provider)?.auth
    if (typeof a?.checkin !== "function") throw new Error(`${provider}'s plugin doesn't check in`)
    const key = accountKey(provider, account)
-@@ -4091,13 +4126,15 @@ async function checkinOf(provider, account) {
+@@ -4222,13 +4257,15 @@ async function checkinOf(provider, account) {
    const p = await infoOf(provider, key)
    let r
    try {
@@ -79,7 +79,7 @@ index c024f9c..ce5294b 100644
    // shown to the user as plain text beside the outcome (a captcha's says
    // where to answer it, plugins#2220), so held to an action's 300
    const message = typeof r.message === "string" ? r.message.slice(0, 300) : ""
-@@ -4106,9 +4143,9 @@ async function checkinOf(provider, account) {
+@@ -4237,9 +4274,9 @@ async function checkinOf(provider, account) {
    const until = Number.isFinite(t) && t > 0 ? new Date(t).toISOString() : ""
    if (!checkinOutcomes.includes(r.outcome)) {
      const said = r.outcome === undefined || r.outcome === null ? "no outcome" : JSON.stringify(r.outcome)
@@ -91,7 +91,7 @@ index c024f9c..ce5294b 100644
  }
  
  // ---- calls made outside magpie -------------------------------------------------
-@@ -4398,6 +4435,7 @@ const handlers = {
+@@ -4529,6 +4566,7 @@ const handlers = {
    checkin,
    calls,
    action,
@@ -200,10 +200,10 @@ index 77a8ac4..4357989 100644
            {
              type: "oauth",
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index 7ef2081..72e5dcb 100644
+index 80ecac5..8beafb4 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
-@@ -4863,15 +4863,18 @@ const makePlugin = (site) => async ({ client }) => {
+@@ -4988,15 +4988,18 @@ const makePlugin = (site) => async ({ client }) => {
      return { body }
    }
  
@@ -223,7 +223,7 @@ index 7ef2081..72e5dcb 100644
      const read = async (res) => {
        const text = await res.text()
        let v
-@@ -5395,7 +5398,8 @@ const makePlugin = (site) => async ({ client }) => {
+@@ -5520,7 +5523,8 @@ const makePlugin = (site) => async ({ client }) => {
      auth: {
        provider: site.id,
        usage,

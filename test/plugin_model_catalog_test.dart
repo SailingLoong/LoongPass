@@ -1049,4 +1049,27 @@ void main() {
     expect(binding([going, credits]).available, isTrue);
     expect(binding([plan, spent]).available, isFalse);
   });
+
+  test('Loomy video models stay out of discovery and image-only models are told apart', () {
+    // Loomy 0.1.16 says what each listed model makes. Before, a video model
+    // went as one that answers in text.
+    final catalog = pluginModelCatalog(
+      [
+        grant('cn', 'loomy', [
+          {'id': 'DeepSeek-V4.1-Flash', 'outputs': ['text']},
+          {'id': 'seedream-4.0', 'outputs': ['image'], 'outputsSaid': true},
+          {'id': 'seedance-2.0', 'outputs': ['video'], 'outputsSaid': true},
+        ]),
+      ],
+      {},
+      now,
+    );
+    expect(catalog.map((m) => m.bindings.single.nativeId), [
+      'DeepSeek-V4.1-Flash',
+      'seedream-4.0',
+    ]);
+    // Text connections take a binding only when it is not image-only.
+    expect(catalog.map((m) => m.bindings.single.imageOnly), [false, true]);
+    expect(catalog.map((m) => m.generatesImages), [false, true]);
+  });
 }

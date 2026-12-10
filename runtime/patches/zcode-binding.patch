@@ -1,10 +1,10 @@
 # Native ZCode device-preserving reauthorization and reward request context.
 # Optional public host capabilities; default upstream sign-in behavior is unchanged.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index ce5294b..e3cc4d7 100644
+index bb351a6..7e2843b 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -1335,8 +1335,9 @@ function changeAuth(change) {
+@@ -1429,8 +1429,9 @@ function changeAuth(change) {
    return run
  }
  
@@ -15,7 +15,7 @@ index ce5294b..e3cc4d7 100644
      all[key] = info
    })
    forgetAccount(key)
-@@ -3087,6 +3088,8 @@ function rowOf(id, a, keys, stored, p, own) {
+@@ -3201,6 +3202,8 @@ function rowOf(id, a, keys, stored, p, own) {
      checkin: typeof a.auth.checkin === "function",
      calls: typeof a.auth.calls === "function",
      actions: typeof a.auth.action === "function",
@@ -24,7 +24,7 @@ index ce5294b..e3cc4d7 100644
      checkinStatus: typeof a.auth.checkinStatus === "function",
      // its sign-ins are renewed in the background as they come due, so
      // long before expires (keepSignedIn)
-@@ -3228,17 +3231,18 @@ function validate(provider, index, key, value) {
+@@ -3342,17 +3345,18 @@ function validate(provider, index, key, value) {
  // that one). It gives the provider and where the account is kept. again is
  // the account the sign-in was started for, which settle keeps when the
  // sign-in is that account.
@@ -47,7 +47,7 @@ index ce5294b..e3cc4d7 100644
  }
  
  // plainAnswers are the answers to an "api" method's questions that the
-@@ -3288,17 +3292,24 @@ let nextSession = 1
+@@ -3402,17 +3406,24 @@ let nextSession = 1
  // again", `magpie plugin login --account`): the sign-in still goes to a new
  // account (account "new"), and settle keeps it there only when it is that
  // account.
@@ -77,7 +77,7 @@ index ce5294b..e3cc4d7 100644
    if (signal?.aborted) throw abortedSignIn()
    // a plugin that can't start the sign-in may say why as an api method's
    // authorize does ({ type: "failed", error }) rather than throw; with no
-@@ -3308,7 +3319,7 @@ async function authorize({ provider, method, inputs, account, again, proxy }, si
+@@ -3422,7 +3433,7 @@ async function authorize({ provider, method, inputs, account, again, proxy }, si
    if (a?.type === "failed") return failed(a)
    if (typeof a?.callback !== "function") return { ok: false, error: `${provider}'s sign-in gave nothing to finish it with` }
    const session = String(nextSession++)
@@ -86,7 +86,7 @@ index ce5294b..e3cc4d7 100644
    // opened (not OpenCode's) is a page the plugin's own CLI opened already:
    // Grok Build's `grok login` opens it on macOS and Windows, and magpie's
    // opening it too showed it twice (andyfmyth on X)
-@@ -3342,7 +3353,7 @@ async function callback({ session, code }, signal) {
+@@ -3456,7 +3467,7 @@ async function callback({ session, code }, signal) {
    if (!r || r.type !== "success") return failed(r)
    const kept = keptAs(r)
    if (!kept) return { ok: false, error: `${s.provider}'s sign-in gave nothing to keep` }
@@ -95,7 +95,7 @@ index ce5294b..e3cc4d7 100644
  }
  
  // keptAs is an OAuth callback's success r as save keeps it. save keeps an
-@@ -4432,6 +4443,13 @@ const handlers = {
+@@ -4563,6 +4574,13 @@ const handlers = {
    installCli,
    load,
    usage,

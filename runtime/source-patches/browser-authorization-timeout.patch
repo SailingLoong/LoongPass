@@ -1,8 +1,8 @@
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 4e390ed..2e5fc2c 100644
+index 702bbea..3418074 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -3370,7 +3370,9 @@ async function authorize({ provider, method, inputs, account, again, proxy, cont
+@@ -3484,7 +3484,9 @@ async function authorize({ provider, method, inputs, account, again, proxy, cont
    // opened (not OpenCode's) is a page the plugin's own CLI opened already:
    // Grok Build's `grok login` opens it on macOS and Windows, and magpie's
    // opening it too showed it twice (andyfmyth on X)
@@ -65,7 +65,7 @@ index 491cc50..31c12eb 100644
                    }
                  },
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index 9f041e9..1be97b8 100644
+index 11edf71..65bf340 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
 @@ -463,7 +463,7 @@ function accountOf(info) {
@@ -76,7 +76,7 @@ index 9f041e9..1be97b8 100644
 +const SIGN_IN_TIMEOUT = Number(process.env.LOONGPASS_BROWSER_LOGIN_TIMEOUT_MS) || 10 * 60 * 1000
  const EARLY_MS = 2 * 60 * 1000 // a token this close to its end is renewed before a request
  const LEAD_MS = 10 * 60 * 1000 // and this close, magpie renews it ahead of time (auth.refresh)
- const DAY = 24 * 3600 * 1000
+ // REFRESH_LEAD_MS: a sign-in whose refresh token is this close to its own end
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
 index da1d6f5..bf0babe 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs

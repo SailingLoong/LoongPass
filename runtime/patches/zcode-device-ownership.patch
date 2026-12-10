@@ -1,9 +1,9 @@
 # Validate official device ownership inside the native credential transaction.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 083bffe..68838f0 100644
+index 259d678..3f765ac 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -1311,10 +1311,23 @@ function changeAuth(change) {
+@@ -1405,10 +1405,23 @@ function changeAuth(change) {
        const { all, known } = await readAuthStateAsync()
        // what another magpie saved since this host's last read
        if (known) noteAuth(all)
@@ -27,7 +27,7 @@ index 083bffe..68838f0 100644
          await writeAuth(all)
          noteAuth(all, true)
          // read again at the next readAuth; one refused then (a file a
-@@ -1335,13 +1348,57 @@ function changeAuth(change) {
+@@ -1429,13 +1442,57 @@ function changeAuth(change) {
    return run
  }
  
@@ -87,7 +87,7 @@ index 083bffe..68838f0 100644
  }
  
  async function removeAuth(key) {
-@@ -1383,8 +1440,7 @@ function accountKey(provider, account) {
+@@ -1477,8 +1534,7 @@ function accountKey(provider, account) {
  
  // freshKey is where a new sign-in to provider goes: its own id while that
  // is free.
@@ -97,7 +97,7 @@ index 083bffe..68838f0 100644
    if (!(provider in all)) return provider
    for (;;) {
      const k = provider + "#" + Math.random().toString(36).slice(2, 8)
-@@ -1438,82 +1494,43 @@ function renamedBy(now, was) {
+@@ -1532,82 +1588,43 @@ function renamedBy(now, was) {
    return !!uid && uidOf(was) === uid && whoOf(now) !== whoOf(was) && (whoOf(now) === uid || whoOf(was) === uid)
  }
  
@@ -210,7 +210,7 @@ index 083bffe..68838f0 100644
  }
  
  // ---- the client plugins are given --------------------------------------------
-@@ -3237,20 +3254,21 @@ function validate(provider, index, key, value) {
+@@ -3351,20 +3368,21 @@ function validate(provider, index, key, value) {
  // save keeps a successful sign-in as OpenCode's CLI does, at key (or, for
  // a sign-in the plugin says is another provider's, a new account of
  // that one). It gives the provider and where the account is kept. again is
@@ -239,7 +239,7 @@ index 083bffe..68838f0 100644
  }
  
  // plainAnswers are the answers to an "api" method's questions that the
-@@ -3298,8 +3316,7 @@ let nextSession = 1
+@@ -3412,8 +3430,7 @@ let nextSession = 1
  //
  // again is the account a sign-in is started for from its row ("Sign in
  // again", `magpie plugin login --account`): the sign-in still goes to a new
@@ -249,7 +249,7 @@ index 083bffe..68838f0 100644
  async function authorize({ provider, method, inputs, account, again, proxy, context }, signal) {
    const auth = authOf(provider)
    const targeted = account && account !== "new" && typeof auth.reauthorize === "function"
-@@ -3327,7 +3344,7 @@ async function authorize({ provider, method, inputs, account, again, proxy, cont
+@@ -3441,7 +3458,7 @@ async function authorize({ provider, method, inputs, account, again, proxy, cont
    if (a?.type === "failed") return failed(a)
    if (typeof a?.callback !== "function") return { ok: false, error: `${provider}'s sign-in gave nothing to finish it with` }
    const session = String(nextSession++)
@@ -258,7 +258,7 @@ index 083bffe..68838f0 100644
    // opened (not OpenCode's) is a page the plugin's own CLI opened already:
    // Grok Build's `grok login` opens it on macOS and Windows, and magpie's
    // opening it too showed it twice (andyfmyth on X)
-@@ -3361,7 +3378,7 @@ async function callback({ session, code }, signal) {
+@@ -3475,7 +3492,7 @@ async function callback({ session, code }, signal) {
    if (!r || r.type !== "success") return failed(r)
    const kept = keptAs(r)
    if (!kept) return { ok: false, error: `${s.provider}'s sign-in gave nothing to keep` }
@@ -267,7 +267,7 @@ index 083bffe..68838f0 100644
  }
  
  // keptAs is an OAuth callback's success r as save keeps it. save keeps an
-@@ -3476,15 +3493,15 @@ async function apiKey({ provider, method, inputs, key, account, accountId, again
+@@ -3590,15 +3607,15 @@ async function apiKey({ provider, method, inputs, key, account, accountId, again
    const to = againOf(provider, again)
    if (typeof m.authorize !== "function") {
      const md = inputs && Object.keys(inputs).length ? { metadata: inputs } : {}
@@ -286,7 +286,7 @@ index 083bffe..68838f0 100644
  }
  
  // ---- renewing a sign-in ------------------------------------------------------
-@@ -4147,6 +4164,11 @@ async function checkinOf(provider, account, expectedScope) {
+@@ -4278,6 +4295,11 @@ async function checkinOf(provider, account, expectedScope) {
    if (!readAuth()[key]) throw new Error("not signed in")
    await fresh(provider, key)
    const p = await infoOf(provider, key)
@@ -298,7 +298,7 @@ index 083bffe..68838f0 100644
    let r
    try {
      r = (await inScope(provider, key, () => a.checkin(async () => authCopy(key), JSON.parse(JSON.stringify(p)), { expectedScope }))) ?? {}
-@@ -4519,9 +4541,7 @@ const handlers = {
+@@ -4650,9 +4672,7 @@ const handlers = {
        await setAuth(p.key, p.auth)
        return { account: p.key }
      }

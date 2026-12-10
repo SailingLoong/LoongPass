@@ -1,9 +1,9 @@
 # LoongPass display-only account plan metadata, using the existing native catalog read.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index c658de6..8f90dbb 100644
+index 1b21e92..606f385 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -2657,6 +2657,10 @@ async function info(id, key, strict, limit, quiet, signal, refresh) {
+@@ -2771,6 +2771,10 @@ async function info(id, key, strict, limit, quiet, signal, refresh) {
        // still answering (DistantGuy on Discord).
        const why = next?.[Symbol.for("magpie.fellBackWhy")]
        if (out.fellBack) out.listError = (typeof why === "string" && why.trim()) || l.said || "the plugin couldn't get its vendor's list"
@@ -14,7 +14,7 @@ index c658de6..8f90dbb 100644
        out.models = Object.fromEntries(Object.entries(next ?? {}).map(([k, m]) => [k, hooked({ ...m, id: k, providerID: id })]))
        refusedLists.delete(k)
        listErrorsSaid.delete(`${h.spec}\n${id}\n${k}`)
-@@ -3161,6 +3165,7 @@ function rowOf(id, a, keys, stored, p, own) {
+@@ -3275,6 +3279,7 @@ function rowOf(id, a, keys, stored, p, own) {
        accountId: whoOf(stored[k]),
        hint: hintOf(stored[k]),
        models: own.length === 0 ? undefined : i === 0 ? ids(p) : own[i - 1]?.models ? ids(own[i - 1]) : undefined,
@@ -23,10 +23,10 @@ index c658de6..8f90dbb 100644
        listError: (i === 0 ? p.fellBack && p.listError : own[i - 1]?.listError) || "",
      })),
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index 065cc39..9f041e9 100644
+index b7b4b51..11edf71 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
-@@ -5371,6 +5371,11 @@ const makePlugin = (site) => async ({ client }) => {
+@@ -5496,6 +5496,11 @@ const makePlugin = (site) => async ({ client }) => {
            // the last list that answered, when this read failed: OpenCode
            // takes it as it is, and magpie is told it wasn't read now
            if (failed) listed[FELL_BACK] = true
