@@ -32,7 +32,8 @@
     "patches/account-profile.patch",
     "patches/personal-plan-hours.patch",
     "patches/workers-ai-allowance.patch",
-    "patches/inkstone-chat.patch"
+    "patches/inkstone-chat.patch",
+    "patches/workbuddy-local-ledger.patch"
   ],
   "sources": {
     "magpie": {
@@ -114,7 +115,7 @@
       "source": "plugins",
       "path": "packages/workbuddy/index.mjs",
       "target": "vendor/plugins/workbuddy/index.mjs",
-      "sha256": "b78242c0962433b13e6e02d62dd6a8a84f1b34b673b57eb6194680af37895ff6",
+      "sha256": "ce4788b8836d9b6c3f94bc393bd955d904d3e09a54195a24bc18f718d74a89bc",
       "upstreamSha256": "d26420bddb32ffbfafa326485906b01cb558793afdb4a5deba091072f4f0266e"
     },
     {
@@ -505,6 +506,7 @@
     "source-patches/browser-authorization-timeout.patch",
     "patches/personal-plan-hours.patch",
     "patches/workers-ai-allowance.patch",
-    "patches/inkstone-chat.patch"
+    "patches/inkstone-chat.patch",
+    "patches/workbuddy-local-ledger.patch"
   ]
 }

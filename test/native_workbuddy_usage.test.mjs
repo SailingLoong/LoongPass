@@ -72,3 +72,25 @@ test('WorkBuddy counts the same free window from a ledger it reads on as from th
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('WorkBuddy ignores unrelated Magpie ledgers even with a matching account label', async () => {
+  const directory = await mkdtemp(join(tmpdir(),'loongpass-workbuddy-external-'));
+  try {
+    const { mkdir } = await import('node:fs/promises');
+    const { _internal } = await import(pathToFileURL(resolve('runtime/vendor/plugins/workbuddy/index.mjs')).href);
+    const user = 'fixture@example.invalid';
+    const profile = join(directory,'external');
+    const paths = [join(profile,'magpie'),join(profile,'.config','magpie')];
+    const now = Date.now();
+    for (const path of paths) {
+      await mkdir(path,{recursive:true});
+      await writeFile(join(path,'usage.jsonl'), JSON.stringify({provider:'workbuddy-ai',providerAccount:user,
+        model:'deepseek-v4.1-flash',status:200,in:500,t:new Date(now-500).toISOString()}) + '\n');
+    }
+    const before = _internal.ledgerReads.count;
+    expect(await _internal.freeWindowRows(user,now,directory,{XDG_CONFIG_HOME:profile},profile)).toBeNull();
+    expect(_internal.ledgerReads.count).toBe(before);
+  } finally {
+    await rm(directory,{recursive:true,force:true});
+  }
+});

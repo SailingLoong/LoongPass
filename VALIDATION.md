@@ -1,5 +1,9 @@
 # 验收记录
 
+## 2026-12-13 跨设备模型调用
+
+[两台 Tailscale 设备的图文、工具、协议和模型路由验证](docs/verification/2026-12-13-tailnet.md)。
+
 ## 2026-11-09 原生 Magpie 运行层 / beta 33
 
 本轮直接运行固定 Magpie 宿主和六个完整插件包，原生授权库成为唯一凭据 owner，移除旧 Dart 供应方翻译和内部路由。实际迁移并重启恢复 13 个已保存账号；当前启用的九个账号 grant 均完成实际模型工具往返。正常 Claude Code、Harness headless 和 Harness 桌面标准模式完成真实终端工具闭环，WorkBuddy 官方客户端完成双号往返并分别核对官方 UI 复制的 UID。详情及各来源、平台、领取和切换覆盖边界见 [beta 33 验收](docs/verification/2026-11-09-native-runtime.md)。此段不将源码检查或构建等同于 Windows / Intel 真机通过。
