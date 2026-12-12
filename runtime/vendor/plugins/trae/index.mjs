@@ -248,6 +248,9 @@ const SITES = {
           const w = { name: "Credits", used: Math.max(0, Math.min(100, (c.used / c.limit) * 100)), amount: c.used, limit: c.limit, unit: "credits" }
           if (c.until) w.resetsAt = new Date(c.until).toISOString()
           if (c.until && c.lapsing > 0) Object.assign(w, { runsOutAt: new Date(c.until).toISOString(), runsOut: c.lapsing })
+          // credits given for nothing are left: magpie spends this account
+          // first in a group that spends free quota first, whatever its plan
+          if (c.free) w.free = true
           out.windows = [w]
         }
         return out
@@ -513,15 +516,24 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 // device is the machine an account signs in from, made once at sign-in and
 // named to trae.cn's authorization page, then sent with every request: a
 // fresh one each time is what the relays saw requests dropped for. Trae
-// CN's id has the shape its clients' have, 16 digits: the device service
-// gives the IDE a 15- or 16-digit one (iCubeAuthInfo://icube-dc:<id>, see
-// clientDevice), and Trae CN answers a check-in claim on a 19-digit id
-// 9074 where the same account and token on a 16-digit one are taken
-// (magpie-community/plugins#194). The check-in no longer goes on it: since
-// plugins#709 Trae CN refuses 16 digits there too, and ugDevice makes the
-// claim's 15-digit id. Trae's global site keeps the 19 digits it was signed
-// in with: nothing says its ids are shaped otherwise.
-const newDevice = (site) => ({ deviceId: digits(site?.id === "trae-cn" ? 16 : 19), machineId: randomBytes(16).toString("hex"), ...newDeviceKey() })
+// CN's clients register a 15-digit device id and a 64-hex machine id; a
+// self-generated device of that shape is let through, while the 16-digit id
+// and 32-hex machine id this made since 0.2.16 (19/32 before) were turned
+// away by the model host with 4011 (shown as 429) on the same account that
+// the official app could use (2026-12-11: a fresh 15/64 sign-in answered
+// llm_utils_chat 200). The shape isn't all that decides: on another
+// account a fresh 15/64 sign-in was answered 4011 too, as was every other
+// device tried, while the app answered (plugins#2409), and a 16/32 auth
+// on one machine kept working beside one refused (#2358). The check-in's
+// 15-digit ugDevice is this device when it is already 15 digits, else one
+// made from it. Trae's global site keeps
+// the 19 digits and 32 hex it was signed in with: nothing says its ids are
+// shaped otherwise.
+const newDevice = (site) => ({
+  deviceId: digits(site?.id === "trae-cn" ? 15 : 19),
+  machineId: randomBytes(site?.id === "trae-cn" ? 32 : 16).toString("hex"),
+  ...newDeviceKey(),
+})
 
 // ugDevice is the device id a Trae CN account's check-in goes on when this
 // machine's client isn't signed in as it: its own when that is already 15
@@ -540,9 +552,9 @@ const newDevice = (site) => ({ deviceId: digits(site?.id === "trae-cn" ? 16 : 19
 // account's own device in the shape Trae CN takes, not a new device to get
 // past a refusal, and a 9095 (this device is in for today) on it stays the
 // day's answer. The chat's pages and the renewal keep the device the
-// account signed in with (16 digits since 0.2.16, 19 before): nothing
-// measured says they want another, and the device is bound into the
-// renewed JWT.
+// account signed in with (15 digits and 64 hex since 0.2.71; 16/32 before):
+// nothing says they want another, and the device is bound into the renewed
+// JWT.
 function ugDevice(a) {
   const id = String(a.deviceId ?? "")
   if (/^\d{15}$/.test(id)) return id
@@ -715,11 +727,49 @@ const lapsedWords = /not ?log(ged)? ?in|unauthori[sz]ed|token (is )?(expired|inv
 // (a short rest) and not a plan used up.
 const QUOTA = [4008, "4008", 1005, "1005", 4011, "4011"]
 const quotaCode = (code) => QUOTA.includes(code)
+
+// Trae CN's 4011 reads as a rate limit, but it is often not one: accounts
+// were answered 4011 on every request for hours and days, a brand-new
+// account on its very first request, across a fresh sign-in, every device
+// shape, model and function, while Trae's own app answered on the same
+// account in the same minute (plugins#2409, #2358, #2204). What decides it
+// isn't known. So an account's 4011s are counted here, and once they have
+// gone on with nothing answered between for REFUSED_LONG, or the first of
+// them came after REFUSED_LONG with nothing asked, the error says so, and
+// what others found, instead of "try again later", and asks to be left
+// REFUSED_REST: magpie's few quick retries of a rate limit only spend
+// requests on it. Before then it is Trae's words with the code: a short
+// limit is not ruled out. Trae Global's 4011 has no such reports and is
+// left as it was.
+const REFUSED = [4011, "4011"]
+const REFUSED_LONG = 30 * 60_000
+const REFUSED_REST = 30 * 60_000
+// span is a while as the error says it: minutes, then hours, then days
+const span = (ms) => {
+  const m = Math.round(ms / 60_000)
+  if (m < 120) return `${m} minutes`
+  const h = Math.round(m / 60)
+  return h < 48 ? `${h} hours` : `${Math.round(h / 24)} days`
+}
+function refusedLong(site, message, run, now) {
+  const since = now - run.since
+  const saw = since >= REFUSED_LONG
+    ? `every request from this account for ${span(since)} was answered`
+    : `this account's first request in ${span(run.idle)}, and every one since, was answered`
+  return errorResponse(
+    429,
+    `${site.realm}: ${saw} 4011 ("${message}"), so this isn't a short rate limit and waiting a few minutes won't clear it. ` +
+      `Others who met it found Trae's own app still worked on the same account, and that signing in again didn't help (plugins#2409): ` +
+      `Trae CN may be refusing this account's requests from outside its app. Use the account in Trae's app, or another account, meanwhile.`,
+    null,
+    { "Retry-After": String(REFUSED_REST / 1000) },
+  )
+}
 const quotaWords = /quota|credit|insufficient|exceed|limit|额度|积分|次数|上限|用完/i
 
 // errorResponse is an OpenAI-style error, as the agent reads one
-const errorResponse = (status, message, signIn) => {
-  const headers = { "content-type": "application/json" }
+const errorResponse = (status, message, signIn, more = {}) => {
+  const headers = { "content-type": "application/json", ...more }
   if (signIn) headers["X-Magpie-Sign-In"] = signIn
   return new Response(JSON.stringify({ error: { message, type: status === 429 ? "rate_limit_error" : "api_error", code: null } }), { status, headers })
 }
@@ -3351,8 +3401,16 @@ class NativeCalls {
     if (c.index !== null && o.index === null) o.index = c.index
     const prev = o.arguments
     const next = c.arguments
-    if (!next || prev.startsWith(next)) return // nothing new
-    if (next.startsWith(prev) || done(prev)) o.arguments = next // the arguments so far
+    if (!next) return // nothing new
+    // a piece can be a start of what came before, or all of it: `{"`
+    // opening an array's first object after `{"steps": [`, `***` opening a
+    // patch's second line, `*` after `*`, as gpt-6-luna and
+    // deepseek-v4.1-flash stream them (plugins#2348: `[{"title":` arrived as
+    // `[title":`). Only an earlier snapshot of the call is nothing new: one
+    // that opens with its first key whole, comes after the arguments are
+    // whole, or is all of them again and longer than a piece is
+    if (prev.startsWith(next) && (done(prev) || sameFirstKey(prev, next) || (next === prev && next.length >= 8))) return
+    if ((next !== prev && next.startsWith(prev)) || done(prev)) o.arguments = next // the arguments so far
     else if (resent(prev, next)) o.arguments = next // the whole call again, written apart (plugins#24)
     else o.arguments = prev + next // a piece
   }
@@ -3406,10 +3464,19 @@ function nameArgs(native, fromName) {
 // prev and it joined don't make whole; a piece that is a value of its own
 // (12, "ls", {}) doesn't open with prev's first key.
 function resent(prev, next) {
-  const key = (s) => s.match(/^\s*\{\s*"((?:[^"\\]|\\.)*)"/)?.[1]
   if (!next.trimStart().startsWith("{") || !done(next) || done(prev + next)) return false
-  const k = key(prev)
-  return k !== undefined && k === key(next)
+  return sameFirstKey(prev, next)
+}
+
+// firstKey is the first key a call's arguments open with, once it is whole
+const firstKey = (s) => s.match(/^\s*\{\s*"((?:[^"\\]|\\.)*)"/)?.[1]
+
+// sameFirstKey says next opens with prev's first key, whole: a snapshot of
+// the same call, not a piece of it (a piece that opens an object, `{"`, has
+// no key yet)
+function sameFirstKey(prev, next) {
+  const k = firstKey(prev)
+  return k !== undefined && k === firstKey(next)
 }
 
 // done says arguments are a whole JSON value already
@@ -4299,12 +4366,21 @@ function datedEntitlements(v, now = Date.now()) {
   return events
 }
 
-function credits(v, now = Date.now()) {
+//
+// free is whether a pack that still has credits left and has not ended was
+// given for nothing: Trae charged nothing for it (charge_amount 0, as the
+// monthly 每月登录赠送 pack and each 签到奖励 reward are, #718) and it is no
+// paid plan's own pack (plans: the realm's [product_type, identity] table,
+// identity 0 being Free). A paid plan's pack is never counted free, so an
+// answer that left charge_amount at 0 on one can't make a paid account free.
+function credits(v, now = Date.now(), plans = []) {
   let limit = 0
   let used = 0
   let unlimited = false
   let soonest = 0
   let lapsing = 0
+  let free = false
+  const paid = new Set((Array.isArray(plans) ? plans : []).filter(([, id]) => id !== 0).map(([type]) => type))
   for (const p of v?.user_entitlement_pack_list ?? []) {
     const bi = p?.entitlement_base_info ?? {}
     const l = Number(bi?.quota?.credits_limit)
@@ -4316,6 +4392,7 @@ function credits(v, now = Date.now()) {
     const end = whenOf(bi.end_time ?? bi.expire_time ?? p.end_time)
     const left = l === -1 || (l > 0 && u < l)
     if (!(end && end > now && left)) continue
+    if (l > 0 && bi.charge_amount !== undefined && bi.charge_amount !== null && Number(bi.charge_amount) === 0 && !paid.has(Number(bi.product_type))) free = true
     // what a finite pack has left is lost at its end, whether or not a
     // new pack follows: lapsing is the credits that go at the soonest end
     // (#718: a TraeCode CN account's sign-in rewards are 31-day packs of
@@ -4324,7 +4401,7 @@ function credits(v, now = Date.now()) {
     if (!soonest || end < soonest) (soonest = end), (lapsing = rest)
     else if (end === soonest) lapsing += rest
   }
-  return { limit, used, unlimited, until: soonest, lapsing }
+  return { limit, used, unlimited, until: soonest, lapsing, free }
 }
 
 const round = (n) => Math.round(n * 100) / 100
@@ -4532,6 +4609,11 @@ const makePlugin = (site) => async ({ client }) => {
   const refreshRefused = new Set()
   // the chat function that served each account last
   const fnOf = new Map()
+  // when each account's last chat was asked, and its run of Trae CN 4011s
+  // with nothing answered between: {since, idle}, idle being how long
+  // nothing had been asked before the first of them (refusedLong)
+  const askedAt = new Map()
+  const refusals = new Map()
   // the chat function whose model list has each model, and the __dev
   // model it names there
   const listedBy = new Map()
@@ -5166,7 +5248,7 @@ const makePlugin = (site) => async ({ client }) => {
     const e = errorOf(r.v)
     if (r.status === 401 || lapsedCode(e.code, site)) return { error: `${a.name || a.uid}: ${site.realm}'s sign-in has expired — sign in again`, signIn: "expired" }
     if (r.status !== 200 || (e.code && String(e.code) !== "0")) return { error: `${site.realm} ${site.usage.label}: ${e.message || statusLine(r.status)}`, signIn, user: a.name }
-    return site.usage.read(r.v, a, signIn, { credits, round, statusLine })
+    return site.usage.read(r.v, a, signIn, { credits: (v, now) => credits(v, now, site.plans), round, statusLine })
   }
 
   // batchLists is every chat function's model list in one ask, as TRAE
@@ -5638,6 +5720,9 @@ const makePlugin = (site) => async ({ client }) => {
                 return out
               }
             }
+            const askedFrom = Date.now()
+            const askedBefore = askedAt.get(who)
+            askedAt.set(who, askedFrom)
             const host = site.apiOf(a)
             for (const fn of [...new Set(fns)]) {
               tried.push(fn)
@@ -5689,6 +5774,7 @@ const makePlugin = (site) => async ({ client }) => {
                 break
               }
               fnOf.set(who, fn)
+              refusals.delete(who)
               const cut = enterpriseModel(entry) ? TRAE_CUT : 0
               const answer = done ? held : chain(held, it)
               const got = traeDebug() ? debugEnd(rid, answer, sent.max_tokens || 0, cut) : answer
@@ -5745,6 +5831,20 @@ const makePlugin = (site) => async ({ client }) => {
               last = errorResponse(403, `${site.realm}: the model ${req.model} is not available to this account's plan${planSays(owner, base, entry, identity)} (code ${why.code}, plan ${why.plan}); ${await askedOf(a, base, entry, [...new Set(tried)], why.host)}`)
             }
             else if (why && last.status !== 401 && last.status !== 429) last = failure(site, why.status, why.code, why.message, await askedOf(a, base, entry, [...new Set(tried)], why.host))
+            else if (why && last.status === 429 && site.id === "trae-cn" && REFUSED.includes(why.code)) {
+              // Trae CN's 4011: Trae's words and its code, until the run
+              // of them shows it isn't a short limit (refusedLong)
+              const now = Date.now()
+              let run = refusals.get(who)
+              if (!run) {
+                run = { since: askedFrom, idle: askedBefore == null ? 0 : askedFrom - askedBefore }
+                refusals.set(who, run)
+              }
+              const message = why.message || statusLine(why.status)
+              last = now - run.since >= REFUSED_LONG || run.idle >= REFUSED_LONG
+                ? refusedLong(site, message, run, now)
+                : errorResponse(429, `${site.realm}: ${message} (code ${why.code})`)
+            }
             if (!last.headers.has("X-Magpie-Sign-In")) last.headers.set("X-Magpie-Sign-In", signIn)
             return last
           },

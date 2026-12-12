@@ -43,12 +43,27 @@ An account of one realm does not sign in to the other: trae.cn's accounts are
 not trae.ai's.
 
 At sign-in the plugin creates the account's device and names it to the
-authorization page: `device_id` and `machine_id` (32 hex). Every
-request then sends that same device. The relays saw requests dropped when the
-device was new each time. A Trae CN `device_id` is 16 digits since 0.2.16, the
-shape of the ids Trae's device service gives its clients (15 or 16 digits);
-Trae Global's stays 19. The daily check-in goes on a 15-digit id made from it
-(see Daily check-in).
+authorization page: `device_id` and `machine_id` (64-hex for Trae CN, 32-hex
+for Trae Global). Every request then sends that same device. The relays saw
+requests dropped when the device was new each time. A Trae CN `device_id` is
+15 digits since 0.2.71, the shape the client's device service registers,
+with a 64-hex machine id; Trae Global's stays 19 digits and 32 hex. Before
+0.2.71 the plugin made a 16-digit id and a 32-hex machine id (19/32 before
+0.2.16), and Trae CN's model host answered those 4011 (shown as 429) while
+the same account worked in the official app. A controlled pair on
+2026-12-11 — same account, same hour, no client — made a fresh 15/64
+sign-in answer `llm_utils_chat` 200 and a fresh 16/32 one answer 4011 on
+both hosts, plain and encrypted, so **no Trae client installation is
+needed**. The shape is not all that decides, though: on another account
+(plugins#2409) a fresh 15/64 sign-in was answered 4011 too, as was every
+device tried, while the official app answered in the same minute; and on
+one machine some 16/32 auths kept working beside others refused (#2358).
+See Errors for what the plugin says then. An auth stored with the old
+16/32 shape cannot be rebound in place: sign in again to use the current
+shape. It is left as stored, not
+signed out automatically, so an old auth that still works is not
+interrupted. The daily check-in uses a 15-digit id (the device itself when
+already 15 digits, else one made from it; see Daily check-in).
 
 ### Enterprise (SaaS) accounts
 
@@ -567,6 +582,7 @@ IDE may therefore ask you to sign in again after magpie renews.
 | --- | --- |
 | 401 / code 1001 (both), 20101 (Global) | 401, and the account is marked for a new sign-in |
 | code 4008 / 1005 / 4011 (quota, plan, rate limit; both) | 429 |
+| Trae CN's 4011, on every request of an account for 30 minutes with nothing answered between, or on its first request after 30 minutes with none asked (0.2.72) | 429 saying how long, that it isn't a short rate limit, and what others found (the app works, a new sign-in doesn't help; plugins#2409), with `Retry-After: 1800`; before that, Trae's words and `(code 4011)` |
 | code 1005 naming a plan (`extra` `{"plan":2}`), from any function | 403 "the model … is not available to this account's plan", naming the account's plan, the plans the model is on, up to six models the plan has, the code, the model and the functions tried; the model is left out of that account's list |
 | Anything else | Trae's message and code, as a 502 or Trae's own status |
 
@@ -605,6 +621,11 @@ page the realm bills on:
 - **What it shows:** one Credits window: the credits used of the packs'
   total, with the share, which magpie shows as used or left like
   WorkBuddy's.
+- **Free credits (since 0.2.70):** the window says `free` while a live pack
+  with credits left was given for nothing: Trae charged nothing for it
+  (`charge_amount` 0, as the monthly 每月登录赠送 pack and each 签到奖励
+  reward are) and it is no paid plan's own pack. A magpie group spending
+  free quota first then spends the account first, whatever its plan.
 
 **Trae CN, an enterprise (SaaS) account** — Trae's enterprise console, which
 bills in yuan rather than in the credits the consumer page counts. The
@@ -764,9 +785,9 @@ answered it 9074 even with the client's headers.
   0.2.30 every account checks in on a 15-digit id made from its own device
   id and uid (one already 15 digits goes as it is): the same id every day,
   never rotated, never starting with 0, and no other account's. Its chat
-  requests and renewals keep the device it signed in with (16 digits, or
-  19 before 0.2.16): nothing measured asks for another there, and the
-  device is bound into the renewed sign-in.
+  requests and renewals keep the device it signed in with (15 digits and
+  64 hex since 0.2.71; 16/32 since 0.2.16; 19/32 before): nothing measured
+  asks for another there, and the device is bound into the renewed sign-in.
 - **What comes back:** Trae's answer as it is. A 401 or code 1001 marks
   the account for a new sign-in. Code 9095 means this device has checked
   in today, and that holds for the day. Code 9074 means Trae did not take

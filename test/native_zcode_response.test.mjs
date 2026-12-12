@@ -19,7 +19,7 @@ const balance = {
 };
 let directory, plugin, native;
 const sent = [];
-let stream, fallback, hold;
+let stream, fallback, hold, empty;
 beforeAll(async () => {
   directory = await mkdtemp(join(tmpdir(), 'loongpass-zcode-response-'));
   await cp(join(runtime, 'vendor/plugins/zcode'), join(directory, 'zcode'), {recursive:true});
@@ -30,7 +30,7 @@ beforeEach(() => {
   native.edge.until = 0;
   native.busyHold.until = 0; native.busyHold.hits.length = 0;
   native.startGate.lanes.clear(); native.startGate.narrow?.clear();
-  sent.length = 0; hold = false;
+  sent.length = 0; hold = false; empty = false;
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
     const path = url.pathname;
@@ -38,6 +38,8 @@ beforeEach(() => {
     if (path === '/api/v1/zcode-plan/billing/balance') return Response.json({code:0,data:balance});
     if (!path.endsWith('/messages')) throw new Error('Unexpected synthetic endpoint: '+path);
     sent.push({path, headers:new Headers(init.headers), body:JSON.parse(init.body)});
+    // zcode.z.ai's answer to a client version it no longer serves: an empty 200 envelope
+    if (empty && path === '/api/v1/zcode-plan/anthropic/v1/messages') return new Response('{"code":0,"msg":"","logid":"20261212043251a91fb48ef8cf0bdfc704"}', {headers:{'content-type':'application/json'}});
     if (fallback && path === '/api/v1/zcode-plan/anthropic/v1/messages') return new Response('unavailable',{status:500});
     if (hold) return new Response(new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"model\":\"glm-5.3-flash\"}}\n\n'));}}),{headers:{'content-type':'text/event-stream'}});
     const tool = {type:'tool_use',id:'toolu_probe',name:'ToolSearchTool',input:{query:'select:Read'}};
@@ -139,6 +141,45 @@ for (const mode of ['freeFirst','trial','plan fallback']) {
     });
   }
 }
+
+// ZCode 0.1.81: zcode.z.ai stopped serving the 4.0.0 client version with an
+// empty 200 envelope, which went on as a reply with nothing in it.
+const envelopeAsk = (loader, model) => loader.fetch('https://api.z.ai/api/anthropic/v1/messages', {
+  method:'POST', headers:{'content-type':'application/json'},
+  body:JSON.stringify({model,max_tokens:16,messages:[{role:'user',content:'hi'}]}),
+});
+
+test('ZCode answers an empty 200 envelope on an explicit Trial pick as the version refused, and blocks no model', async () => {
+  stream = false; empty = true; fallback = false;
+  const hooks = await plugin({client:{auth:{set:async()=>{}}}}, {freeFirst:false});
+  const loader = await hooks.auth.loader(async()=>auth,{id:'zcode'});
+  const response = await envelopeAsk(loader, 'GLM-5.3-Flash-Trial');
+  expect(response.status).toBe(400);
+  const out = await response.json();
+  expect(out.error.type).toBe('invalid_request_error');
+  expect(out.error.message).toContain('ZCODE_APP_VERSION');
+  expect(sent.map(r => r.path)).toEqual(['/api/v1/zcode-plan/anthropic/v1/messages']);
+  expect(native.blocked.size).toBe(0);
+});
+
+test('ZCode gift-first sidelines the gift model on an empty 200 envelope and answers on the coding plan', async () => {
+  stream = false; empty = true; fallback = false;
+  const hooks = await plugin({client:{auth:{set:async()=>{}}}}, {freeFirst:true});
+  const loader = await hooks.auth.loader(async()=>auth,{id:'zcode'});
+  expect((await envelopeAsk(loader, 'GLM-5.3-Flash')).status).toBe(200);
+  // the gift was asked once, then the coding plan answered
+  expect(sent.map(r => r.path)).toEqual(['/api/v1/zcode-plan/anthropic/v1/messages', '/api/anthropic/v1/messages']);
+  expect(native.blocked.size).toBe(0);
+  expect(native.sidelined.size).toBe(1);
+  expect((await envelopeAsk(loader, 'GLM-5.3-Flash')).status).toBe(200);
+  expect(sent.map(r => r.path)).toEqual([
+    '/api/v1/zcode-plan/anthropic/v1/messages', '/api/anthropic/v1/messages', '/api/anthropic/v1/messages',
+  ]);
+  // an explicit Trial pick still asks the gift, and is told the version was refused
+  expect((await envelopeAsk(loader, 'GLM-5.3-Flash-Trial')).status).toBe(400);
+  expect(sent.at(-1).path).toBe('/api/v1/zcode-plan/anthropic/v1/messages');
+  expect(native.blocked.size).toBe(0);
+});
 
 
 test('a Start Plan request names the bound device and carries ZCode 4.x turns', async () => {

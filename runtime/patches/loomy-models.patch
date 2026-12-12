@@ -1,10 +1,10 @@
 # Preserve live native model contracts, reasoning metadata and request levels.
 # Source: https://github.com/magpie-community/plugins @ 836f2e4e4cd899318c422d67cc1b2b30baaf1e06
 diff --git a/runtime/vendor/plugins/loomy/index.mjs b/runtime/vendor/plugins/loomy/index.mjs
-index b8c056a..72da124 100644
+index f6c9933..2988395 100644
 --- a/runtime/vendor/plugins/loomy/index.mjs
 +++ b/runtime/vendor/plugins/loomy/index.mjs
-@@ -375,16 +375,15 @@ function normalizePhone(raw) {
+@@ -482,16 +482,15 @@ function normalizePhone(raw) {
  
  // ── chat body adaptation ───────────────────────────────────────────────────
  
@@ -24,7 +24,7 @@ index b8c056a..72da124 100644
    }
    if (typeof body.reasoning_effort === "string") {
      const folded = of(body.reasoning_effort)
-@@ -474,9 +473,14 @@ function catalogModel(entry) {
+@@ -581,9 +580,14 @@ function catalogModel(entry) {
    if (context != null) limit.context = context
    if (output != null) limit.output = output
    if (Object.keys(limit).length) config.limit = limit
@@ -42,7 +42,7 @@ index b8c056a..72da124 100644
    // the kinds the vendor lists, in OpenCode's config shape too
    const { inputs, outputs, added } = modalitiesOf(entry)
    if (inputs || outputs || added) {
-@@ -498,7 +502,7 @@ function catalogModel(entry) {
+@@ -605,7 +609,7 @@ function catalogModel(entry) {
  // models.dev doesn't know, went as a text-only model of no known
  // vision (plugins#1141). What the vendor doesn't say keeps what was known
  // of the model (models.dev, the static table).
@@ -51,7 +51,7 @@ index b8c056a..72da124 100644
    const caps = entry?.capabilities ?? {}
    const had = was?.capabilities ?? { temperature: true, toolcall: true, input: { text: true }, output: { text: true } }
    const capabilities = { ...had, input: { ...(had.input ?? { text: true }) } }
-@@ -527,7 +531,13 @@ function listedModel(was, m, entry) {
+@@ -634,7 +638,13 @@ function listedModel(was, m, entry) {
      ...(was ?? {}),
      ...m.config,
      id: m.id,
@@ -66,7 +66,7 @@ index b8c056a..72da124 100644
      capabilities,
    }
  }
-@@ -922,8 +932,12 @@ export async function LoomyAuthPlugin({ client } = {}) {
+@@ -1029,8 +1039,12 @@ export async function LoomyAuthPlugin({ client } = {}) {
              const session = now?.access ?? a.access
              if (!session) return errorResponse(401, "Loomy 登录态缺失，请重新登录")
  
@@ -81,7 +81,7 @@ index b8c056a..72da124 100644
              try {
                foldReasoning(chat)
                if (prefersTagFormat(chat.model)) rewriteImagesToTags(chat)
-@@ -1095,7 +1109,7 @@ export async function LoomyAuthPlugin({ client } = {}) {
+@@ -1208,7 +1222,7 @@ export async function LoomyAuthPlugin({ client } = {}) {
            for (const entry of entries) {
              const m = catalogModel(entry)
              if (!m) continue
