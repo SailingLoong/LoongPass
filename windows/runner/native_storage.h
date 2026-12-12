@@ -32,6 +32,16 @@ class NativeAccountFile {
 };
 
 std::filesystem::path ApplicationDataRoot();
-bool HandleStorageCall(const Call& call,
-                       std::unique_ptr<Result>& result);
+// One serial owner for account documents, vault CAS and journal flushes.
+class StorageQueue {
+ public:
+  explicit StorageQueue(HWND window);
+  ~StorageQueue();
+  bool Handle(const Call& call, std::unique_ptr<Result>& result);
+  bool HandleMessage(UINT message);
+
+ private:
+  struct State;
+  std::unique_ptr<State> state_;
+};
 }  // namespace loongpass

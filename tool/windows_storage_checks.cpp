@@ -3,6 +3,7 @@
 #include "../windows/runner/native_storage.cpp"
 
 #include <iostream>
+#include <flutter/method_result_functions.h>
 
 namespace {
 template <typename Condition>
@@ -89,6 +90,40 @@ int wmain(int argc, wchar_t** argv) {
     }
   }
   try {
+    {
+      // A busy store may never hold up the platform thread. Invalid inputs
+      // exercise all dispatch paths without opening an actual user account.
+      const auto ui_thread = GetCurrentThreadId();
+      std::vector<std::string> outcomes;
+      StorageQueue queue(nullptr);
+      auto result = [&]() -> std::unique_ptr<Result> {
+        return std::make_unique<flutter::MethodResultFunctions<Value>>(
+            nullptr,
+            [&](const std::string& code, const std::string&, const Value*) {
+              Check(GetCurrentThreadId() == ui_thread);
+              outcomes.push_back(code);
+            }, nullptr);
+      };
+      auto passthrough = result();
+      Check(!queue.Handle(Call("other", nullptr), passthrough) && passthrough);
+      {
+        std::lock_guard<std::mutex> busy(storage_mutex);
+        for (const auto& method : {"readAccountDocument", "readWorkBuddyVault",
+                                   "syncWorkBuddyJournal"}) {
+          auto callback = result();
+          Check(queue.Handle(Call(method, nullptr), callback) && !callback);
+        }
+        Check(outcomes.empty());
+      }
+      const auto deadline = GetTickCount64() + 5000;
+      while (outcomes.size() < 3 && GetTickCount64() < deadline) {
+        queue.HandleMessage(kStorageCompletion);
+        Sleep(1);
+      }
+      Check(outcomes == std::vector<std::string>{
+          "storage_unavailable", "InvalidVaultArguments", "NativeJournalUnavailable"});
+      std::cout << "PASS storage worker ordering and platform thread responses\n";
+    }
     TemporaryStore fixture;
     const std::string payload =
         R"({"version":1,"accounts":{"synthetic":{"claims":{"today":{"state":"unknown"}}}}})";
