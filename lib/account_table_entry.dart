@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import 'credit_amount.dart';
 import 'credit_summary.dart';
 import 'claim_receipt.dart';
 import 'account_contacts.dart';
@@ -198,9 +199,6 @@ List<CreditExpiry> upcomingCreditBatches(CreditSummary? credits) {
   ]..sort((a, b) => a.expiresAt.compareTo(b.expiresAt));
 }
 
-String accountPoints(num value) => value == value.roundToDouble()
-    ? value.toStringAsFixed(0)
-    : num.parse(value.toStringAsPrecision(15)).toString();
 String creditBalance(CreditSummary? summary) => summary == null
     ? '尚未查询'
     : summary.totalRemaining == null

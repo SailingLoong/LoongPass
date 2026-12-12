@@ -1,11 +1,9 @@
 # Native Magpie runtime
 
-`upstream.lock.json` is the source/version owner. It pins the Magpie host, the bundled upstream community packages, the locally maintained account plugin and Bun archives together. `PluginInstallation`
+`upstream.lock.json` is the source/version owner. It pins the Magpie host, five upstream provider packages and Bun archives together. `PluginInstallation`
 verifies the packaged files and installs an immutable tree; `launcher.mjs` owns
 the exclusive OS lease for native plugin-auth. Credentials are never written by
 the Dart UI, the model bridge, or a second supplier adapter.
-
-`providers/community` implements the native auth, usage and assisted check-in hooks for account and reward integrations. Browser authorization uses Chrome or Edge with a private profile per login. The browser retains the official session, while native auth stores its profile identifier and the verified account identity. Removing an account releases its private profile. Interactive verification opens only from an explicit action on that account. Other integrations use the provider's device authorization (Codely) or the user's official API key (Qiniu). The host's optional interactive flag, typed balance/receipt units and profile cleanup hook are captured in `patches/community-rewards.patch`. The local entry’s `upstreamPackages` lists the community monorepo packages to review when their contracts change. See the [dated source and acceptance record](../docs/verification/2026-11-29-community-rewards.md).
 
 Before starting Bun, `pluginHostEnvironment` supplies the OS manual HTTP/HTTPS proxy when
 the process has no explicit proxy environment. macOS reads `scutil --proxy`;
@@ -47,8 +45,6 @@ orders each group's members by model priority and exact account-credit expiry;
 the connection owner schedules changes at expiry/reset boundaries even without a
 new usage response. Native session affinity, recovery and failover remain Magpie's.
 
-The AStudio, mainland CodeArts and BAILU model methods verify a separate provider-issued credential against its account catalog. Their reviewed model parsing, image metadata and CodeArts request signing come from the upstream source sections recorded in the lock. During an upstream update, verify each complete source digest and review the selected sections before applying the export patch. Browser reward grants retain their original scope.
-
 ## Updating
 
 Review upstream changes first, choose explicit commits, update the lock, then run:
@@ -82,7 +78,6 @@ component; they are not duplicated as client or Dart protocol workarounds.
 | `plan-wallet-scope.patch` | Preserve plan names on ZCode gift windows and carry the provider's verified wallet scope for WorkBuddy personal balances, Loomy and ZCode Coding Plan windows. Shared or unverified balances cannot establish a cross-login total. Retire when upstream exposes these facts. |
 | `usage-precision.patch` | Preserve exact MiniMax/TRAE quantities and Loomy explicit balances. TRAE enterprise currency/credit quantities and ambiguous seat ownership remain native usage facts; Loomy spent/percentage calculation is now entirely upstream. Remove when native outputs pass the absolute-value corpus. |
 | `credit-ledger.patch` | Retain dated native credit batches, date precision and Loomy read-only debit history. Use reconciled MiniMax balances and closed Loomy funding cycles for settlement. Remove when upstream publishes equivalent batch and ledger evidence. |
-| `community-rewards.patch` | Expose interactive verification, preserve native units, and release orphaned browser profiles after a known auth-store commit. Remove the individual changes when upstream provides equivalent hooks and receipt metadata. |
 | `host-usage.patch` | Keep unknown quantity fields distinct from zero. Remove when upstream normalizes those fields without fabricating numbers. |
 | `host-auth-snapshot.patch` | Read credential snapshots through native recovery/known-state semantics. Remove when upstream exposes an equivalent read-only snapshot RPC. |
 | `host-account-catalog.patch` | Support local-only discovery of provider capabilities and listing one verified account per scheduled job, including exclusion of quarantined slots before model or renewal hooks. Remove when upstream supports targeted account listings. |

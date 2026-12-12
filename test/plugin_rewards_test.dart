@@ -113,7 +113,6 @@ class _Harness {
     String uid = 'official',
     bool checkin = true,
     bool checkinStatus = true,
-    bool interactive = false,
     String provider = 'fixture',
     List<String> additionalProviders = const [],
   }) async {
@@ -130,7 +129,7 @@ class _Harness {
       export const Rewards = async (_, options) => ({
         config: async cfg => { cfg.provider = { [options.provider]: {name: 'Synthetic', api: 'https://fixture.invalid/v1', models: {synthetic: {name: 'Synthetic'}}}}; },
         auth: {
-          provider: options.provider, methods: [], checkinInteractive: options.interactive,
+          provider: options.provider, methods: [],
           loader: async () => ({baseURL: 'https://fixture.invalid/v1', apiKey: 'fake'}),
           usage: async () => {
             if (existsSync('hold-usage')) {
@@ -174,7 +173,6 @@ class _Harness {
               'provider': id,
               'checkin': checkin,
               'checkinStatus': checkinStatus,
-              'interactive': interactive,
             },
           },
       ],
@@ -257,14 +255,12 @@ void main() {
     String uid = 'official',
     bool checkin = true,
     bool checkinStatus = true,
-    bool interactive = false,
     String provider = 'fixture',
     List<String> additionalProviders = const [],
   }) => _Harness.open(
     uid: uid,
     checkin: checkin,
     checkinStatus: checkinStatus,
-    interactive: interactive,
     provider: provider,
     additionalProviders: additionalProviders,
   );
@@ -581,32 +577,6 @@ void main() {
       },
     );
   }
-
-  test('closing a verification window can reopen only on a fresh offer and explicit click', () async {
-    final h = await open(interactive: true);
-    await h.control({
-      'status': {'outcome': 'claimable', 'scope': 'cycle-a'},
-      'fail': true,
-    });
-    expect(h.rewards.candidates, isEmpty);
-    await h.rewards.claim(h.key);
-    expect(h.reward['status'], 'pending');
-    await h.control({
-      'status': {'outcome': 'unknown'},
-    });
-    await h.rewards.claim(h.key);
-    expect(h.hooks, hasLength(1));
-    await h.control({
-      'status': {'outcome': 'claimable', 'scope': 'cycle-a'},
-      'reply': {'outcome': 'done', 'scope': 'cycle-a'},
-    });
-    await h.rewards.refresh(h.key);
-    expect(h.hooks, hasLength(1));
-    expect(h.reward['status'], 'claimable');
-    await h.rewards.claim(h.key);
-    expect(h.hooks, hasLength(2));
-    expect(h.reward['status'], 'done');
-  });
 
   test(
     'readonly claimable and unknown answers never clear an uncertain write',

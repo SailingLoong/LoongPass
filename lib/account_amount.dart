@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-/// Presentation only. Keep provider units, decimal precision and unknown values.
+/// Presentation only. Group the formatted quantity without changing its unit.
 final _quantity = RegExp(r'^([+-]?)(\d+)(\.\d+)? (.+)$');
 final _thousands = RegExp(r'\B(?=(\d{3})+(?!\d))');
 

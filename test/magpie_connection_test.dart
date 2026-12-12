@@ -213,6 +213,28 @@ void main() {
       );
     },
   );
+  test('retire only explicit providers on the verified local bridge', () async {
+    final ids = ['zcode#saved', 'qiniu#retired', 'future#account'];
+    final forgotten = <String>[];
+    final connection = MagpieConnection(
+      run: (args, {input}) async {
+        if (args.first == 'accounts') {
+          expect(args.take(3), ['accounts', 'forget', 'loongpass']);
+          forgotten.add(args.last);
+          ids.remove(args.last);
+        }
+        return jsonEncode(magpiePluginList(ids));
+      },
+    );
+    await connection.connect(
+      '/synthetic/loongpass',
+      Uri.parse('http://127.0.0.1:3426'),
+      [grant],
+    );
+    expect(forgotten, ['qiniu#retired']);
+    expect(ids, ['zcode#saved', 'future#account']);
+  });
+
   test(
     'missing native account or backup failure leaves legacy source intact',
     () async {

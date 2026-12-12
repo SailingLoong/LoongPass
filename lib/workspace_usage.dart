@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'credit_amount.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 

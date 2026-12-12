@@ -136,7 +136,6 @@ class _ReviewApplication implements PluginApplication {
     }) {
       accounts.providers[p] = {
         'checkin': true,
-        if (p == 'monkeycode') 'checkinInteractive': true,
       };
       accounts.accounts.add(
         PluginAccount(
@@ -243,14 +242,6 @@ class _ReviewApplication implements PluginApplication {
       expires: 3,
       next: 60,
     );
-    add(
-      'monkeycode',
-      'monkey-a',
-      '体验号',
-      [],
-      100,
-      state: 'verificationRequired',
-    );
     for (final (id, name) in [('z-main', '智谱主号'), ('z-backup', '智谱备用')])
       add(
         'zcode',
@@ -260,7 +251,6 @@ class _ReviewApplication implements PluginApplication {
         150,
         gift: id == 'z-backup',
       );
-    add('qiniu', 'qiniu-a', '实验用号', ['qiniu/conatus-free'], 120);
     await models.start();
     for (final a in accounts.accounts.where(
       (a) => a.active && a.key != 'work-b' && a.models.isNotEmpty,

@@ -1,6 +1,6 @@
+import 'credit_amount.dart';
 import 'account_table_entry.dart';
 import 'application_quota.dart';
-import 'claim_receipt.dart';
 import 'plugin_accounts.dart';
 import 'plugin_credit_balance.dart';
 import 'plugin_model_catalog.dart';
@@ -11,8 +11,6 @@ Map<String, ApplicationField> applicationAccountFields(
   required Iterable<PluginModel> availableModels,
   required bool giftOnly,
   required String funding,
-  required String rewardStatus,
-  required ClaimReceipt? receipt,
 }) {
   ApplicationField cell(String value, [String? note]) =>
       (value: value, note: note);
@@ -43,39 +41,6 @@ Map<String, ApplicationField> applicationAccountFields(
   final model = cell(
     ids.firstOrNull ?? (a.catalogObserved ? '暂无可用模型' : '待核对'),
     ids.length > 1 ? '另有 ${ids.length - 1} 个模型' : null,
-  );
-  final today = accountDate(now);
-  final when = receipt?.confirmedAt ?? receipt?.observedAt;
-  final month = a.provider == 'codely';
-  final day = receipt?.day ?? (when == null ? null : accountDate(when));
-  final current =
-      day != null &&
-      (month ? day.startsWith(today.substring(0, 7)) : day == today);
-  final last = a.facts['reward'] as Map?;
-  final observedDay =
-      last?['day'] ?? last?['scope']?.toString().split('/').last;
-  final samePeriod =
-      observedDay is String &&
-      (month
-          ? observedDay.startsWith(today.substring(0, 7))
-          : observedDay == today);
-  final reward = cell(
-    current
-        ? '已领取'
-        : !samePeriod &&
-              {
-                'claimed',
-                'done',
-                'observedClaimed',
-                'claimable',
-              }.contains(last?['status'])
-        ? '待核对'
-        : rewardStatus,
-    current
-        ? receipt?.quantity
-        : day != null
-        ? '上次 $day'
-        : null,
   );
   switch (a.provider) {
     case 'zcode':
@@ -112,41 +77,8 @@ Map<String, ApplicationField> applicationAccountFields(
       };
     case 'codex':
       return {};
-    case 'wps-lingxi':
-      return {'智点余额': balance, '今日任务': reward};
-    case 'astudio':
-      return {'通用积分': named('通用积分'), '星火积分': named('星火积分'), '今日登录奖励': reward};
-    case 'dumate':
-      return {'可用积分': balance, '今日登录奖励': reward};
-    case 'codely':
-      return {'可用算力积分': balance, '本月任务': reward};
-    case 'monkeycode':
-    case 'monkeycode-global':
-      return {'钱包余额': balance, '今日任务': reward};
-    case 'bailucode':
-      return {
-        '编码钱包': named('白鹿编码'),
-        'API 钱包': named('通用 API'),
-        '今日编码任务': reward,
-      };
-    case 'codearts':
-      return {'可用积分': balance, '当日权益': reward};
-    case 'quwork':
-      return {'限时积分': named('限时积分'), '永久积分': named('永久积分'), '今日任务': reward};
-    case 'meoo':
-      return {'可用积分': balance, '登录赠送': named('登录赠送'), '今日登录奖励': reward};
     case 'loomy':
       return {'今日赠送池': named('每日赠送积分'), '永久积分': named('永久积分'), '可用模型': model};
-    case 'qiniu':
-      final usage = windows
-          .map((w) => w['display'])
-          .whereType<String>()
-          .join(' · ');
-      return {
-        '本密钥今日用量': cell(usage.isEmpty ? '未知' : usage),
-        '账号剩余额度': cell('未知', '账号密钥共享额度'),
-        '可用模型': model,
-      };
     case 'trae-cn':
       return {
         '积分余额': balance,

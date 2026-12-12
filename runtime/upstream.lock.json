@@ -29,25 +29,7 @@
     "patches/zcode-device-ownership.patch",
     "patches/plan-wallet-scope.patch",
     "patches/credit-ledger.patch",
-    "patches/community-rewards.patch",
     "patches/account-profile.patch",
-    "providers/community/account-plugin.mjs",
-    "providers/community/astudio.mjs",
-    "providers/community/bailu.mjs",
-    "providers/community/browser.mjs",
-    "providers/community/codearts.mjs",
-    "providers/community/codely.mjs",
-    "providers/community/dumate.mjs",
-    "providers/community/index.mjs",
-    "providers/community/lingxi.mjs",
-    "providers/community/meoo.mjs",
-    "providers/community/model-access.mjs",
-    "providers/community/monkeycode.mjs",
-    "providers/community/package.json",
-    "providers/community/page.mjs",
-    "providers/community/qiniu.mjs",
-    "providers/community/quwork.mjs",
-    "patches/provider-model-access.patch",
     "patches/personal-plan-hours.patch"
   ],
   "sources": {
@@ -94,17 +76,6 @@
       "name": "zcode",
       "spec": "@magpie-community/opencode-zcode-auth@0.1.80",
       "target": "vendor/plugins/zcode"
-    },
-    {
-      "name": "community-accounts",
-      "spec": "@loongpass/community-accounts@1.2.1",
-      "target": "providers/community",
-      "source": "local",
-      "upstreamPackages": [
-        "astudio",
-        "bailucode",
-        "codearts"
-      ]
     }
   ],
   "files": [
@@ -112,7 +83,7 @@
       "source": "magpie",
       "path": "internal/plugin/host.js",
       "target": "vendor/magpie/host.js",
-      "sha256": "7a1b7451207fc53387cec2bacb33e12d04a594b73c7a4232321936642fc6f0d2",
+      "sha256": "4996e386d35fd6570112ae9e8e2a5823fbce5a0ca3b8a52d57f025b656cf2a75",
       "upstreamSha256": "8527682384cf3984326f7c8da9864ef91e7a508043036183144bfcb75f361bb0"
     },
     {
@@ -343,114 +314,6 @@
       "path": "packages/minimax/native.mjs",
       "target": "vendor/plugins/minimax/native.mjs",
       "sha256": "571aabba7bc4559229bcab09dc53494696406b993ccabaedb07e4a72fd98419e"
-    },
-    {
-      "source": "plugins",
-      "path": "packages/astudio/index.mjs",
-      "target": "vendor/community-models/astudio.mjs",
-      "sourceLines": [
-        [
-          40,
-          41
-        ],
-        [
-          141,
-          171
-        ],
-        [
-          436,
-          442
-        ]
-      ],
-      "sourceSha256": "52a12f372563095ad2803acd6eb2671f99f90912ec4067d82f71572fc60071c8",
-      "upstreamSha256": "c3ee44f863bc7fdf7d0bd4d5be7eeb9207ff5c80330dee7a0657af991c05098d",
-      "sha256": "34cf6f2d3228ae8d16ddd50fb6b7550b3c7c6e82db7024f94b338c7122f2d215"
-    },
-    {
-      "source": "plugins",
-      "path": "packages/bailucode/index.mjs",
-      "target": "vendor/community-models/bailucode.mjs",
-      "sourceLines": [
-        [
-          30,
-          30
-        ],
-        [
-          95,
-          120
-        ]
-      ],
-      "sourceSha256": "872f9115ba5d349bf6d09e470473820e64ce67a2cc353abfa9939feb5a40bcdc",
-      "upstreamSha256": "a82220dc79d6aeabc53b8faa526cae972ae9c2885d69b5a5d50f83eee6bca968",
-      "sha256": "5d129896b2c433db740fef8a2332ce3cc54b68b282db6e69ce5c91b5e6154082"
-    },
-    {
-      "source": "plugins",
-      "path": "packages/codearts/index.mjs",
-      "target": "vendor/community-models/codearts.mjs",
-      "sourceLines": [
-        [
-          58,
-          63
-        ],
-        [
-          236,
-          237
-        ],
-        [
-          325,
-          333
-        ],
-        [
-          358,
-          365
-        ],
-        [
-          382,
-          389
-        ],
-        [
-          393,
-          400
-        ],
-        [
-          402,
-          413
-        ],
-        [
-          457,
-          463
-        ],
-        [
-          471,
-          471
-        ],
-        [
-          483,
-          496
-        ],
-        [
-          536,
-          590
-        ],
-        [
-          2652,
-          2672
-        ],
-        [
-          3740,
-          3752
-        ]
-      ],
-      "sourceSha256": "785b7118df375bbaf6a97b7b705244b2fe90b4ebb7589ea17d7d60226cc8e73e",
-      "upstreamSha256": "4d5e897c3f7fd9809ed838ce9c20b68a9f032c6d6576205aea426023c178fd04",
-      "sha256": "d7a5b1d758d930b30b266a4f71f4ad5a8a2f01cbd8283a5887a3d525af4ab349"
-    },
-    {
-      "source": "plugins",
-      "path": "LICENSE",
-      "target": "vendor/community-models/LICENSE",
-      "sha256": "5e8730b694ba31696dd68d693f8bf5e2c75f7e40fd5f6fbc3f067cf9490b24fb"
     }
   ],
   "patches": [
@@ -478,12 +341,9 @@
     "patches/zcode-device-ownership.patch",
     "patches/plan-wallet-scope.patch",
     "patches/credit-ledger.patch",
-    "patches/community-rewards.patch",
     "source-patches/zcode-browser-authorization.patch",
-    "source-patches/community-model-protocols.patch",
     "patches/account-profile.patch",
     "patches/app-model-plan-availability.patch",
-    "patches/provider-model-access.patch",
     "source-patches/browser-authorization-timeout.patch",
     "patches/personal-plan-hours.patch"
   ]

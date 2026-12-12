@@ -38,18 +38,6 @@ class SourceIntegrity(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Unverified package file'):
                 sources.verify(root)
 
-    def test_local_provider_file_must_be_listed_in_the_installation_manifest(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            shutil.copytree(ROOT / 'runtime', root / 'runtime')
-            shutil.copy(ROOT / 'pubspec.yaml', root)
-            lock = root / 'runtime/upstream.lock.json'
-            manifest = json.loads(lock.read_text(encoding='utf-8'))
-            manifest['localFiles'].remove('providers/community/astudio.mjs')
-            lock.write_text(json.dumps(manifest), encoding='utf-8')
-            with self.assertRaisesRegex(ValueError, 'Unverified package file'):
-                sources.verify(root)
-
     def test_git_line_ending_preferences_do_not_change_provenance(self):
         with patch.dict(os.environ, {
             'GIT_CONFIG_COUNT': '1',

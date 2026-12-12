@@ -120,7 +120,7 @@ class _WorkspaceApplicationsState extends State<WorkspaceApplications> {
     final opened = directory.where((m) => m.sourceProviders.any((provider) =>
         app.nativeProviders.contains(provider) && appModelAllowed(rules, provider, m.id))).length;
     final owner = widget.rewards?.accounts;
-    final empty = appModelAccess(app.nativeProviders, owner?.providers ?? {},
+    final empty = appModelAccess(app.nativeProviders,
         owner?.accounts ?? [], catalogReady: widget.models?.catalogReady ?? false,
         catalogFailed: widget.models?.catalogFailed ?? false);
     final scope = widget.rewards?.candidates
@@ -213,7 +213,7 @@ class _WorkspaceApplicationsState extends State<WorkspaceApplications> {
               () => widget.open(app, ApplicationTab.accounts),
               link: true,
             ),
-            if (app.nativeProviders.any((id)=>!{'wallet','external'}.contains((owner?.providers[id]?['modelAccess'] as Map?)?['type'])))
+            if (app.nativeProviders.isNotEmpty)
               WorkspaceAction(
                 directory.isEmpty ? empty.summary : '开放模型 $opened',
                 () => widget.open(app, ApplicationTab.models),

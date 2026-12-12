@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
+import 'credit_amount.dart';
 import 'account_amount.dart';
 import 'application_account_fields.dart';
 import 'application_account_table.dart';
@@ -82,23 +83,6 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
   Future<void> repeatLogin() => _authorize(null, repeat: true);
   Future<void> activateSaved(PluginAccount account) => _activate(account);
 
-  Future<void> addModelCredential(String provider, int index) async {
-    final methods = widget.accounts.providers[provider]?['methods'] as List?;
-    if (methods == null || index < 0 || index >= methods.length) return;
-    final method = methods[index];
-    if (method is! Map || method['type'] != 'api' || method['label'] is! String)
-      return;
-    await _authorize(
-      null,
-      preferred: (
-        provider: provider,
-        type: 'api',
-        label: method['label'] as String,
-        region: null,
-      ),
-    );
-  }
-
   Future<void> reauthorize(PluginAccount account) async {
     final saved = widget.accounts.accounts
         .where((a) => a.registration == account.registration)
@@ -165,7 +149,6 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
 
   Future<void> _authorize(
     PluginAccount? account, {
-    LoginMethod? preferred,
     bool switchDevice = false,
     bool repeat = false,
     bool quickStart = false,
@@ -195,7 +178,7 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
               ? widget.providerIds
               : {account.provider},
           initialProvider: account?.provider,
-          repeatMethod: preferred ?? (repeat ? _lastMethod : null),
+          repeatMethod: repeat ? _lastMethod : null,
           quickStart: quickStart,
           onMethodSaved: (method) => _lastMethod = method,
           target: account,
@@ -925,8 +908,6 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
         funding: a.provider == 'zcode'
             ? accountFundsLabel(widget.models, giftOnly: a.zcodeGiftOnly)
             : '',
-        rewardStatus: _statusLabel(a),
-        receipt: receipt,
       ),
       label: a.label.isEmpty ? '身份未提供' : a.label,
       contactDetails: (
@@ -1053,13 +1034,7 @@ String _unit(Map value) =>
     value['unit'] is String && (value['unit'] as String).isNotEmpty
     ? value['unit']
     : '单位未知';
-String _number(Object? value) => value is num && value.isFinite
-    ? value is int
-          ? value.toString()
-          : value == value.truncateToDouble()
-          ? value.toStringAsFixed(0)
-          : value.toString()
-    : '未知';
+String _number(Object? value) => value is num ? accountPoints(value) : '未知';
 DateTime? _date(Object? value) =>
     value is String ? DateTime.tryParse(value) : null;
 String? _text(Object? value) =>

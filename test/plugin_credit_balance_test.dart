@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/account_table_entry.dart';
+import '../lib/credit_amount.dart';
 import '../lib/plugin_accounts.dart';
 import '../lib/plugin_credit_balance.dart';
 
@@ -281,7 +281,7 @@ void main() {
     () {
       for (final (provider, spent, limit, expected) in [
         ('qoder', 13, 2500, '2487'),
-        ('trae', 0.2544, 5500, '5499.7456'),
+        ('trae', 0.2544, 5500, '5499.75'),
         ('minimax', 0, 4393.36, '4393.36'),
         ('minimax', 0, 12224, '12224'),
         ('workbuddy', 500, 500, '0'),
@@ -289,6 +289,7 @@ void main() {
         final balance = pluginCreditBalance(provider, {
           'windows': [window(spent, limit)],
         })!;
+        expect(balance.amount, limit - spent);
         expect(accountPoints(balance.amount), expected);
         expect(balance.unit, 'credits');
       }

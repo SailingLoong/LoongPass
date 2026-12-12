@@ -15,14 +15,12 @@ class ApplicationDetail extends StatefulWidget {
     this.rewards,
     this.invitation,
     this.openRewards,
-    this.addModelCredential,
   });
   final ManagedApp app;
   final ApplicationTab tab;
   final ValueChanged<ApplicationTab> onTab;
   final Widget accountPanel;
   final VoidCallback? openRewards;
-  final ValueChanged<ModelCredentialMethod>? addModelCredential;
   final VoidCallback add;
   final ValueChanged<String> openModel;
   final PluginModelService? models;
@@ -75,46 +73,20 @@ class _ApplicationDetailState extends State<ApplicationDetail> {
     }..removeWhere((_, keys) => keys.isEmpty);
     final empty = appModelAccess(
       app.nativeProviders,
-      owner?.providers ?? {},
       members,
       catalogReady: service?.catalogReady ?? false,
       catalogFailed: service?.catalogFailed ?? false,
     );
-    final credential = empty.credential, guide = empty.guide;
-    final modelAction = credential != null && widget.addModelCredential != null
-        ? WorkspaceAction(
-            '添加模型凭据',
-            () => widget.addModelCredential!(credential),
-            link: true,
-          )
-        : guide != null
-        ? WorkspaceAction(
-            '查看上游插件',
-            () => _openModelGuide(context, guide),
-            link: true,
-          )
-        : null;
     final count = codex?.snapshot.accounts.length ?? members.length;
     final knownEmpty =
         count == 0 &&
         (codex?.hasSnapshot == true ||
             (app != ManagedApp.codex && owner?.catalogReady == true));
-    final modelsTab =
-        app != ManagedApp.codex &&
-        (directory.isNotEmpty ||
-            app.nativeProviders.any((id) {
-              final provider = owner?.providers[id];
-              return provider != null &&
-                  !{
-                    'wallet',
-                    'external',
-                  }.contains((provider['modelAccess'] as Map?)?['type']);
-            }));
+    final modelsTab = app != ManagedApp.codex;
     final settings =
         app == ManagedApp.zcode ||
         widget.invitation != null ||
         directory.isNotEmpty ||
-        guide != null ||
         (service != null && members.isNotEmpty) ||
         codex != null;
     final hasMetrics =
@@ -332,7 +304,6 @@ class _ApplicationDetailState extends State<ApplicationDetail> {
               WorkspaceRow(
                 directory.isEmpty ? empty.summary : '暂无可用模型',
                 subtitle: directory.isEmpty ? empty.detail : '请核对账号的模型权限及适用额度。',
-                end: modelAction,
               ),
             ]),
           for (final m in directory.where((m) => usable.containsKey(m.id)))
@@ -389,12 +360,6 @@ class _ApplicationDetailState extends State<ApplicationDetail> {
                 ),
             ]),
           ],
-          if (directory.isEmpty && modelAction != null)
-            WorkspaceRow(
-              empty.summary,
-              subtitle: empty.detail,
-              end: modelAction,
-            ),
           if (widget.invitation != null)
             WorkspaceGroup(
               children: [

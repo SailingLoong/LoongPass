@@ -1,3 +1,5 @@
+import 'credit_amount.dart';
+
 /// A confirmed receipt projected by its account owner. Observation/attempt time
 /// is not a receipt timestamp; old date-only journals retain that uncertainty.
 class ClaimReceipt {
@@ -18,7 +20,7 @@ class ClaimReceipt {
     final value = amount;
     return value == null
         ? '已领取 · 金额未知'
-        : '$amountLabel+${value == value.roundToDouble() ? value.toStringAsFixed(0) : value} $unit';
+        : '$amountLabel+${accountPoints(value)} $unit';
   }
 
   String get timestamp {
