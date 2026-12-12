@@ -55,6 +55,7 @@ class WorkspaceFixtureAccounts extends ChangeNotifier
   @override
   String? get error => null;
   int refreshes = 0;
+  void publishSnapshot() => notifyListeners();
   @override
   Future<void> refresh() async => refreshes++;
 

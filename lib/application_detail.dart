@@ -98,12 +98,9 @@ class _ApplicationDetailState extends State<ApplicationDetail> {
       DateTime.now(),
     );
     final quota = hasMetrics ? read() : null;
-    final observations =
-        members.map((a) => a.balanceObservedAt).whereType<DateTime>().toList()
-          ..sort();
     final observed = app == ManagedApp.codex
         ? codex?.snapshot.observedAt
-        : observations.lastOrNull;
+        : quota?.lastObserved;
     void showModelAccounts(String id) {
       setState(() => _filter = id);
       widget.onTab(ApplicationTab.accounts);

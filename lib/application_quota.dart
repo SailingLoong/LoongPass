@@ -150,8 +150,13 @@ class ApplicationQuota {
         if (b.at.isBefore(lastDay)) week.add(line);
       }
     }
-    future.sort((a, b) => a.batch.at.compareTo(b.batch.at));
-    week.sort((a, b) => a.batch.at.compareTo(b.batch.at));
+    // A date-only grant stays valid through that day. Keep it separate from
+    // grants with an explicit cutoff, including midnight on the following day.
+    future.sort((a, b) {
+      final byEnd = a.batch.end.compareTo(b.batch.end);
+      return byEnd != 0 ? byEnd : a.batch.at.compareTo(b.batch.at);
+    });
+    week.sort((a, b) => a.batch.end.compareTo(b.batch.end));
     final byUnit = <String, List<AccountExpiryRecord>>{};
     final start = DateTime(now.year, now.month, now.day - 6);
     for (final r in history) {
@@ -190,6 +195,13 @@ class ApplicationQuota {
   }
 
   int get confirmed => balances.values.where((m) => m.isNotEmpty).length;
+  DateTime? get lastObserved {
+    final times = balances.keys
+        .map((a) => a.balanceObservedAt)
+        .whereType<DateTime>();
+    return times.isEmpty ? null : times.reduce((a, b) => a.isAfter(b) ? a : b);
+  }
+
   bool get partial =>
       totals.isEmpty ||
       totals.keys.any((u) => balances.values.any((m) => !m.containsKey(u)));
@@ -209,10 +221,31 @@ class ApplicationQuota {
 
   String get dueLabel =>
       week.isEmpty && future.isNotEmpty ? '最近已知到期' : '7 天内已知到期';
-  Map<String, num> get dueAmounts {
+  Map<String, num> get dueAmounts => _amounts(next.map((r) => r.batch));
+
+  /// The overview pairs a single cutoff with only the grants expiring then.
+  /// The detail header deliberately covers the whole week or first day.
+  ({PluginCreditExpiry batch, Map<String, num> amounts, bool partial})?
+  get nearest {
+    if (future.isEmpty) return null;
+    final first = future.first.batch;
+    final batches = future
+        .map((r) => r.batch)
+        .where(
+          (b) =>
+              b.dateOnly == first.dateOnly && b.at.isAtSameMomentAs(first.at),
+        );
+    return (
+      batch: first,
+      amounts: _amounts(batches),
+      partial: batches.any((b) => b.amount == null),
+    );
+  }
+
+  static Map<String, num> _amounts(Iterable<PluginCreditExpiry> batches) {
     final values = <String, num>{};
-    for (final r in next) {
-      final b = r.batch.amount;
+    for (final batch in batches) {
+      final b = batch.amount;
       if (b != null)
         values.update(b.unit, (n) => n + b.amount, ifAbsent: () => b.amount);
     }
