@@ -101,7 +101,7 @@ class _ConnectionSteps extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = page.application, connection = app.connection;
-    return ListenableBuilder(
+    return WorkspaceBuilder(
       listenable: Listenable.merge([vm, vm.service, connection, app.usage]),
       builder: (ctx, _) {
         final catalog = vm.service.catalog;

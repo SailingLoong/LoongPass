@@ -1,3 +1,5 @@
+import 'workspace_visibility.dart';
+
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
@@ -12,25 +14,31 @@ class RewardBatchAction extends StatelessWidget {
     required this.rewards,
     this.onStarted,
     this.scope,
+    this.eligible,
     this.label = '一键辅助签到',
     this.link = false,
   });
   final PluginRewards rewards;
   final VoidCallback? onStarted;
   final Set<AccountRegistration>? scope;
+  // Only the displayed count is cached. claimSelection rechecks each registration.
+  final Set<AccountRegistration>? eligible;
   final String label;
   final bool link;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([rewards.accounts, rewards.batch]),
+  Widget build(BuildContext context) => WorkspaceBuilder(
+    listenable: eligible != null
+        ? rewards.batch
+        : Listenable.merge([rewards.accounts, rewards.batch]),
     builder: (context, _) {
       final batch = rewards.batch.value;
       final running = batch != null && batch.checked < batch.total;
-      final targets = scope == null
-          ? rewards.candidates
-          : rewards.candidatesFor(scope!);
-      final shown = targets.map((a) => a.registration).toSet();
+      final shown =
+          eligible ??
+          (scope == null ? rewards.candidates : rewards.candidatesFor(scope!))
+              .map((a) => a.registration)
+              .toSet();
       final count = shown.length;
       return WorkspaceAction(
         running ? '正在核对 ${batch.checked}/${batch.total}' : '$label（$count）',

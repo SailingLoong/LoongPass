@@ -13,12 +13,16 @@ class WorkspacePage extends StatelessWidget {
     this.action,
     this.controller,
     this.heading,
+    this.tailCount = 0,
+    this.tailBuilder,
     required this.children,
-  });
+  }) : assert(tailCount == 0 || tailBuilder != null);
   final String title;
   final String? subtitle;
   final Widget? action, heading;
   final List<Widget> children;
+  final int tailCount;
+  final IndexedWidgetBuilder? tailBuilder;
   final ScrollController? controller;
 
   @override
@@ -32,9 +36,15 @@ class WorkspacePage extends StatelessWidget {
             : (MediaQuery.sizeOf(context).width * .032).clamp(20.0, 50.0),
         (box.maxWidth - 1190) / 2,
       );
+      final header = <Widget>[
+        heading ??
+            WorkspaceHeading(title: title, subtitle: subtitle, action: action),
+        const SizedBox(height: 22),
+        ...children,
+      ];
       return DefaultTextStyle(
         style: context.theme.typography.body.sm,
-        child: ListView(
+        child: ListView.custom(
           controller: controller,
           padding: EdgeInsets.fromLTRB(
             horizontal,
@@ -42,16 +52,14 @@ class WorkspacePage extends StatelessWidget {
             horizontal + (box.maxWidth > 650 ? 15 : 0),
             46,
           ),
-          children: [
-            heading ??
-                WorkspaceHeading(
-                  title: title,
-                  subtitle: subtitle,
-                  action: action,
+          childrenDelegate: tailBuilder == null
+              ? SliverChildListDelegate(header)
+              : SliverChildBuilderDelegate(
+                  (context, i) => i < header.length
+                      ? header[i]
+                      : tailBuilder!(context, i - header.length),
+                  childCount: header.length + tailCount,
                 ),
-            const SizedBox(height: 22),
-            ...children,
-          ],
         ),
       );
     },

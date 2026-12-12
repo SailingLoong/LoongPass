@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
+
 import 'account_table_entry.dart';
 import 'managed_app.dart';
+import 'account_workspace_view_model.dart';
 
 /// An ephemeral, read-only UI projection of platform-owned table snapshots.
 /// It is never persisted or used by account/auth/claim code. Navigating consumers
@@ -11,27 +13,41 @@ class AccountWorkspaceRegistry extends ChangeNotifier {
   bool _disposed = false;
   List<AccountTableEntry> entriesFor(ManagedApp app) =>
       _snapshots[app] ?? const [];
-  List<({ManagedApp app, AccountTableEntry entry})> get accounts => [
-    for (final app in ManagedApp.values)
-      for (final entry in entriesFor(app))
-        (
-          app: app,
-          entry: entry.inApp(app.name, '${app.label} · ${app.region}'),
-        ),
-  ];
-  List<AccountTableEntry> get entries => accounts.map((a) => a.entry).toList();
+  List<({ManagedApp app, AccountTableEntry entry})>? _accounts;
+  List<AccountTableEntry>? _entries;
+  List<({ManagedApp app, AccountTableEntry entry})> get accounts =>
+      _accounts ??= List.unmodifiable([
+        for (final app in ManagedApp.values)
+          for (final entry in entriesFor(app))
+            (
+              app: app,
+              entry: entry.inApp(app.name, '${app.label} · ${app.region}'),
+            ),
+      ]);
+  List<AccountTableEntry> get entries =>
+      _entries ??= List.unmodifiable(accounts.map((a) => a.entry));
+  AccountWorkspaceViewModel? _view;
+  AccountWorkspaceViewModel get view =>
+      _view ??= AccountWorkspaceViewModel(accounts);
+  void _changed() {
+    _view = null;
+    _accounts = null;
+    _entries = null;
+    notifyListeners();
+  }
+
   void publish(ManagedApp app, Object source, List<AccountTableEntry> entries) {
     if (_disposed) return;
     _sources[app] = source;
     _snapshots[app] = List.unmodifiable(entries);
-    notifyListeners();
+    _changed();
   }
 
   void remove(ManagedApp app, Object source) {
     if (_disposed || _sources[app] != source) return;
     _sources.remove(app);
     _snapshots.remove(app);
-    notifyListeners();
+    _changed();
   }
 
   @override

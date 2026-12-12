@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'browser_authorization.dart';
+import 'background_json.dart';
 import 'operation_log.dart';
 import 'plugin_environment.dart';
 import 'plugin_stream.dart';
@@ -13,7 +14,9 @@ export 'plugin_stream.dart'
 /// Transport for the pinned, unmodified Magpie plugin host.
 class PluginRuntime {
   PluginRuntime._(this._process) {
-    _process.stdout.listen(_read, onError: (_) => _lost(), onDone: _lost);
+    _process.stdout
+        .asyncMap(_read)
+        .listen(null, onError: (_) => _lost(), onDone: _lost);
     // Plugin diagnostics can contain credentials. Drain without publishing them.
     _process.stderr.listen((_) {}, onError: (_) {});
     unawaited(_process.exitCode.then((_) => _lost()));
@@ -38,21 +41,38 @@ class PluginRuntime {
     if (_closing || _dead) throw const PluginRuntimeFailure('host_closed');
     if (_fetches.length >= 128) throw const PluginRuntimeFailure('host_busy');
     final id = ++_nextId;
+    var sent = false;
     final stream = PluginStream(
       credit: (n) => _notify('credit', {'id': id, 'n': n}),
-      abort: () => _notify('abort', {'id': id}),
+      abort: () {
+        if (sent) _notify('abort', {'id': id});
+      },
       release: () => _fetches.remove(id),
     );
     _fetches[id] = stream;
-    try {
-      _send({
+    Future<void> start() async {
+      final message = <String, Object?>{
         'id': id,
         'method': 'fetch',
         'params': {...params, 'window': 512 << 10},
-      });
-    } catch (_) {
-      stream.fail(const PluginRuntimeFailure('request_not_sent'));
+      };
+      try {
+        final body = params['body'];
+        if (body is String && body.length >= backgroundJsonSize) {
+          final bytes = await encodeLargeJsonLine(message);
+          // Revoke, cancel, timeout or shutdown may win the race with encoding.
+          if (_fetches[id] != stream || _closing) return;
+          _write(bytes);
+        } else {
+          _send(message);
+        }
+        sent = true;
+      } catch (_) {
+        stream.fail(const PluginRuntimeFailure('request_not_sent'));
+      }
     }
+
+    unawaited(start());
     return stream;
   }
 
@@ -166,23 +186,28 @@ class PluginRuntime {
     }
   }
 
-  void _send(Map<String, Object?> message) {
+  void _send(Map<String, Object?> message) => _write(encodeJsonLine(message));
+
+  void _write(Uint8List bytes) {
     if (_dead) throw const PluginRuntimeFailure('host_closed');
-    final bytes = utf8.encode('${jsonEncode(message)}\n');
     if (bytes.length > _maxLine) {
       throw const PluginRuntimeFailure('request_too_large');
     }
     _process.stdin.add(bytes);
   }
 
-  void _read(List<int> bytes) {
+  Future<void> _read(List<int> bytes) async {
     try {
       var start = 0;
       for (var i = 0; i < bytes.length; i++) {
         if (bytes[i] != 10) continue;
         _append(bytes.sublist(start, i));
         if (_line.length > 0) {
-          final value = jsonDecode(utf8.decode(_line.takeBytes()));
+          final frame = _line.takeBytes();
+          final value = frame.length < backgroundJsonSize
+              ? jsonDecode(utf8.decode(frame))
+              : await decodeJsonBytes(frame);
+          if (_dead) return;
           if (value is! Map<String, dynamic>) throw const FormatException();
           _receive(value);
         }

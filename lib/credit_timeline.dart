@@ -10,11 +10,14 @@ class CreditSourceTotals {
   CreditSourceTotals(this.source, this.rows);
   final CreditSource source;
   final List<AccountExpiryRecord> rows;
-  Iterable<CreditExpiryEvidence> get settled =>
-      rows.map((r) => r.batch).where((b) => b.unused != null);
-  num get unused => settled.fold<num>(0, (sum, b) => sum + b.unused!);
-  num? get issued {
-    final facts = settled.toList();
+  late final settled = rows
+      .map((r) => r.batch)
+      .where((b) => b.unused != null)
+      .toList(growable: false);
+  late final num unused = settled.fold<num>(0, (sum, b) => sum + b.unused!);
+  late final num? issued = _issued();
+  num? _issued() {
+    final facts = settled;
     if (facts.isEmpty ||
         facts.any((b) => b.issued == null || b.unused! > b.issued!))
       return null;
@@ -192,9 +195,30 @@ List<TimelineBucket> creditTimelineBuckets(
           for (var i = -6; i <= 7; i++)
             DateTime(date.year, date.month, date.day + i),
         ];
-  final records = data.records
-      .where((r) => source == null || creditSource(r) == source)
-      .toList();
+  // Calendar days can be shorter or longer than 24 hours. Index using
+  // the real local boundaries, preserving input order within each bucket.
+  final grouped = List.generate(
+    starts.length - 1,
+    (_) => <AccountExpiryRecord>[],
+  );
+  for (final row in data.records) {
+    final at = row.batch.at;
+    if (source != null && creditSource(row) != source ||
+        hourly && row.batch.dateOnly ||
+        at.isBefore(starts.first) ||
+        !at.isBefore(starts.last))
+      continue;
+    var lo = 0, hi = starts.length - 1;
+    while (hi - lo > 1) {
+      final mid = (lo + hi) ~/ 2;
+      if (at.isBefore(starts[mid])) {
+        hi = mid;
+      } else {
+        lo = mid;
+      }
+    }
+    grouped[lo].add(row);
+  }
   final buckets = <TimelineBucket>[];
   for (var i = 0; i < starts.length - 1; i++) {
     final start = starts[i],
@@ -219,14 +243,7 @@ List<TimelineBucket> creditTimelineBuckets(
         start,
         end,
         measured,
-        records
-            .where(
-              (r) =>
-                  (!hourly || !r.batch.dateOnly) &&
-                  !r.batch.at.isBefore(start) &&
-                  r.batch.at.isBefore(end),
-            )
-            .toList(),
+        grouped[i],
         data.now,
         source == null,
       ),

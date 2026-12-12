@@ -1,6 +1,6 @@
 part of 'workspace_applications.dart';
 
-class ApplicationDetail extends StatefulWidget {
+class ApplicationDetail extends _ApplicationView {
   const ApplicationDetail({
     super.key,
     required this.app,
@@ -9,10 +9,11 @@ class ApplicationDetail extends StatefulWidget {
     required this.accountPanel,
     required this.add,
     required this.openModel,
-    this.models,
+    super.models,
     this.codex,
     this.openAccount,
-    this.rewards,
+    super.rewards,
+    super.viewModel,
     this.invitation,
     this.openRewards,
   });
@@ -23,24 +24,18 @@ class ApplicationDetail extends StatefulWidget {
   final VoidCallback? openRewards;
   final VoidCallback add;
   final ValueChanged<String> openModel;
-  final PluginModelService? models;
   final CodexAccounts? codex;
   final ValueChanged<PluginAccount>? openAccount;
-  final PluginRewards? rewards;
   final InvitationSettings? invitation;
   @override
   State<ApplicationDetail> createState() => _ApplicationDetailState();
 }
 
-class _ApplicationDetailState extends State<ApplicationDetail> {
+class _ApplicationDetailState extends _ApplicationState<ApplicationDetail> {
   String? _filter;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([
-      ?widget.rewards?.accounts,
-      ?widget.models,
-      ?widget.codex,
-    ]),
+    listenable: Listenable.merge([vm, ?widget.codex]),
     builder: (context, _) => _page(context),
   );
 
@@ -49,34 +44,11 @@ class _ApplicationDetailState extends State<ApplicationDetail> {
         service = widget.models,
         owner = widget.rewards?.accounts ?? service?.accounts,
         codex = widget.codex;
-    final members =
-        owner?.accounts
-            .where((a) => app.nativeProviders.contains(a.provider))
-            .toList() ??
-        <PluginAccount>[];
-    final directory =
-        service?.catalog
-            .where(
-              (m) =>
-                  m.official &&
-                  m.sourceProviders.any(app.nativeProviders.contains),
-            )
-            .toList() ??
-        [];
-    final usable = {
-      for (final m in directory)
-        m.id: {
-          for (final b in m.bindings)
-            if (b.available && app.nativeProviders.contains(b.account.provider))
-              b.account.key,
-        },
-    }..removeWhere((_, keys) => keys.isEmpty);
-    final empty = appModelAccess(
-      app.nativeProviders,
-      members,
-      catalogReady: service?.catalogReady ?? false,
-      catalogFailed: service?.catalogFailed ?? false,
-    );
+    final row = vm[app];
+    final members = row.members,
+        directory = row.directory,
+        usable = row.usable,
+        empty = row.empty;
     final count = codex?.snapshot.accounts.length ?? members.length;
     final knownEmpty =
         count == 0 &&
@@ -89,15 +61,7 @@ class _ApplicationDetailState extends State<ApplicationDetail> {
         directory.isNotEmpty ||
         (service != null && members.isNotEmpty) ||
         codex != null;
-    final hasMetrics =
-        owner != null && members.isNotEmpty && app != ManagedApp.codex;
-    ApplicationQuota read() => ApplicationQuota(
-      app,
-      owner?.accounts ?? [],
-      owner?.expiryHistory ?? [],
-      DateTime.now(),
-    );
-    final quota = hasMetrics ? read() : null;
+    final quota = row.quota.show ? row.quota : null;
     final observed = app == ManagedApp.codex
         ? codex?.snapshot.observedAt
         : quota?.lastObserved;
@@ -107,16 +71,7 @@ class _ApplicationDetailState extends State<ApplicationDetail> {
     }
 
     final activeFilter = usable.containsKey(_filter) ? _filter : null;
-    final issue = members
-        .where(
-          (a) =>
-              !a.active ||
-              a.error == 'authorization_required' ||
-              a.usage?['signIn'] == 'expired',
-        )
-        .firstOrNull;
-    final scope = members.map((a) => a.registration).toSet();
-    final candidates = widget.rewards?.candidatesFor(scope) ?? [];
+    final issue = row.issue, candidates = row.candidates;
     final actions = <Widget>[
       if (codex != null)
         WorkspaceAction(
@@ -150,8 +105,8 @@ class _ApplicationDetailState extends State<ApplicationDetail> {
         onMetric: (m) => showApplicationQuota(
           context,
           m,
-          updates: owner!,
-          read: read,
+          updates: vm,
+          read: () => vm[app].quota,
           openAccount: widget.openAccount,
         ),
       ),
@@ -252,9 +207,8 @@ class _ApplicationDetailState extends State<ApplicationDetail> {
             alignment: Alignment.centerRight,
             child: RewardBatchAction(
               rewards: widget.rewards!,
-              scope: scope,
-              label:
-                  '${app == ManagedApp.zcode ? '辅助领取' : '辅助签到'}（${candidates.length}）',
+              eligible: candidates,
+              label: app == ManagedApp.zcode ? '辅助领取' : '辅助签到',
               link: true,
             ),
           ),

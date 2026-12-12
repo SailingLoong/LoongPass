@@ -1,3 +1,5 @@
+import 'workspace_visibility.dart';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 
@@ -383,15 +385,17 @@ class AppWorkspaceState extends State<AppWorkspace> {
             sizing: StackFit.expand,
             children: [
               for (final app in ManagedApp.values)
-                Overlay.wrap(
+                WorkspacePane(
                   key: ValueKey('page-${app.name}'),
+                  active: platformPage && _selected == app,
                   child:
                       widget.pages[app] ??
                       Center(child: Text('${app.label} 尚未接入')),
                 ),
               for (final section in order)
-                Overlay.wrap(
+                WorkspacePane(
                   key: ValueKey('section-${section.name}'),
+                  active: !platformPage && _section == section,
                   child: sections[section]!,
                 ),
             ],

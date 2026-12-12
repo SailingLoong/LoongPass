@@ -27,6 +27,7 @@ void collectMacCrashReports() {
   final destination = log.directory;
   Future<void> collect() async {
     try {
+      await log.flush();
       final result = await Process.run('/usr/bin/plutil', [
         '-extract',
         'CFBundleIdentifier',

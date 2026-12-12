@@ -263,7 +263,11 @@ class PluginAccounts extends ChangeNotifier {
   /// A complete observation is required before publishing routing to Magpie.
   bool get catalogReady => _catalogReady;
 
+  Map<String, dynamic>? _historySource;
+  List<AccountExpiryRecord> _history = const [];
   List<AccountExpiryRecord> get expiryHistory {
+    // Every durable edit swaps in a fresh document revision.
+    if (identical(_historySource, _data)) return _history;
     final result = <AccountExpiryRecord>[];
     final seen = <String>{};
     for (final row
@@ -276,33 +280,27 @@ class PluginAccounts extends ChangeNotifier {
           .map(CreditExpiryEvidence.read)
           .whereType<CreditExpiryEvidence>()
           .toList();
-      final identified = {
-        for (final b in batches)
-          if (b.sourceId.isNotEmpty) (b.timestamp, b.unit),
-      };
+      final identified = <String, Set<String>>{};
+      for (final b in batches) {
+        if (b.sourceId.isNotEmpty) (identified[b.timestamp] ??= {}).add(b.unit);
+      }
+      final label = AccountContacts.displayLabel(row);
       for (final batch in batches) {
+        final units = identified[batch.timestamp];
         if (batch.sourceId.isEmpty &&
-            (identified.contains((batch.timestamp, batch.unit)) ||
-                (batch.unit.isEmpty &&
-                    batches
-                            .where(
-                              (b) =>
-                                  b.timestamp == batch.timestamp &&
-                                  b.sourceId.isNotEmpty,
-                            )
-                            .map((b) => b.unit)
-                            .toSet()
-                            .length ==
-                        1)))
+            units != null &&
+            (units.contains(batch.unit) ||
+                batch.unit.isEmpty && units.length == 1))
           continue;
         result.add((
           provider: row['provider'] as String,
-          account: AccountContacts.displayLabel(row),
+          account: label,
           batch: batch,
         ));
       }
     }
-    return result;
+    _historySource = _data;
+    return _history = List.unmodifiable(result);
   }
 
   Map<String, Map<String, dynamic>> get providers =>
@@ -310,38 +308,32 @@ class PluginAccounts extends ChangeNotifier {
   List<PluginAccount> get accounts => List.unmodifiable([
     for (final entry in (_data['accounts'] as Map? ?? {}).entries)
       if (entry.value['removed'] != true && _ownsSlot(entry.key))
-        PluginAccount(
-          key: entry.key,
-          facts: _accountFacts(entry.value),
-          usesApiKey: _native[entry.key]?['type'] == 'api',
-          active: _active(entry.key, entry.value),
-          catalogObserved: _catalogs.containsKey(entry.key),
-          models: _active(entry.key, entry.value)
-              ? _catalogs[entry.key]?.eligible ?? const []
-              : const [],
-          planRestrictedModels: _active(entry.key, entry.value)
-              ? _catalogs[entry.key]?.restricted ?? const []
-              : const [],
-          usage: _active(entry.key, entry.value) ? _usage[entry.key] : null,
-          queriedAt: _active(entry.key, entry.value)
-              ? _queried[entry.key]
-              : null,
-          nativeGift: entry.value['provider'] == 'zcode'
-              ? _giftFor(entry.key, entry.value)
-              : null,
-          error: _errors[entry.key],
-          zcodeDevice:
-              entry.value['provider'] == 'zcode' &&
-                  _active(entry.key, entry.value)
-              ? _savedZcodeDevice(_native[entry.key])
-              : null,
-          source:
-              _active(entry.key, entry.value) &&
-                  _native[entry.key]?['source'] is String
-              ? _native[entry.key]!['source'] as String
-              : null,
-        ),
+        _snapshot(entry.key, entry.value),
   ]);
+
+  PluginAccount _snapshot(String key, Map row) {
+    final active = _active(key, row);
+    final auth = _native[key];
+    final catalog = active ? _catalogs[key] : null;
+    final zcode = row['provider'] == 'zcode';
+    return PluginAccount(
+      key: key,
+      facts: _accountFacts(row),
+      usesApiKey: auth?['type'] == 'api',
+      active: active,
+      catalogObserved: _catalogs.containsKey(key),
+      models: catalog?.eligible ?? const [],
+      planRestrictedModels: catalog?.restricted ?? const [],
+      usage: active ? _usage[key] : null,
+      queriedAt: active ? _queried[key] : null,
+      nativeGift: zcode ? _giftFor(key, row) : null,
+      error: _errors[key],
+      zcodeDevice: zcode && active ? _savedZcodeDevice(auth) : null,
+      source: active && auth?['source'] is String
+          ? auth!['source'] as String
+          : null,
+    );
+  }
 
   static String? _savedZcodeDevice(Map? auth) {
     if (auth?['type'] != 'oauth' || auth?['refresh'] is! String) return null;

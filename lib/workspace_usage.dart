@@ -1,6 +1,9 @@
+import 'workspace_visibility.dart';
+
 import 'dart:math' as math;
 
 import 'credit_amount.dart';
+
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
@@ -11,6 +14,7 @@ import 'account_workspace_registry.dart';
 import 'select_field_semantics.dart';
 import 'desktop_theme.dart';
 import 'magpie_usage.dart';
+import 'credit_timeline_view_model.dart';
 import 'managed_app.dart';
 import 'plugin_accounts.dart';
 import 'workspace_page.dart';
@@ -23,13 +27,6 @@ enum _Metric { calls, expiry }
 
 String _dateText(DateTime date) =>
     '${date.toLocal().month} 月 ${date.toLocal().day} 日';
-String _provider(String id) =>
-    ManagedApp.values
-        .where((a) => a.nativeProviders.contains(id))
-        .firstOrNull
-        ?.label ??
-    id;
-
 List<AccountExpiryRecord> _expired(PluginAccounts accounts, MagpieUsage usage) {
   final start = usage.dates.first, now = usage.now;
   return accounts.expiryHistory.where((r) {
@@ -68,7 +65,8 @@ String _expirySummary(List<AccountExpiryRecord> records) {
   final String confirmed;
   if (amounts.length == 1) {
     final e = amounts.entries.single;
-    confirmed = '${_quantity(e.value)} ${e.key.$2} · ${_provider(e.key.$1)}';
+    confirmed =
+        '${_quantity(e.value)} ${e.key.$2} · ${creditProviderLabel(e.key.$1)}';
   } else {
     confirmed = losses.isEmpty ? '已核实的额度均已用完' : '${losses.length} 批已确认';
   }
@@ -93,7 +91,7 @@ class WorkspaceUsageSummary extends StatelessWidget {
     registry: registry,
   );
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) => WorkspaceBuilder(
     listenable: Listenable.merge([usage, accounts]),
     builder: (context, _) {
       final today = usage.day(usage.today);
@@ -204,8 +202,26 @@ class _UsagePageState extends State<_UsagePage> {
   CreditSource? source;
   bool debit = false, details = false;
   final scroll = ScrollController();
+  late CreditTimelineViewModel timeline;
+  @override
+  void initState() {
+    super.initState();
+    timeline = CreditTimelineViewModel(widget.accounts, widget.usage);
+  }
+
+  @override
+  void didUpdateWidget(_UsagePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.accounts != oldWidget.accounts ||
+        widget.usage != oldWidget.usage) {
+      timeline.dispose();
+      timeline = CreditTimelineViewModel(widget.accounts, widget.usage);
+    }
+  }
+
   @override
   void dispose() {
+    timeline.dispose();
     scroll.dispose();
     super.dispose();
   }
@@ -234,30 +250,13 @@ class _UsagePageState extends State<_UsagePage> {
   );
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([
-      widget.usage,
-      widget.accounts,
-      widget.registry,
-    ]),
+    listenable: Listenable.merge([timeline, widget.registry]),
     builder: (context, _) {
-      final usage = widget.usage,
-          data = CreditTimeline(widget.accounts, usage.now);
-      final sources = data.sources.toList()
-        ..sort(
-          (a, b) => ('${_provider(a.provider)} ${a.unit}').compareTo(
-            '${_provider(b.provider)} ${b.unit}',
-          ),
-        );
-      final active = sources.contains(source) ? source : null,
-          billed = data.bills(active) && debit;
-      final buckets = creditTimelineBuckets(
-        data,
-        usage,
-        center,
-        hourly: hourly,
-        source: active,
-        debit: billed,
-      );
+      final usage = widget.usage;
+      final data = timeline.data;
+      final sources = timeline.sources;
+      final (:active, :billed, :buckets, :dateOnly, :bySource) = timeline
+          .snapshot(center, hourly: hourly, source: source, debit: debit);
       final bucket =
           buckets
               .where(
@@ -265,17 +264,6 @@ class _UsagePageState extends State<_UsagePage> {
               )
               .firstOrNull ??
           buckets.first;
-      final dateOnly = data.records
-          .where(
-            (r) =>
-                r.batch.dateOnly &&
-                usageDate(r.batch.at) == usageDate(selected) &&
-                (active == null || creditSource(r) == active),
-          )
-          .toList();
-      final bySource = data.future
-          .where((r) => active == null || creditSource(r) == active)
-          .toList();
       final small = context.theme.typography.body.xs.copyWith(
         color: context.theme.colors.mutedForeground,
       );
@@ -363,7 +351,7 @@ class _UsagePageState extends State<_UsagePage> {
                   items: {
                     '全部来源 · 批次': -1,
                     for (var i = 0; i < sources.length; i++)
-                      '${_provider(sources[i].provider)} · ${_unit(sources[i].unit)}':
+                      '${creditProviderLabel(sources[i].provider)} · ${_unit(sources[i].unit)}':
                           i,
                   },
                   control: FSelectControl.lifted(
@@ -475,7 +463,7 @@ class _UsagePageState extends State<_UsagePage> {
                 title: Text(
                   bySource.isEmpty
                       ? '接下来到期 · 暂无已知批次'
-                      : '接下来到期 · ${_when(bySource.first.batch)} · ${_provider(bySource.first.provider)}',
+                      : '接下来到期 · ${_when(bySource.first.batch)} · ${creditProviderLabel(bySource.first.provider)}',
                 ),
                 child: Column(
                   children: [
@@ -552,7 +540,7 @@ class _UsagePageState extends State<_UsagePage> {
               : '${accountPoints(b.remaining!)} ${b.unit}',
         )];
     return FTile(
-      title: Text('${_provider(row.provider)} · ${row.account}'),
+      title: Text('${creditProviderLabel(row.provider)} · ${row.account}'),
       subtitle: Text(
         [
           _when(b),

@@ -80,7 +80,13 @@ class ModelConnection extends ChangeNotifier {
   ]);
   AutoRoutingPriority get autoPriority =>
       AutoRoutingPriority.fromSettings(models.routingSettings);
-  MagpieModelRouting get routing => _routingForDisplay(models.catalog);
+  MagpieModelRouting? _display;
+  MagpieModelRouting get routing =>
+      _display ??= _routingForDisplay(models.catalog);
+  void _invalidateDisplay() {
+    _display = null;
+    _accountStatus = null;
+  }
 
   MagpieModelRouting _routingForDisplay(List<PluginModel> catalog) {
     final result = _routingFor(catalog);
@@ -91,12 +97,16 @@ class ModelConnection extends ChangeNotifier {
     return result;
   }
 
-  Map<String, String> get accountModelStatus {
+  // Busy, diagnostic and test-result updates do not affect the model catalog
+  // or account availability. Replace this snapshot only for their owners.
+  Map<String, String>? _accountStatus;
+  Map<String, String> get accountModelStatus =>
+      _accountStatus ??= Map.unmodifiable(_readAccountStatus());
+
+  Map<String, String> _readAccountStatus() {
     final ready = models.catalogReady;
     final catalog = ready ? models.catalog : const <PluginModel>[];
-    final available = ready
-        ? _routingForDisplay(catalog).availableAccounts
-        : const <String>{};
+    final available = ready ? routing.availableAccounts : const <String>{};
     String? reason(PluginModelGrant grant) {
       final account = grant.account;
       if (grant.authorizationRequired) return '需要重新登录';
@@ -110,15 +120,14 @@ class ModelConnection extends ChangeNotifier {
       }
       if (available.contains(account.key)) return null;
       final matched = catalog.where(
-        (m) =>
-            m.official && m.bindings.any((b) => b.account.key == account.key),
+        (m) => m.official && m.bindingsFor(account).isNotEmpty,
       );
       if (matched.isEmpty) return '尚未发现适用模型';
       final published = matched.where((m) => m.published);
       if (published.isEmpty) return '模型尚未启用';
       final allowed = published
-          .expand((m) => m.bindings)
-          .where((b) => b.account.key == account.key && b.appAllowsModel);
+          .expand((m) => m.bindingsFor(account))
+          .where((b) => b.appAllowsModel);
       if (allowed.isEmpty) return '应用未开放已发布模型';
       final bindings = allowed.where((b) => b.fundingAllowed);
       if (bindings.isEmpty) return '额度范围受限';
@@ -193,6 +202,7 @@ class ModelConnection extends ChangeNotifier {
 
   void _changed() {
     if (_closed) return;
+    _invalidateDisplay();
     final source = _sourceState;
     if (source != _source) {
       _publicOrder = null;
@@ -310,7 +320,10 @@ class ModelConnection extends ChangeNotifier {
       previousGroups: previous,
     );
     if (_closed || source != _source) return;
-    _publicOrder = order;
+    if (!listEquals(_publicOrder, order)) {
+      _publicOrder = order;
+      _invalidateDisplay();
+    }
     await models.rememberPublishedOrder([
       for (final model in snapshot.candidates) model.id,
     ]);

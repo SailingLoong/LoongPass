@@ -1,3 +1,4 @@
+import 'workspace_visibility.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
@@ -119,7 +120,7 @@ class _WorkspaceSettingsPageState extends State<WorkspaceSettingsPage> {
         );
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) => WorkspaceBuilder(
     listenable: Listenable.merge([widget.preferences, section]),
     builder: (context, _) => WorkspacePage(
       title: '设置',

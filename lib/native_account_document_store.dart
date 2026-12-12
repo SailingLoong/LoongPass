@@ -1,6 +1,4 @@
-import 'dart:convert';
-
-
+import 'background_json.dart';
 import 'operation_channel.dart';
 import 'account_document_store.dart';
 
@@ -32,7 +30,7 @@ class NativeAccountDocumentStore implements AccountDocumentStore {
     final value = await _call('readAccountDocument', {});
     try {
       final revision = value['revision'];
-      final data = jsonDecode(value['payload'] as String);
+      final data = await decodeJsonText(value['payload'] as String);
       if (revision is! int || revision < 0 || data is! Map<String, dynamic>) {
         throw const FormatException();
       }
@@ -54,7 +52,7 @@ class NativeAccountDocumentStore implements AccountDocumentStore {
   Future<void> write(int expectedRevision, Map<String, dynamic> data) async {
     final result = await _call('writeAccountDocument', {
       'expectedRevision': expectedRevision,
-      'payload': jsonEncode(data),
+      'payload': await encodeDocument(data),
     });
     if (result['revision'] != expectedRevision + 1) {
       throw const AccountDocumentFailure();

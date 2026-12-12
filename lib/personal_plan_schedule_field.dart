@@ -5,18 +5,6 @@ import 'personal_plan_schedule.dart';
 import 'select_field_semantics.dart';
 import 'workspace_controls.dart';
 
-String personalPlanSummary(
-  PersonalPlanSchedule schedule, {
-  required bool open,
-}) {
-  if (schedule.mode == PersonalPlanMode.closed) return '不开放';
-  if (schedule.mode == PersonalPlanMode.allDay) return '全天开放';
-  final minute = open ? schedule.endMinute! : schedule.startMinute!;
-  final hour = (minute ~/ 60).toString().padLeft(2, '0');
-  final minutes = (minute % 60).toString().padLeft(2, '0');
-  return '${open ? '已开放' : '未开放'} · 北京时间 $hour:$minutes ${open ? '关闭' : '开放'}';
-}
-
 class PersonalPlanScheduleField extends StatefulWidget {
   const PersonalPlanScheduleField({
     super.key,

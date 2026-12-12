@@ -48,10 +48,7 @@ class ModelCoverageMatrix extends StatelessWidget {
                   (modelMatches.isNotEmpty
                       ? modelMatches.any(
                           (m) =>
-                              m.restrictedFor(a) ||
-                              m.bindings.any(
-                                (b) => b.account.registration == a.registration,
-                              ),
+                              m.restrictedFor(a) || m.bindingsFor(a).isNotEmpty,
                         )
                       : '${a.label} ${a.uid} ${modelSourceName(a.provider)}'
                             .toLowerCase()
@@ -176,13 +173,7 @@ class ModelCoverageMatrix extends StatelessWidget {
                             for (final m in columns)
                               Builder(
                                 builder: (ctx) {
-                                  final src = m.bindings
-                                      .where(
-                                        (b) =>
-                                            b.account.registration ==
-                                            a.registration,
-                                      )
-                                      .toList();
+                                  final src = m.bindingsFor(a);
                                   return cell(
                                     width,
                                     h,

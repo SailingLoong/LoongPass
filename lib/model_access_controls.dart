@@ -11,15 +11,8 @@ import 'reward_notice.dart';
 import 'workspace_controls.dart';
 import 'workspace_rows.dart';
 
-const giftFundsLabel = '仅用赠送额度（含 Start Plan）';
-const personalFundsLabel = '个人套餐全天开放';
-
-String accountFundsLabel(PluginModelService? service, {bool giftOnly = false}) {
-  if (giftOnly) return giftFundsLabel;
-  final hours = service?.personalPlanSchedule;
-  if (hours == null) return personalFundsLabel;
-  return '个人套餐 · ${personalPlanSummary(hours, open: service!.personalPlanOpen)}';
-}
+import 'account_plan_labels.dart';
+export 'account_plan_labels.dart' show accountFundsLabel;
 
 class ApplicationModelRule extends StatelessWidget {
   const ApplicationModelRule(

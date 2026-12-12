@@ -1,6 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'background_json.dart';
 
 import 'package:flutter/foundation.dart';
 
@@ -68,26 +72,38 @@ class LedgerCall {
 
   static String? _failureReason(Map row, String account) {
     final status = row['status'];
-    final text = row['err'] is String ? (row['err'] as String).toLowerCase() : '';
-    if (status == 499 || row['canceled'] == true ||
-        (text.isEmpty && (status is! int || status < 400))) return null;
+    final text = row['err'] is String
+        ? (row['err'] as String).toLowerCase()
+        : '';
+    if (status == 499 ||
+        row['canceled'] == true ||
+        (text.isEmpty && (status is! int || status < 400)))
+      return null;
     final fallback = status is int && status >= 400 ? 'HTTP $status' : '上游请求失败';
     if (text.contains('model_quota_unavailable')) return '账号没有适用额度';
     if (text.contains('catalog_pending')) return '本机尚在读取该账号的模型目录';
     if (text.contains('catalog_unavailable')) return '本机未能读取模型目录';
-    if (text.contains('econnrefused') || text.contains('connection refused')) return '模型服务连接被拒绝';
-    if (text.contains('too many plugin calls') || text.contains('host_busy') ||
-        text.contains('account_busy')) return '插件或账号的并发已满';
-    if (text.contains('response_timeout') || text.contains('timed out')) return '等待上游响应超时';
+    if (text.contains('econnrefused') || text.contains('connection refused'))
+      return '模型服务连接被拒绝';
+    if (text.contains('too many plugin calls') ||
+        text.contains('host_busy') ||
+        text.contains('account_busy'))
+      return '插件或账号的并发已满';
+    if (text.contains('response_timeout') || text.contains('timed out'))
+      return '等待上游响应超时';
     if (text.contains('grant_unavailable')) return '本机账号授权已失效';
     if (text.contains('invalid_native_request')) return '请求与该账号的模型或接口不匹配';
     if (account.split('#').first == 'zcode' &&
-        ((text.contains('did not stream') && text.contains('"code":0') &&
-          text.contains('"logid"')) || text.contains('client version'))) {
+        ((text.contains('did not stream') &&
+                text.contains('"code":0') &&
+                text.contains('"logid"')) ||
+            text.contains('client version'))) {
       return 'ZCode 拒绝了客户端版本';
     }
-    if (text.contains('insufficient balance') || text.contains('active limited quota') ||
-        text.contains('额度已用尽')) return '上游账号额度不足';
+    if (text.contains('insufficient balance') ||
+        text.contains('active limited quota') ||
+        text.contains('额度已用尽'))
+      return '上游账号额度不足';
     if (text.contains('not a multimodal model')) return '上游本次选中的模型不支持图片';
     if (text.contains('whole output spent on reasoning') ||
         text.contains('whole output went on reasoning')) {
@@ -98,7 +114,8 @@ class LedgerCall {
     }
     if (text.contains('模型服务当前繁忙')) return '上游模型服务繁忙';
     if (status == 429) return '上游限流或额度受限（HTTP 429）';
-    if (text.contains('no_provider_error') || text.contains('模型服务暂时不可用')) return '上游暂无可用的模型服务';
+    if (text.contains('no_provider_error') || text.contains('模型服务暂时不可用'))
+      return '上游暂无可用的模型服务';
     if (text.contains('native_runtime_unavailable')) return '本机原生插件未能完成请求';
     return fallback;
   }
@@ -194,15 +211,50 @@ class LedgerCall {
 }
 
 class UsageDay {
-  const UsageDay(
+  UsageDay(
     this.date,
     this.checkedAt,
     this.totals,
     this.hours,
     this.recent, {
-    this.calls = const [],
+    List<LedgerCall> calls = const [],
     this.detailsComplete = false,
-  });
+  }) : calls = List.unmodifiable(
+         [...calls]..sort((a, b) => b.at.compareTo(a.at)),
+       ) {
+    final counts = <String, int>{};
+    LedgerCall? latest;
+    var total = 0;
+    for (final c in this.calls) {
+      if (c.finalAttempt) {
+        counts[c.model] = (counts[c.model] ?? 0) + 1;
+        total++;
+      }
+      if (latest == null &&
+          c.status == '已完成' &&
+          c.model.isNotEmpty &&
+          _claude.hasMatch(c.client.replaceAll(_clientSeparator, '')))
+        latest = c;
+    }
+    finalAttempts = total;
+    modelCounts = Map.unmodifiable(counts);
+    lastClaudeSuccess = latest;
+  }
+  static final _clientSeparator = RegExp(r'[ _-]');
+  static final _claude = RegExp(r'^claude(code)?$', caseSensitive: false);
+  late final int finalAttempts;
+  late final Map<String, int> modelCounts;
+  late final LedgerCall? lastClaudeSuccess;
+
+  static Future<UsageDay> parse(
+    DateTime day,
+    DateTime checked,
+    Map ledger,
+    OfficialModelDirectory? directory,
+  ) => Isolate.run(
+    () => UsageDay.fromLedger(day, checked, ledger, directory: directory),
+  );
+
   final DateTime date, checkedAt;
   final CallTotals totals;
   final List<UsageHour> hours;
@@ -288,7 +340,7 @@ class UsageDay {
       totals,
       List.unmodifiable(hours),
       List.unmodifiable(recent),
-      calls: List.unmodifiable(calls),
+      calls: calls,
       detailsComplete:
           ledger['total'] is int &&
           ledger['total'] == (ledger['rows'] as List).length,
@@ -318,34 +370,25 @@ class MagpieUsage extends ChangeNotifier {
   DateTime get now => _clock();
   UsageDay? day(DateTime date) => _days[date];
   LedgerCall? get lastClaudeSuccess {
-    LedgerCall? latest;
-    for (final date in dates) {
-      for (final c in day(date)?.calls ?? const <LedgerCall>[]) {
-        final client = c.client.toLowerCase().replaceAll(RegExp(r'[ _-]'), '');
-        if ((client == 'claude' || client == 'claudecode') &&
-            c.status == '已完成' &&
-            c.model.isNotEmpty &&
-            (latest == null || c.at.isAfter(latest.at)))
-          latest = c;
-      }
+    for (final date in dates.reversed) {
+      final last = day(date)?.lastClaudeSuccess;
+      if (last != null) return last;
     }
-    return latest;
+    return null;
   }
 
   String modelCallCountLabel(String model) {
     final values = dates.map(day).whereType<UsageDay>().toList();
-    final count = values
-        .expand((d) => d.calls)
-        .where((c) => c.finalAttempt && c.model == model)
-        .length;
+    final count = values.fold<int>(
+      0,
+      (sum, d) => sum + (d.modelCounts[model] ?? 0),
+    );
     if (values.isEmpty) return '账本未读取';
     final full =
         values.length == dates.length &&
         !dates.any(unavailable) &&
         values.every(
-          (d) =>
-              d.detailsComplete &&
-              d.calls.where((c) => c.finalAttempt).length == d.totals.calls,
+          (d) => d.detailsComplete && d.finalAttempts == d.totals.calls,
         );
     return full ? '$count 次' : '已读 $count 次 · 数据不完整';
   }
@@ -397,12 +440,15 @@ class MagpieUsage extends ChangeNotifier {
             },
           );
           final ledger = await _ledger(uri);
-          _days[d] = UsageDay.fromLedger(
+          if (_closed) return;
+          final snapshot = await UsageDay.parse(
             d,
             _clock(),
             ledger,
-            directory: directory?.call(),
+            directory?.call(),
           );
+          if (_closed) return;
+          _days[d] = snapshot;
           _failed.remove(d);
         } catch (_) {
           _failed.add(d);
@@ -455,13 +501,13 @@ class MagpieUsage extends ChangeNotifier {
       await res.drain<void>();
       throw const FormatException('Usage unavailable');
     }
-    final bytes = <int>[];
+    final bytes = BytesBuilder(copy: false);
     await for (final chunk in res) {
       if (bytes.length + chunk.length > 4 << 20)
         throw const FormatException('Oversized ledger');
-      bytes.addAll(chunk);
+      bytes.add(chunk);
     }
-    final data = jsonDecode(utf8.decode(bytes));
+    final data = await decodeJsonBytes(bytes.takeBytes());
     if (data is! Map) throw const FormatException();
     return data;
   }

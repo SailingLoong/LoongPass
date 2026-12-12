@@ -1,4 +1,8 @@
 import 'credit_amount.dart';
+import 'account_plan_labels.dart';
+import 'plugin_claim_receipts.dart';
+import 'claim_receipt.dart';
+import 'plugin_model_service.dart';
 import 'account_table_entry.dart';
 import 'application_quota.dart';
 import 'plugin_accounts.dart';
@@ -8,6 +12,7 @@ import 'plugin_model_catalog.dart';
 Map<String, ApplicationField> applicationAccountFields(
   PluginAccount a, {
   required DateTime now,
+  List<PluginCreditExpiry>? expiryBatches,
   required Iterable<PluginModel> availableModels,
   required bool giftOnly,
   required String funding,
@@ -27,7 +32,7 @@ Map<String, ApplicationField> applicationAccountFields(
     return cell(b == null ? '未知' : quotaAmount(b.amount, b.unit));
   }
 
-  final batches = a.creditExpiriesAt(now);
+  final batches = expiryBatches ?? a.creditExpiriesAt(now);
   final next = nextPluginCreditExpiry(batches);
   final expiry = cell(
     next == null ? '未知' : '${next.at.month} 月 ${next.at.day} 日',
@@ -90,4 +95,42 @@ Map<String, ApplicationField> applicationAccountFields(
     default:
       return {'剩余额度': balance, '额度到期': expiry, '可用模型': model};
   }
+}
+
+/// Shared projection for an account row and its expiry actions. The view adds
+/// callbacks but never has to join grants, ledger entries and receipt history.
+class AccountRowSnapshot {
+  AccountRowSnapshot(
+    PluginAccount a,
+    DateTime now,
+    List<PluginModel> catalog,
+    PluginModelService? models, {
+    Iterable<PluginModel>? available,
+  }) : batches = a.creditExpiriesAt(now),
+       receipts = pluginClaimReceipts(a).toList(growable: false) {
+    fields = applicationAccountFields(
+      a,
+      now: now,
+      expiryBatches: batches,
+      availableModels:
+          available ??
+          catalog.where(
+            (m) => m.official && m.bindingsFor(a).any((b) => b.available),
+          ),
+      giftOnly:
+          a.provider == 'zcode' &&
+          (models?.giftOnlyForApp(a.provider) ?? false),
+      funding: a.provider == 'zcode'
+          ? accountFundsLabel(models, giftOnly: a.zcodeGiftOnly)
+          : '',
+    );
+    options = [
+      for (final batch in batches)
+        batchModelOptions(catalog, a, batch, batches, now),
+    ];
+  }
+  final List<PluginCreditExpiry> batches;
+  final List<ClaimReceipt> receipts;
+  late final Map<String, ApplicationField> fields;
+  late final List<List<({PluginModel model, bool usable})>> options;
 }

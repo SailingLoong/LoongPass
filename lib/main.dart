@@ -24,6 +24,7 @@ import 'account_workspace_registry.dart';
 import 'account_details.dart';
 import 'workspace_accounts.dart';
 import 'workspace_applications.dart';
+import 'applications_view_model.dart';
 import 'workspace_search.dart';
 import 'workspace_distribution.dart';
 import 'workspace_tools.dart';
@@ -135,7 +136,10 @@ class _AccountPageState extends State<_AccountPage> {
   final _modelPage = GlobalKey<PluginModelServicesPageState>();
   final _activityPage = GlobalKey<WorkspaceActivityPageState>();
   final _distribution = GlobalKey<WorkspaceDistributionState>();
-  final _appTabs = <ManagedApp, ApplicationTab>{};
+  final _appTabs = {
+    for (final app in ManagedApp.values)
+      app: ValueNotifier(ApplicationTab.accounts),
+  };
   final _settingsTopic = ValueNotifier(SettingsSection.appearance);
   final _codexPanel = GlobalKey<CodexAccountsPanelState>();
   final _pluginPanels = {
@@ -143,7 +147,16 @@ class _AccountPageState extends State<_AccountPage> {
       app: GlobalKey<PluginAccountsPanelState>(),
   };
   PluginApplication? _application;
-  String? _selectedModelId;
+  late ApplicationsViewModel _directory;
+  Map<String, String> _modelStatus = const {};
+  void _bind(PluginApplication? app) {
+    _application = app;
+    _directory = ApplicationsViewModel(app?.rewards, app?.models);
+    _modelStatus = app?.connection.accountModelStatus ?? const {};
+    app?.connection.addListener(_modelsChanged);
+  }
+
+  final _selection = ValueNotifier<String?>(null);
   bool _starting = false;
   String? _startError;
 
@@ -152,8 +165,7 @@ class _AccountPageState extends State<_AccountPage> {
     super.initState();
     unawaited(_updates.load());
     unawaited(_codex.start());
-    _application = widget.application;
-    _application?.connection.addListener(_modelsChanged);
+    _bind(widget.application);
     if (_application == null && nativeAccountsSupported) unawaited(_start());
   }
 
@@ -171,8 +183,8 @@ class _AccountPageState extends State<_AccountPage> {
         await application.close();
         return;
       }
-      application.connection.addListener(_modelsChanged);
-      setState(() => _application = application);
+      _directory.dispose();
+      setState(() => _bind(application));
     } catch (_) {
       if (mounted)
         setState(() => _startError = '账号服务未能启动。旧账号备份会保留，可检查网络与已有进程后重试。');
@@ -257,30 +269,9 @@ class _AccountPageState extends State<_AccountPage> {
       app: AccountPresentationScope(
         app: app,
         registry: _registry,
-        child: ApplicationDetail(
-          app: app,
-          tab: _appTabs[app] ?? ApplicationTab.accounts,
-          onTab: (tab) => setState(() => _appTabs[app] = tab),
-          openModel: (id) => _workspace.currentState?.selectModel(id),
-          codex: app == ManagedApp.codex ? _codex : null,
-          openAccount: _openAccount,
-          models: _application?.models,
-          rewards: _application?.rewards,
-          invitation: widget.invitations[app],
-          add: () => _addAccount(app),
-          openRewards:
-              _application?.rewards.accounts.providers.entries.any(
-                    (p) =>
-                        app.nativeProviders.contains(p.key) &&
-                        (p.key == 'zcode' || p.value['checkin'] == true),
-                  ) ==
-                  true
-              ? () {
-                  _openActivity();
-                  _activityPage.currentState?.focusApp(app);
-                }
-              : null,
-          accountPanel: Column(
+        child: ValueListenableBuilder(
+          valueListenable: _appTabs[app]!,
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               app == ManagedApp.codex
@@ -292,6 +283,8 @@ class _AccountPageState extends State<_AccountPage> {
                   : _application == null
                   ? _status
                   : PluginAccountsPanel(
+                      directory: _directory,
+                      managedApp: app,
                       key: _pluginPanels[app],
                       accounts: _application!.accounts,
                       loginBatch: _loginBatch,
@@ -326,6 +319,32 @@ class _AccountPageState extends State<_AccountPage> {
                     ),
             ],
           ),
+          builder: (_, tab, panel) => ApplicationDetail(
+            viewModel: _directory,
+            accountPanel: panel!,
+            app: app,
+            tab: tab,
+            onTab: (next) => _appTabs[app]!.value = next,
+            openModel: (id) => _workspace.currentState?.selectModel(id),
+            codex: app == ManagedApp.codex ? _codex : null,
+            openAccount: _openAccount,
+            models: _application?.models,
+            rewards: _application?.rewards,
+            invitation: widget.invitations[app],
+            add: () => _addAccount(app),
+            openRewards:
+                _application?.rewards.accounts.providers.entries.any(
+                      (p) =>
+                          app.nativeProviders.contains(p.key) &&
+                          (p.key == 'zcode' || p.value['checkin'] == true),
+                    ) ==
+                    true
+                ? () {
+                    _openActivity();
+                    _activityPage.currentState?.focusApp(app);
+                  }
+                : null,
+          ),
         ),
       ),
   };
@@ -347,7 +366,7 @@ class _AccountPageState extends State<_AccountPage> {
   Future<void> _openConnection() async =>
       _workspace.currentState?.selectSection(WorkspaceSection.connection);
   void _appDetail(ManagedApp app, ApplicationTab tab) {
-    setState(() => _appTabs[app] = tab);
+    _appTabs[app]!.value = tab;
     _workspace.currentState?.selectApp(app);
   }
 
@@ -526,20 +545,23 @@ class _AccountPageState extends State<_AccountPage> {
 
   void _modelsChanged() {
     if (!mounted) return;
+    final status = _application!.connection.accountModelStatus;
+    if (identical(_modelStatus, status)) return;
     setState(() {
+      _modelStatus = status;
       if (_application!.models.catalogReady &&
-          _selectedModelId != 'auto' &&
+          _selection.value != 'auto' &&
           !_application!.models.catalog.any(
-            (model) => model.id == _selectedModelId,
+            (model) => model.id == _selection.value,
           )) {
-        _selectedModelId = null;
+        _selection.value = null;
       }
     });
   }
 
   void _selectModel(String? id) {
     if (id != null) widget.preferences.rememberItem(model: id);
-    if (_selectedModelId != id) setState(() => _selectedModelId = id);
+    _selection.value = id;
   }
 
   void _openAccount(PluginAccount account) {
@@ -561,6 +583,11 @@ class _AccountPageState extends State<_AccountPage> {
 
   @override
   void dispose() {
+    _directory.dispose();
+    _selection.dispose();
+    for (final tab in _appTabs.values) {
+      tab.dispose();
+    }
     _loginBatch.dispose();
     _updates.dispose();
     _codex.dispose();
@@ -575,147 +602,141 @@ class _AccountPageState extends State<_AccountPage> {
   @override
   Widget build(BuildContext context) {
     final catalog = _application?.models.catalog ?? const <PluginModel>[];
+    final pages = _pages(_modelStatus, catalog);
+    final modelIds = [
+      if (_application?.models.catalogReady == true) 'auto',
+      ...catalog.where((model) => model.official).map((model) => model.id),
+    ];
+    final sections = <WorkspaceSection, Widget>{
+      WorkspaceSection.settings: WorkspaceSettingsPage(
+        section: _settingsTopic,
+        onOpenAccounts: _openAccounts,
+        onOpenRewards: _openActivity,
+        preferences: widget.preferences,
+        updates: _updates,
+      ),
+      WorkspaceSection.overview: WorkspaceOverviewPage(
+        usage: _application?.usage,
+        registry: _registry,
+        onOpenApp: _addAccount,
+        onManageApp: (app) => _workspace.currentState?.selectApp(app),
+        rewards: _application?.rewards,
+        onOpenRewards: () {
+          _openActivity();
+          _activityPage.currentState?.showReceipts();
+        },
+        openAccounts: _openAccounts,
+        openCredits: () =>
+            _workspace.currentState?.selectSection(WorkspaceSection.credits),
+        openUsage: () {
+          _workspace.currentState?.selectSection(WorkspaceSection.usage);
+          _distribution.currentState?.focusToday();
+        },
+        openModel: (id) => _workspace.currentState?.selectModel(id),
+        useModel: _useModel,
+        serviceStatus: _accountStatus,
+      ),
+      WorkspaceSection.accounts: WorkspaceApplications(
+        viewModel: _directory,
+        registry: _registry,
+        open: _appDetail,
+        add: _pickAccount,
+        addForApp: _addAccount,
+        openAccount: _openAccount,
+        allAccounts: _openAccounts,
+        rewards: _application?.rewards,
+        models: _application?.models,
+      ),
+      WorkspaceSection.credits: WorkspaceCreditsPage(
+        onAllAccounts: _openAccounts,
+        registry: _registry,
+        usage: _application?.usage,
+        accounts: _application?.accounts,
+      ),
+      WorkspaceSection.usage: WorkspaceDistribution(
+        key: _distribution,
+        accountName: (id) => _directory.accountNames[id] ?? id,
+        canUseModel: (id) => catalog.any(
+          (m) => m.id == id && m.published && m.availableAccounts > 0,
+        ),
+        useModel: _useModel,
+        usage: _application?.usage,
+        openModel: (id) => _workspace.currentState?.selectModel(id),
+      ),
+      WorkspaceSection.connection: _application == null
+          ? WorkspacePage(title: '客户端连接', children: [_status])
+          : WorkspaceConnectionPage(
+              application: _application!,
+              openModels: () => _workspace.currentState?.selectModel(null),
+              addAccount: _pickAccount,
+              openAppModels: _openAppModels,
+              openAccount: _openAccount,
+              reauthorize: (a) =>
+                  _pluginPanels[ManagedApp.forProvider(a.provider)]
+                      ?.currentState
+                      ?.reauthorize(a),
+            ),
+      WorkspaceSection.activity: WorkspaceActivityPage(
+        key: _activityPage,
+        registry: _registry,
+        onAdd: _addInPlace,
+        rewards: _application?.rewards,
+        serviceStatus: _accountStatus,
+      ),
+    };
     return FScaffold(
       childPad: false,
       child: SafeArea(
-        child: AppWorkspace(
-          key: _workspace,
-          onSearch: _search,
-          onModelBack: () =>
-              _modelPage.currentState?.backToPreviousModel() ?? false,
-          accountChanges: _registry,
-          sidebarApps: () {
-            final apps = _registry.accounts.map((a) => a.app).toSet();
-            return apps.isEmpty ? null : apps;
-          },
-          preferences: widget.preferences,
-          modelIds: [
-            if (_application?.models.catalogReady == true) 'auto',
-            ...catalog
-                .where((model) => model.official)
-                .map((model) => model.id),
-          ],
-          selectedModelId: _selectedModelId,
-          onSelectModel: _selectModel,
-          initialApp: ManagedApp.workbuddy,
-          footerBuilder: (context, compact) => AppUpdateBadge(
-            updates: _updates,
-            compact: compact,
-            onOpen: _openUpdates,
-          ),
-          pages: _pages(
-            _application?.connection.accountModelStatus ?? const {},
-            catalog,
-          ),
-          sections: {
-            WorkspaceSection.models: switch (_accountStatus) {
-              final status? => WorkspacePage(title: '模型', children: [status]),
-              null => PluginModelServicesPage(
-                key: _modelPage,
-                application: _application!,
-                selectedModelId: _selectedModelId,
-                onSelectModel: _selectModel,
-                onOpenAccount: _openAccount,
-                onReauthorize: (a) =>
-                    _pluginPanels[ManagedApp.forProvider(a.provider)]
-                        ?.currentState
-                        ?.reauthorize(a),
-                onAdd: _pickAccount,
-                onOpenProvider: _openAppModels,
-                onOpenConnection: _openConnection,
-                onUsage: (id) {
-                  _workspace.currentState?.selectSection(
-                    WorkspaceSection.usage,
-                  );
-                  _distribution.currentState?.focusModel(id);
-                },
-              ),
+        child: ValueListenableBuilder(
+          valueListenable: _selection,
+          builder: (_, selected, _) => AppWorkspace(
+            key: _workspace,
+            onSearch: _search,
+            onModelBack: () =>
+                _modelPage.currentState?.backToPreviousModel() ?? false,
+            accountChanges: _registry,
+            sidebarApps: () {
+              final apps = _registry.view.apps;
+              return apps.isEmpty ? null : apps;
             },
-            WorkspaceSection.settings: WorkspaceSettingsPage(
-              section: _settingsTopic,
-              onOpenAccounts: _openAccounts,
-              onOpenRewards: _openActivity,
-              preferences: widget.preferences,
+            preferences: widget.preferences,
+            modelIds: modelIds,
+            selectedModelId: selected,
+            onSelectModel: _selectModel,
+            initialApp: ManagedApp.workbuddy,
+            footerBuilder: (context, compact) => AppUpdateBadge(
               updates: _updates,
+              compact: compact,
+              onOpen: _openUpdates,
             ),
-            WorkspaceSection.overview: WorkspaceOverviewPage(
-              usage: _application?.usage,
-              registry: _registry,
-              onOpenApp: _addAccount,
-              onManageApp: (app) => _workspace.currentState?.selectApp(app),
-              rewards: _application?.rewards,
-              onOpenRewards: () {
-                _openActivity();
-                _activityPage.currentState?.showReceipts();
+            pages: pages,
+            sections: {
+              ...sections,
+              WorkspaceSection.models: switch (_accountStatus) {
+                final status? => WorkspacePage(title: '模型', children: [status]),
+                null => PluginModelServicesPage(
+                  key: _modelPage,
+                  application: _application!,
+                  selectedModelId: selected,
+                  onSelectModel: _selectModel,
+                  onOpenAccount: _openAccount,
+                  onReauthorize: (a) =>
+                      _pluginPanels[ManagedApp.forProvider(a.provider)]
+                          ?.currentState
+                          ?.reauthorize(a),
+                  onAdd: _pickAccount,
+                  onOpenProvider: _openAppModels,
+                  onOpenConnection: _openConnection,
+                  onUsage: (id) {
+                    _workspace.currentState?.selectSection(
+                      WorkspaceSection.usage,
+                    );
+                    _distribution.currentState?.focusModel(id);
+                  },
+                ),
               },
-              openAccounts: _openAccounts,
-              openCredits: () => _workspace.currentState?.selectSection(
-                WorkspaceSection.credits,
-              ),
-              openUsage: () {
-                _workspace.currentState?.selectSection(WorkspaceSection.usage);
-                _distribution.currentState?.focusToday();
-              },
-              openModel: (id) => _workspace.currentState?.selectModel(id),
-              useModel: _useModel,
-              serviceStatus: _accountStatus,
-            ),
-            WorkspaceSection.accounts: WorkspaceApplications(
-              registry: _registry,
-              open: _appDetail,
-              add: _pickAccount,
-              addForApp: _addAccount,
-              openAccount: _openAccount,
-              allAccounts: _openAccounts,
-              rewards: _application?.rewards,
-              models: _application?.models,
-            ),
-            WorkspaceSection.credits: WorkspaceCreditsPage(
-              onAllAccounts: _openAccounts,
-              registry: _registry,
-              usage: _application?.usage,
-              accounts: _application?.accounts,
-            ),
-            WorkspaceSection.usage: WorkspaceDistribution(
-              key: _distribution,
-              accountName: (id) {
-                final accounts =
-                    _application?.accounts.accounts ?? const <PluginAccount>[];
-                final current = accounts.where((a) => a.key == id).firstOrNull;
-                if (current == null) return id;
-                if (accounts.where((a) => a.label == current.label).length > 1)
-                  return '${current.label} · $id';
-                return current.label;
-              },
-              canUseModel: (id) => catalog.any(
-                (m) => m.id == id && m.published && m.availableAccounts > 0,
-              ),
-              useModel: _useModel,
-              usage: _application?.usage,
-              openModel: (id) => _workspace.currentState?.selectModel(id),
-            ),
-            WorkspaceSection.connection: _application == null
-                ? WorkspacePage(title: '客户端连接', children: [_status])
-                : WorkspaceConnectionPage(
-                    application: _application!,
-                    openModels: () =>
-                        _workspace.currentState?.selectModel(null),
-                    addAccount: _pickAccount,
-                    openAppModels: _openAppModels,
-                    openAccount: _openAccount,
-                    reauthorize: (a) =>
-                        _pluginPanels[ManagedApp.forProvider(a.provider)]
-                            ?.currentState
-                            ?.reauthorize(a),
-                  ),
-            WorkspaceSection.activity: WorkspaceActivityPage(
-              key: _activityPage,
-              registry: _registry,
-              onAdd: _addInPlace,
-              rewards: _application?.rewards,
-              serviceStatus: _accountStatus,
-            ),
-          },
+            },
+          ),
         ),
       ),
     );

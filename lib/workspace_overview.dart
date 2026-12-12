@@ -33,19 +33,18 @@ class WorkspaceOverviewPage extends StatefulWidget {
 class _WorkspaceOverviewPageState extends State<WorkspaceOverviewPage> {
   bool allTasks = false;
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.registry,
+  Widget build(BuildContext context) => WorkspaceBuilder(
+    listenable: Listenable.merge([
+      widget.registry,
+      UiPreferencesScope.maybeOf(context)?.recentChanges,
+    ]),
     builder: (context, _) {
       final registry = widget.registry;
       final accounts = registry.accounts;
       final usage = widget.usage;
       final prefs = UiPreferencesScope.maybeOf(context);
-      final lastAccount = accounts
-          .where((a) => a.entry.id == prefs?.recentAccount)
-          .firstOrNull;
+      final resume = registry.view.byId[prefs?.recentAccount];
       final lastModel = prefs?.recentModel;
-      final week = WorkspaceExpiryWeek(accounts, DateTime.now());
-      final expiry = week.days.expand(week.on).take(3);
       final rewards = widget.rewards;
       final now = DateTime.now();
       void details(WorkspaceAccount item, {AccountExpiryBatch? batch}) =>
@@ -58,8 +57,8 @@ class _WorkspaceOverviewPageState extends State<WorkspaceOverviewPage> {
             app: item.app,
             batch: batch,
           );
-      final resume = lastAccount;
-      final tasks = accounts.where((a) => a.entry.needsAttention).toList();
+      final tasks = registry.view.attention;
+      final expiry = registry.view.upcoming(now);
       return WorkspacePage(
         title: '首页',
         subtitle:
@@ -254,7 +253,7 @@ class _WorkspaceOverviewPageState extends State<WorkspaceOverviewPage> {
                   onAction: widget.openUsage,
                 ),
                 if (usage != null)
-                  ListenableBuilder(
+                  WorkspaceBuilder(
                     listenable: usage,
                     builder: (ctx, _) {
                       final today = usage.day(usage.today);
@@ -296,7 +295,7 @@ class WorkspaceCreditsPage extends StatelessWidget {
   final PluginAccounts? accounts;
   final VoidCallback? onAllAccounts;
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) => WorkspaceBuilder(
     listenable: registry,
     builder: (context, _) => WorkspacePage(
       title: '额度与到期',
@@ -305,7 +304,6 @@ class WorkspaceCreditsPage extends StatelessWidget {
           : WorkspaceAction('所有账号', onAllAccounts),
       children: [
         _ExpiryCalendar(
-          accounts: registry.accounts,
           registry: registry,
           onTimeline: usage == null || accounts == null
               ? null

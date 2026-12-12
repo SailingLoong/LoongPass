@@ -1,3 +1,4 @@
+import 'workspace_visibility.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
@@ -9,7 +10,6 @@ import 'managed_app.dart';
 import 'magpie_usage.dart';
 import 'workspace_usage.dart';
 import 'plugin_rewards.dart';
-import 'claim_receipt.dart';
 import 'reward_banner.dart';
 import 'plugin_accounts.dart';
 import 'workspace_controls.dart';

@@ -237,6 +237,12 @@ void main() {
       expect(echoed['access'], 'native-a');
       expect(echoed['authorization'], 'Bearer native-a');
       expect(echoed['session'], 'native-session');
+      final large = {
+        ...envelope('chat/completions'),
+        'body': base64Encode(utf8.encode(jsonEncode({'model': 'fixture-wire', 'messages': ['文' * 70000]}))),
+      };
+      expect((await request('/plugin/fetch', body: large)).$1, 200);
+      expect((await request('/plugin/fetch', body: {...large, 'body': '${large['body']}!'})).$1, 400);
       final scopedImage = {
         ...envelope('images/generations'),
         'model': 'accounts/fixture%23a/fixture/image',

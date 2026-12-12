@@ -5,7 +5,8 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 /// Process-local diagnostics. Callers supply code-owned event and target names.
-/// A completed write is visible outside the process even if the embedder exits.
+/// Capture event order and page immediately. Disk I/O, permissions and retention
+/// run on a single async queue and never block input or platform callbacks.
 class OperationLog {
   OperationLog(this.directory, {DateTime Function()? clock})
     : _clock = clock ?? DateTime.now;
@@ -18,6 +19,9 @@ class OperationLog {
     r'^(?:operations-(\d{4}-\d{2}-\d{2})\.jsonl|crash-(\d{4}-\d{2}-\d{2})-[0-9a-fA-F-]{36}\.json)$',
   );
   RandomAccessFile? _file;
+  Future<void> _pending = Future.value();
+  bool _closed = false;
+  Future<void> flush() => _pending;
   Timer? _midnight;
   DateTime? _retryAfter;
   String? _day;
@@ -110,60 +114,77 @@ class OperationLog {
     List<String>? frames,
   }) {
     final now = _clock().toLocal();
-    if (_retryAfter?.isAfter(now) ?? false) return;
-    try {
-      final day = _date(now);
-      if (_day != day) _rotate(day, now);
-      _file!.writeStringSync(
-        '${jsonEncode({'time': now.toUtc().toIso8601String(), 'pid': pid, 'session': _session, 'seq': ++_sequence, 'event': event, if (page != null) 'page': page, if (target != null) 'target': target, if (op != null) 'op': op, if (elapsed != null) 'durationMs': elapsed, if (x != null) 'x': x, if (y != null) 'y': y, if (frames != null) 'stack': frames})}\n',
-      );
-    } on IOException {
-      // Diagnostics must remain independent of user operations and retries.
-      close();
-      _retryAfter = now.add(const Duration(minutes: 1));
-    }
+    if (_closed || (_retryAfter?.isAfter(now) ?? false)) return;
+    final entry = {
+      'time': now.toUtc().toIso8601String(),
+      'pid': pid,
+      'session': _session,
+      'seq': ++_sequence,
+      'event': event,
+      if (page != null) 'page': page,
+      if (target != null) 'target': target,
+      if (op != null) 'op': op,
+      if (elapsed != null) 'durationMs': elapsed,
+      if (x != null) 'x': x,
+      if (y != null) 'y': y,
+      if (frames != null) 'stack': List<String>.of(frames),
+    };
+    _pending = _pending.then((_) async {
+      if (_retryAfter?.isAfter(now) ?? false) return;
+      try {
+        final day = _date(now);
+        if (_day != day) await _rotate(day, now);
+        await _file!.writeString('${jsonEncode(entry)}\n');
+      } on IOException {
+        await _closeFile();
+        _retryAfter = now.add(const Duration(minutes: 1));
+      }
+    });
   }
 
   static String _date(DateTime day) => day.toIso8601String().substring(0, 10);
 
-  void _rotate(String day, DateTime now) {
-    close();
-    if (FileSystemEntity.isLinkSync(directory.path)) {
+  Future<void> _rotate(String day, DateTime now) async {
+    await _closeFile();
+    if (await FileSystemEntity.isLink(directory.path)) {
       throw const FileSystemException('Log directory is a link');
     }
-    directory.createSync(recursive: true);
+    await directory.create(recursive: true);
     if (Platform.isMacOS &&
-        Process.runSync('/bin/chmod', ['700', directory.path]).exitCode != 0) {
+        (await Process.run('/bin/chmod', ['700', directory.path])).exitCode !=
+            0) {
       throw const FileSystemException('Private log directory unavailable');
     }
     final cutoff = _date(
       DateTime(now.year, now.month, now.day - retentionDays + 1),
     );
-    for (final entry in directory.listSync(followLinks: false)) {
+    await for (final entry in directory.list(followLinks: false)) {
       final match = _logName.firstMatch(p.basename(entry.path));
       if (entry is File &&
           match != null &&
           (match[1] ?? match[2])!.compareTo(cutoff) < 0) {
         try {
-          entry.deleteSync();
+          await entry.delete();
         } on PathNotFoundException {
           // A second instance may have already removed this expired segment.
         }
       }
     }
     final path = p.join(directory.path, 'operations-$day.jsonl');
-    if (FileSystemEntity.isLinkSync(path))
+    if (await FileSystemEntity.isLink(path))
       throw const FileSystemException('Log file is a link');
-    _file = File(path).openSync(mode: FileMode.writeOnlyAppend);
+    _file = await File(path).open(mode: FileMode.writeOnlyAppend);
     _day = day;
     final next = DateTime(now.year, now.month, now.day + 1);
-    _midnight = Timer(next.difference(now), () => record('log.rotate'));
+    if (!_closed)
+      _midnight = Timer(next.difference(now), () => record('log.rotate'));
   }
 
   Future<bool> openFolder() async {
     record('ui.openLogFolder');
     try {
-      if (!directory.existsSync()) return false;
+      await flush();
+      if (!await directory.exists()) return false;
       if (Platform.isWindows) {
         await Process.start('explorer.exe', [
           directory.path,
@@ -177,11 +198,18 @@ class OperationLog {
     }
   }
 
-  void close() {
+  Future<void> close() {
+    if (_closed) return _pending;
+    _closed = true;
+    _midnight?.cancel();
+    return _pending = _pending.then((_) => _closeFile());
+  }
+
+  Future<void> _closeFile() async {
     _midnight?.cancel();
     _midnight = null;
     try {
-      _file?.closeSync();
+      await _file?.close();
     } on IOException {
       // Closing a failed sink must not escape into the application.
     }

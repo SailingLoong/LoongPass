@@ -1,45 +1,5 @@
-import 'plugin_accounts.dart';
 import 'plugin_credit_balance.dart';
 import 'plugin_model_catalog.dart';
-import 'plugin_model_quota.dart';
-
-Map<AccountPlan, List<PluginModelBinding>> modelPlans(PluginModel model) {
-  final groups = <AccountPlan, List<PluginModelBinding>>{};
-  for (final binding in model.bindings) {
-    final windows = <AccountPlan, List<Map<String, dynamic>>>{};
-    for (final w in binding.quota.windows) {
-      (windows[binding.account.planForWindow(w)] ??= []).add(w);
-    }
-    if (windows.isEmpty ||
-        windows.values.every((list) => list.every((w) => w['aside'] == true))) {
-      (groups[binding.account.plan] ??= []).add(binding);
-      continue;
-    }
-    for (final entry in windows.entries) {
-      if (entry.value.every((w) => w['aside'] == true) && windows.length > 1)
-        continue;
-      final quota = windows.length == 1
-          ? binding.quota
-          : pluginModelQuota(
-              {'windows': entry.value},
-              binding.nativeId,
-              DateTime.now(),
-            );
-      (groups[entry.key] ??= []).add(
-        PluginModelBinding(
-          binding.grant,
-          binding.native,
-          quota,
-          appAllowsModel: binding.appAllowsModel,
-          fundingAllowed: binding.fundingAllowed,
-          withinOpeningHours: binding.withinOpeningHours,
-          onlyGiftFunds: binding.onlyGiftFunds,
-        ),
-      );
-    }
-  }
-  return groups;
-}
 
 typedef QuotaWindow = ({String name, String unit, String reset, num? span});
 typedef PlanQuota = ({

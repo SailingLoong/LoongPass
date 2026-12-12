@@ -184,25 +184,27 @@ class ApplicationQuota {
   final week = <({PluginAccount account, PluginCreditExpiry batch})>[];
   final past = <BatchUtilization>[];
   bool get show => balances.isNotEmpty && app != ManagedApp.codex;
-  Map<String, num> get totals {
+  late final Map<String, num> totals = _totals();
+  Map<String, num> _totals() {
     final result = <String, num>{};
     for (final wallet in balances.values) {
       for (final e in wallet.entries) {
         result.update(e.key, (v) => v + e.value, ifAbsent: () => e.value);
       }
     }
-    return result;
+    return Map.unmodifiable(result);
   }
 
-  int get confirmed => balances.values.where((m) => m.isNotEmpty).length;
-  DateTime? get lastObserved {
+  late final int confirmed = balances.values.where((m) => m.isNotEmpty).length;
+  late final DateTime? lastObserved = _lastObserved();
+  DateTime? _lastObserved() {
     final times = balances.keys
         .map((a) => a.balanceObservedAt)
         .whereType<DateTime>();
     return times.isEmpty ? null : times.reduce((a, b) => a.isAfter(b) ? a : b);
   }
 
-  bool get partial =>
+  late final bool partial =
       totals.isEmpty ||
       totals.keys.any((u) => balances.values.any((m) => !m.containsKey(u)));
   List<({PluginAccount account, PluginCreditExpiry batch})> get next {

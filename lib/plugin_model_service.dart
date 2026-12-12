@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 
 import 'operation_log.dart';
+import 'background_json.dart';
 import 'official_model_directory.dart';
 import 'personal_plan_schedule.dart';
 import 'plugin_accounts.dart';
@@ -15,6 +18,32 @@ import 'plugin_model_catalog.dart';
 import 'plugin_model_quota.dart';
 
 export 'plugin_model_catalog.dart' show PluginModelGrant;
+
+// Parse and validate the opaque payload before consulting live permissions.
+// Only ZCode's spending policy needs a field inside the request.
+typedef _Envelope = ({Map body, String? messageModel, bool malformed});
+_Envelope _decodeEnvelope(Uint8List bytes, bool inspectModel) {
+  final body = jsonDecode(utf8.decode(bytes));
+  if (body is! Map || body['body'] is! String) {
+    throw const FormatException('Invalid native request');
+  }
+  final payload = base64Decode(body['body']);
+  String? model;
+  if (inspectModel) {
+    try {
+      final message = jsonDecode(utf8.decode(payload));
+      if (message is Map && message['model'] is String) model = message['model'];
+    } on FormatException {
+      return (body: body, messageModel: null, malformed: true);
+    }
+  }
+  return (body: body, messageModel: model, malformed: false);
+}
+
+Future<_Envelope> _parseEnvelope(Uint8List bytes, bool inspectModel) async =>
+    bytes.length < backgroundJsonSize
+        ? _decodeEnvelope(bytes, inspectModel)
+        : Isolate.run(() => _decodeEnvelope(bytes, inspectModel));
 
 /// Local capability boundary. Request conversion, recovery and supplier
 /// credentials belong to the two native Magpie hosts on either side.
@@ -443,13 +472,14 @@ class PluginModelService extends ChangeNotifier {
         });
         return;
       }
-      final bytes = <int>[];
+      final bytes = BytesBuilder(copy: false);
       await for (final chunk in request.timeout(const Duration(seconds: 30))) {
         if (bytes.length + chunk.length > 32 << 20)
           throw const FormatException('Request too large');
-        bytes.addAll(chunk);
+        bytes.add(chunk);
       }
-      final body = jsonDecode(utf8.decode(bytes)) as Map;
+      final envelope = await _parseEnvelope(bytes.takeBytes(), account.provider == 'zcode');
+      final body = envelope.body;
       // Native Magpie sends api.id; other clients may retain the catalog ID.
       // Several bindings can share a wire ID on the same account and SDK.
       bool matches(PluginModelBinding binding) =>
@@ -462,12 +492,10 @@ class PluginModelService extends ChangeNotifier {
       if (!catalog.expand((m) => m.bindings).any(matches) ||
           body['method'] != 'POST' ||
           body['headers'] is! Map ||
-          body['body'] is! String ||
           body['session'] is! String ||
           (body['session'] as String).length > 1024) {
         throw const FormatException('Invalid native request');
       }
-      final payload = base64Decode(body['body']);
       final headers = <String, String>{};
       for (final entry in (body['headers'] as Map).entries) {
         if (entry.key is! String || entry.value is! String)
@@ -542,10 +570,10 @@ class PluginModelService extends ChangeNotifier {
       // The native ZCode plugin chooses the debit path from the Messages
       // body. A cached bridge marker alone cannot enforce a spending choice.
       if (binding.onlyGiftFunds) {
-        final message = jsonDecode(utf8.decode(payload));
+        if (envelope.malformed) throw const FormatException('Invalid message');
         final url = Uri.parse(body['url'] as String);
-        if (message is! Map ||
-            message['model'] != binding.native['apiId'] ||
+        if (envelope.messageModel == null ||
+            envelope.messageModel != binding.native['apiId'] ||
             !url.path.endsWith('/v1/messages')) {
           await _json(request.response, 403, {
             'error': 'gift_only_model_required',

@@ -1,3 +1,5 @@
+import 'workspace_visibility.dart';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -150,7 +152,8 @@ class PluginModelServicesPageState extends State<PluginModelServicesPage> {
 
   Widget _page(String? id) {
     final app = widget.application;
-    return ListenableBuilder(
+    return WorkspaceBuilder(
+      selected: id == _path.lastOrNull,
       listenable: Listenable.merge([
         vm,
         app.models,

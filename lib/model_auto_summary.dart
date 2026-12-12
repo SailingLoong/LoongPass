@@ -3,7 +3,6 @@ import 'package:forui/forui.dart';
 
 import 'desktop_theme.dart';
 import 'magpie_model_routing.dart';
-import 'model_plan_quota.dart';
 import 'plugin_model_accounts.dart';
 import 'plugin_model_catalog.dart';
 import 'workspace_page.dart';
@@ -145,7 +144,7 @@ class ModelAutoSettings extends StatelessWidget {
   }
 
   String _planNames(AutoRoute route) {
-    final plans = modelPlans(route.model).entries.where(
+    final plans = route.model.plans.entries.where(
       (group) => group.value.any(
         (b) =>
             b.account.key == route.binding.account.key &&

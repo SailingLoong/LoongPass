@@ -1,3 +1,5 @@
+import 'workspace_visibility.dart';
+
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
@@ -8,24 +10,7 @@ import 'workspace_page.dart';
 import 'workspace_rows.dart';
 import 'desktop_theme.dart';
 
-enum _Measure {
-  calls('请求次数', '次'),
-  input('输入 tokens', 'tokens'),
-  output('输出 tokens', 'tokens');
-
-  const _Measure(this.label, this.unit);
-  final String label, unit;
-  int row(LedgerCall call) => switch (this) {
-    _Measure.calls => call.finalAttempt ? 1 : 0,
-    _Measure.input => call.input,
-    _Measure.output => call.output,
-  };
-  int total(CallTotals t) => switch (this) {
-    _Measure.calls => t.calls,
-    _Measure.input => t.input,
-    _Measure.output => t.output,
-  };
-}
+import 'usage_distribution_view_model.dart';
 
 class WorkspaceDistribution extends StatefulWidget {
   const WorkspaceDistribution({
@@ -46,8 +31,9 @@ class WorkspaceDistribution extends StatefulWidget {
 }
 
 class WorkspaceDistributionState extends State<WorkspaceDistribution> {
+  final _projection = UsageDistributionViewModel();
   int period = 0;
-  _Measure metric = _Measure.calls;
+  UsageMeasure metric = UsageMeasure.calls;
   String? model, account;
   bool byAccount = false, showAll = false;
   DateTime? date;
@@ -88,65 +74,26 @@ class WorkspaceDistributionState extends State<WorkspaceDistribution> {
         title: '调用用量',
         children: [Text('本机 Magpie 账本暂不可用。')],
       );
-    return ListenableBuilder(
+    return WorkspaceBuilder(
       listenable: owner,
       builder: (context, _) {
-        final dates = period == 0
-            ? owner.dates
-            : [owner.dates[period == 1 ? 6 : 5]];
-        final days = dates.map(owner.day).whereType<UsageDay>().toList();
-        final complete =
-            days.length == dates.length && !dates.any(owner.unavailable);
-        final dateBars = days.where((d) => date == null || d.date == date);
-        final totals = [
-          for (final d in dateBars)
-            if (hour == null)
-              d.totals
-            else
-              ...d.hours.where((h) => h.at.hour == hour).map((h) => h.totals),
-        ];
-        final calls =
-            dateBars
-                .expand((d) => d.calls)
-                .where((c) => hour == null || c.at.hour == hour)
-                .toList()
-              ..sort((a, b) => b.at.compareTo(a.at));
-        final selected = calls
-            .where(
-              (c) =>
-                  (model == null || c.model == model) &&
-                  (account == null || c.account == account),
-            )
-            .toList();
-        final groupAccount = byAccount;
-        final first = model == null && account == null;
-        final unknown =
-            (model == null || model!.isEmpty) &&
-            (account == null || account!.isEmpty);
-        int assigned(_Measure m, List<LedgerCall> rows) =>
-            rows.fold(0, (n, r) => n + m.row(r));
-        int overall(_Measure m) => totals.fold(0, (n, t) => n + m.total(t));
-        int gap(_Measure m) =>
-            (overall(m) - assigned(m, calls)).clamp(0, overall(m));
-        int subtotal(_Measure m) =>
-            first ? overall(m) : assigned(m, selected) + (unknown ? gap(m) : 0);
-        final denominator = subtotal(metric);
-        final groups = <String, int>{};
-        for (final c in selected) {
-          final key = groupAccount ? c.account : c.model;
-          final value = metric.row(c);
-          if (value > 0)
-            groups.update(key, (n) => n + value, ifAbsent: () => value);
-        }
-        if (unknown && gap(metric) > 0)
-          groups[''] = (groups[''] ?? 0) + gap(metric);
-        final ranked = groups.entries.toList()
-          ..sort((a, b) => b.value.compareTo(a.value));
-        final reconciled =
-            complete && assigned(metric, calls) <= overall(metric);
-        final requests = selected
-            .where((c) => metric != _Measure.calls || c.finalAttempt)
-            .toList();
+        final snapshot = _projection.snapshot(
+          owner,
+          period: period,
+          date: date,
+          hour: hour,
+          model: model,
+          account: account,
+          metric: metric,
+          byAccount: byAccount,
+        );
+        final dates = snapshot.dates,
+            days = snapshot.days,
+            complete = snapshot.complete;
+        final requests = snapshot.requests, ranked = snapshot.ranked;
+        final groupAccount = byAccount,
+            denominator = snapshot.total(metric),
+            reconciled = snapshot.reconciled;
         String dayLabel(DateTime d) => d.toIso8601String().substring(5, 10);
         Widget select<T extends Object>(
           String title,
@@ -190,14 +137,17 @@ class WorkspaceDistributionState extends State<WorkspaceDistribution> {
                     subtitle: c.model.isEmpty ? '模型未归因' : c.model,
                   ),
                   WorkspaceRow('承接账号', subtitle: nameOf(c.account)),
-                  if (c.failureReason case final reason?) WorkspaceRow('请求原因', subtitle: reason),
+                  if (c.failureReason case final reason?)
+                    WorkspaceRow('请求原因', subtitle: reason),
                   WorkspaceRow(
                     c.status,
                     subtitle: '输入 ${c.input} · 输出 ${c.output} tokens',
                   ),
                   WorkspaceRow(
                     '逐笔实扣',
-                    subtitle: c.credits == null ? '官方未提供' : '${accountPoints(c.credits!)} 积分',
+                    subtitle: c.credits == null
+                        ? '官方未提供'
+                        : '${accountPoints(c.credits!)} 积分',
                   ),
                   WorkspaceAction('完成', () => Navigator.pop(ctx)),
                 ],
@@ -256,17 +206,9 @@ class WorkspaceDistributionState extends State<WorkspaceDistribution> {
               const Text('部分时段只有汇总，明细未完整返回。'),
             if (complete && !reconciled) const Text('明细与期间汇总尚未对齐。'),
             WorkspaceFigures([
-              for (final m in _Measure.values) (m.label, _count(subtotal(m))),
-              (
-                '最终失败',
-                _count(
-                  first
-                      ? totals.fold(0, (n, t) => n + t.failed)
-                      : selected
-                            .where((c) => c.finalAttempt && c.status == '最终失败')
-                            .length,
-                ),
-              ),
+              for (final m in UsageMeasure.values)
+                (m.label, _count(snapshot.total(m))),
+              ('最终失败', _count(snapshot.failed)),
             ]),
             const SizedBox(height: 20),
             Wrap(
@@ -284,7 +226,7 @@ class WorkspaceDistributionState extends State<WorkspaceDistribution> {
                 select(
                   '分布指标',
                   metric,
-                  {for (final m in _Measure.values) m.label: m},
+                  {for (final m in UsageMeasure.values) m.label: m},
                   (v) {
                     metric = v;
                     showAll = false;
@@ -316,7 +258,7 @@ class WorkspaceDistributionState extends State<WorkspaceDistribution> {
                   ],
                 ),
                 Text(
-                  '本范围共 ${_count(denominator)} ${metric == _Measure.calls ? '次请求' : 'tokens'}',
+                  '本范围共 ${_count(denominator)} ${metric == UsageMeasure.calls ? '次请求' : 'tokens'}',
                   style: context.theme.typography.body.xs,
                 ),
               ],
@@ -373,32 +315,6 @@ class WorkspaceDistributionState extends State<WorkspaceDistribution> {
                 ),
               ],
             ),
-            WorkspaceSectionTitle(
-              '对应请求',
-              action: requests.length > 5
-                  ? (showAll ? '收起' : '查看全部 ${requests.length} 笔')
-                  : null,
-              onAction: () => setState(() => showAll = !showAll),
-            ),
-            WorkspaceList([
-              for (final c in showAll ? requests : requests.take(5))
-                WorkspaceRow(
-                  c.model.isEmpty ? '模型未归因' : c.model,
-                  marker: const WorkspaceMarker(FLucideIcons.history),
-                  subtitle:
-                      '${c.at.toLocal().toString().substring(5, 16)} · ${nameOf(c.account)}',
-                  open: () => detail(c),
-                  end: Wrap(
-                    spacing: 6,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      WorkspacePill(c.status),
-                      WorkspaceAction('请求详情', () => detail(c), link: true),
-                    ],
-                  ),
-                ),
-              if (requests.isEmpty) const WorkspaceRow('没有可核实的逐笔记录。'),
-            ]),
             if (model != null && model!.isNotEmpty)
               Wrap(
                 spacing: 8,
@@ -416,7 +332,41 @@ class WorkspaceDistributionState extends State<WorkspaceDistribution> {
                   ),
                 ],
               ),
+            WorkspaceSectionTitle(
+              '对应请求',
+              action: requests.length > 5
+                  ? (showAll ? '收起' : '查看全部 ${requests.length} 笔')
+                  : null,
+              onAction: () => setState(() => showAll = !showAll),
+            ),
+            if (requests.isEmpty) const WorkspaceRow('没有可核实的逐笔记录。'),
           ],
+          tailCount: showAll ? requests.length : requests.length.clamp(0, 5),
+          tailBuilder: (context, index) {
+            final c = requests[index];
+            return DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(
+                  bottom: BorderSide(color: context.theme.colors.border),
+                ),
+              ),
+              child: WorkspaceRow(
+                c.model.isEmpty ? '模型未归因' : c.model,
+                marker: const WorkspaceMarker(FLucideIcons.history),
+                subtitle:
+                    '${c.at.toLocal().toString().substring(5, 16)} · ${nameOf(c.account)}',
+                open: () => detail(c),
+                end: Wrap(
+                  spacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    WorkspacePill(c.status),
+                    WorkspaceAction('请求详情', () => detail(c), link: true),
+                  ],
+                ),
+              ),
+            );
+          },
         );
       },
     );

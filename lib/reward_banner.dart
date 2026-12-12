@@ -1,3 +1,5 @@
+import 'workspace_visibility.dart';
+
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
@@ -24,7 +26,7 @@ class RewardBanner extends StatefulWidget {
 class _RewardBannerState extends State<RewardBanner> {
   Set<AccountRegistration>? selection;
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) => WorkspaceBuilder(
     listenable: Listenable.merge([
       widget.rewards.accounts,
       widget.rewards.batch,
@@ -109,7 +111,7 @@ class _RewardBannerState extends State<RewardBanner> {
           ),
           RewardBatchAction(
             rewards: owner,
-            scope: selected.map((a) => a.registration).toSet(),
+            eligible: selected.map((a) => a.registration).toSet(),
           ),
         ],
       );

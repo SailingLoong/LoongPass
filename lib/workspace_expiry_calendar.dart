@@ -1,13 +1,8 @@
 part of 'workspace_accounts.dart';
 
 class _ExpiryCalendar extends StatefulWidget {
-  const _ExpiryCalendar({
-    required this.accounts,
-    required this.registry,
-    this.onTimeline,
-  });
+  const _ExpiryCalendar({required this.registry, this.onTimeline});
   final ValueChanged<DateTime>? onTimeline;
-  final List<WorkspaceAccount> accounts;
   final AccountWorkspaceRegistry registry;
   @override
   State<_ExpiryCalendar> createState() => _ExpiryCalendarState();
@@ -21,22 +16,7 @@ class _ExpiryCalendarState extends State<_ExpiryCalendar> {
   Widget build(BuildContext context) {
     final now = DateTime.now();
     final today = usageDate(now);
-    final rows = <WorkspaceExpiryBatch>[];
-    for (final a in widget.accounts) {
-      if (app != null && app != a.app) continue;
-      final search =
-          '${a.entry.label} ${a.entry.identity} ${a.entry.plan ?? ''} ${a.app.label} ${a.app.region}'
-              .toLowerCase();
-      if (!search.contains(query)) continue;
-      for (final b in a.entry.expiryBatches) {
-        final at = b.at.toLocal();
-        final dateOnly = a.entry.dateOnlyExpiries.contains(b);
-        final end = dateOnly ? DateTime(at.year, at.month, at.day + 1) : at;
-        if (end.isAfter(now))
-          rows.add((account: a, at: at, amount: b.amount, dateOnly: dateOnly));
-      }
-    }
-    rows.sort((a, b) => a.at.compareTo(b.at));
+    final rows = widget.registry.view.expiry(now, app: app, query: query);
     final days = rows.map((r) => usageDate(r.at)).toSet();
     final chosen = days.contains(selection) ? selection : null;
     final visible = rows.where(
@@ -61,7 +41,7 @@ class _ExpiryCalendarState extends State<_ExpiryCalendar> {
               child: FSelect<String>(
                 items: {
                   '全部应用与地区': 'all',
-                  for (final a in widget.accounts.map((a) => a.app).toSet())
+                  for (final a in widget.registry.view.apps)
                     '${a.navigationLabel} · ${a.region}': a.name,
                 },
                 control: FSelectControl.lifted(
