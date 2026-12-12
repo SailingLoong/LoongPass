@@ -83,47 +83,13 @@ class AccountsNavigation extends StatelessWidget {
                       primary: false,
                       shrinkWrap: true,
                       slivers: [
-                        SliverReorderableList(
-                          key: const Key('visible-app-order'),
-                          itemCount: visible.length,
-                          onReorderItem: (from, to) => preferences.reorder(
-                            preferences.appOrder.indexOf(visible[from]),
-                            preferences.appOrder.indexOf(visible[to]),
-                          ),
-                          proxyDecorator: (child, index, animation) =>
-                              MouseRegion(
-                                cursor: SystemMouseCursors.grabbing,
-                                child: IgnorePointer(
-                                  child: ColoredBox(
-                                    color: context.theme.colors.muted,
-                                    child: child,
-                                  ),
-                                ),
-                              ),
-                          itemBuilder: (context, index) {
-                            final app = visible[index];
-                            return AppNavigationItem(
-                              key: ValueKey('visible-${app.name}'),
-                              app: app,
-                              index: index,
-                              compact: compact,
-                              nested: true,
-                              selected: active && selectedApp == app,
-                              onPressed: () => onSelectApp(app),
-                              onHide: () => onHideApp(app),
-                              onMove: (delta) {
-                                final target = index + delta;
-                                if (target >= 0 && target < visible.length) {
-                                  preferences.reorder(
-                                    preferences.appOrder.indexOf(app),
-                                    preferences.appOrder.indexOf(
-                                      visible[target],
-                                    ),
-                                  );
-                                }
-                              },
-                            );
-                          },
+                        _AppList(
+                          visible: visible,
+                          preferences: preferences,
+                          selected: active ? selectedApp : null,
+                          compact: compact,
+                          onSelect: onSelectApp,
+                          onHide: onHideApp,
                         ),
                         SliverToBoxAdapter(
                           child: SidebarNavigationButton(
@@ -180,4 +146,73 @@ class AccountsNavigation extends StatelessWidget {
       ],
     );
   }
+}
+
+class _AppList extends StatefulWidget {
+  const _AppList({
+    required this.visible,
+    required this.preferences,
+    required this.selected,
+    required this.compact,
+    required this.onSelect,
+    required this.onHide,
+  });
+  final List<ManagedApp> visible;
+  final ManagedApp? selected;
+  final UiPreferences preferences;
+  final bool compact;
+  final ValueChanged<ManagedApp> onSelect, onHide;
+
+  @override
+  State<_AppList> createState() => _AppListState();
+}
+
+class _AppListState extends State<_AppList> {
+  // Each row is bound to its application. Drag and keyboard actions always
+  // consult the current order, including after a preceding row was hidden.
+  final _items = <ManagedApp, AppNavigationItem>{};
+  @override
+  Widget build(BuildContext context) => SliverReorderableList(
+    key: const Key('visible-app-order'),
+    itemCount: widget.visible.length,
+    onReorderItem: (from, to) => widget.preferences.reorder(
+      widget.preferences.appOrder.indexOf(widget.visible[from]),
+      widget.preferences.appOrder.indexOf(widget.visible[to]),
+    ),
+    proxyDecorator: (child, index, animation) => MouseRegion(
+      cursor: SystemMouseCursors.grabbing,
+      child: IgnorePointer(
+        child: ColoredBox(color: context.theme.colors.muted, child: child),
+      ),
+    ),
+    itemBuilder: (context, index) {
+      final app = widget.visible[index];
+      final selected = widget.selected == app;
+      final previous = _items[app];
+      if (previous != null &&
+          previous.index == index &&
+          previous.compact == widget.compact &&
+          previous.selected == selected)
+        return previous;
+      return _items[app] = AppNavigationItem(
+        key: ValueKey('visible-${app.name}'),
+        app: app,
+        index: index,
+        compact: widget.compact,
+        nested: true,
+        selected: selected,
+        onPressed: () => widget.onSelect(app),
+        onHide: () => widget.onHide(app),
+        onMove: (delta) {
+          final target = index + delta;
+          if (target >= 0 && target < widget.visible.length) {
+            widget.preferences.reorder(
+              widget.preferences.appOrder.indexOf(app),
+              widget.preferences.appOrder.indexOf(widget.visible[target]),
+            );
+          }
+        },
+      );
+    },
+  );
 }
