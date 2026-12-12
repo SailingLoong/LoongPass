@@ -30,7 +30,8 @@
     "patches/plan-wallet-scope.patch",
     "patches/credit-ledger.patch",
     "patches/account-profile.patch",
-    "patches/personal-plan-hours.patch"
+    "patches/personal-plan-hours.patch",
+    "patches/workers-ai-allowance.patch"
   ],
   "sources": {
     "magpie": {
@@ -353,7 +354,8 @@
       "source": "plugins",
       "path": "packages/cloudflare-workers-ai/src/index.mjs",
       "target": "vendor/plugins/cloudflare-workers-ai/src/index.mjs",
-      "sha256": "d7912700b43d0fc5f502f2cf0c8dc66bd1edbcea100a7bf0c9c560ed05eba1fc"
+      "sha256": "b70d1976cb02214fba8e3aba718c1ce9193c7e037275cb8b8f2b689ff5c75c68",
+      "upstreamSha256": "d7912700b43d0fc5f502f2cf0c8dc66bd1edbcea100a7bf0c9c560ed05eba1fc"
     },
     {
       "source": "plugins",
@@ -499,6 +501,7 @@
     "patches/account-profile.patch",
     "patches/app-model-plan-availability.patch",
     "source-patches/browser-authorization-timeout.patch",
-    "patches/personal-plan-hours.patch"
+    "patches/personal-plan-hours.patch",
+    "patches/workers-ai-allowance.patch"
   ]
 }
