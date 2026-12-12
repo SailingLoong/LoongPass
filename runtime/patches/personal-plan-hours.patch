@@ -1,5 +1,5 @@
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 10005cd..b6e6659 100644
+index 3418074..627ced6 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
 @@ -857,6 +857,41 @@ function unsaid(input, init) {
@@ -44,16 +44,16 @@ index 10005cd..b6e6659 100644
  // whileSigningIn gives a fetch made for a sign-in that sign-in's signal
  // beside its own, so a sign-in magpie gave up on stops polling its vendor
  // (#5016).
-@@ -868,6 +903,8 @@ function whileSigningIn(input, init) {
- }
- 
- globalThis.fetch = Object.assign(function fetch(input, init) {
+@@ -962,6 +997,8 @@ globalThis.fetch = Object.assign(function fetch(input, init) {
+   const moved = movedIn(input, init)
+   if (moved === movedUnknown) return Promise.reject(new Error("plugin-auth.moved.json, the list of sign-ins moved to another computer, can't be read, so no request is sent until it can: a moved sign-in used here would be lost on both computers"))
+   if (moved) return Promise.reject(new Error("this sign-in was moved to another computer and isn't used here any more"))
 +  const refused = personalPlanRefusal(input, init)
 +  if (refused) return Promise.resolve(refused)
    ;[input, init] = unsaid(input, init)
    ;[input, init] = whileSigningIn(input, init)
    const r = reach.getStore()
-@@ -4409,12 +4446,12 @@ async function fetchAs(id, record, key, params) {
+@@ -4567,12 +4604,12 @@ async function fetchAs(id, record, key, params) {
      // the fetch is owned since its message was read: an abort that came while
      // this setup was awaiting must not let the upstream start
      checkFetch(record)

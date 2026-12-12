@@ -135,3 +135,90 @@ test('Loomy live existing and new models retain usable native URLs and capabilit
     await rm(directory,{recursive:true,force:true});
   }
 });
+
+test('Loomy says what each listed model takes and makes, and lists no static id the account leaves out', async () => {
+  // Loomy 0.1.16 reads each /api/v1/models row the way its own client does:
+  // a row of type "image" or "video" makes that, the flat input list only adds.
+  let entries = [
+    {id:'qwen-3.8-max',type:'chat',input_modalities:['text'],context_length:262144,max_output_tokens:32768},
+    {id:'seedream-4.0',type:'image',input_modalities:['text','image']},
+    {id:'seedance-2.0',type:'video',input_modalities:['text']},
+    {id:'Fresh',type:'chat',capabilities:{input_modalities:['text','image'],output_modalities:['text'],reasoning:true},reasoning_efforts:['none','xhigh']},
+  ];
+  globalThis.fetch = async (input) => {
+    expect(new URL(String(input)).pathname).toBe('/api/v1/models');
+    return Response.json({code:'000000',data:entries});
+  };
+  const hooks = await LoomyAuthPlugin();
+  const config = {provider:{}};
+  await hooks.config(config);
+  const table = Object.keys(config.provider.loomy.models);
+  expect(table).toContain('GLM-5.3-Flash');
+  const auth = {type:'oauth',access:'synthetic',refresh:'',expires:0};
+  const models = await hooks.provider.models(config.provider.loomy,{auth});
+  expect(Object.keys(models).sort()).toEqual(['Fresh','auto','qwen-3.8-max','seedance-2.0','seedream-4.0'].sort());
+  const kinds = list => Object.fromEntries(['text','image','audio','video','pdf'].map(k => [k,list.includes(k)]));
+  // A video model used to go as one that answers in text.
+  expect(models['seedance-2.0'].capabilities.output).toEqual(kinds(['video']));
+  expect(models['seedance-2.0'].capabilities.input).toEqual({text:true});
+  expect(models['seedream-4.0'].capabilities).toMatchObject({output:kinds(['image']),input:{text:true,image:true},attachment:true});
+  expect(models.Fresh.capabilities).toMatchObject({output:kinds(['text']),input:kinds(['text','image']),attachment:true,reasoning:true});
+  // LoongPass's own additions to a listed model are kept: its reasoning levels and native route.
+  expect(Object.keys(models.Fresh.variants)).toEqual(['none','xhigh']);
+  expect(models.Fresh).toMatchObject({providerID:'loomy',api:{id:'Fresh',npm:'@ai-sdk/openai-compatible',url:'https://loomyad.xunfei.cn/api/v1'}});
+  // The flat input list is known to leave image out (qwen-3.8-max): it adds text and takes nothing away.
+  expect(models['qwen-3.8-max'].capabilities.input.text).toBe(true);
+  expect(models['qwen-3.8-max'].limit).toEqual({context:262144,output:32768});
+  // Loomy answers an id it no longer lists with another model and a 200, so an unlisted static id is not given.
+  expect(models['GLM-5.3-Flash']).toBeUndefined();
+  // An empty list says nothing about the account: the static table stays.
+  await hooks.config(config);
+  entries = [];
+  const kept = await hooks.provider.models(config.provider.loomy,{auth});
+  expect(Object.keys(kept).sort()).toEqual([...table,'Fresh','seedance-2.0','seedream-4.0'].sort());
+});
+
+test('Loomy video and image models reach the host with what they make, and an unlisted static id is gone', async () => {
+  const directory = await mkdtemp(join(tmpdir(),'loongpass-loomy-kinds-'));
+  const entry = join(directory,'entry.mjs');
+  const entries = [
+    {id:'DeepSeek-V4.1-Flash',type:'chat',input_modalities:['text']},
+    {id:'seedream-4.0',type:'image',input_modalities:['text','image']},
+    {id:'seedance-2.0',type:'video',input_modalities:['text']},
+  ];
+  await writeFile(entry, `globalThis.fetch = async input => {
+    if (new URL(String(input)).pathname !== '/api/v1/models') throw new Error('Network forbidden');
+    return Response.json({code:'000000',data:${JSON.stringify(entries)}});
+  }; await import(${JSON.stringify(pathToFileURL(resolve('runtime/vendor/magpie/host.js')).href)});`);
+  const child = spawn(process.execPath,[entry],{cwd:directory,env:{...process.env,HOME:directory,USERPROFILE:directory},stdio:['pipe','pipe','ignore']});
+  const exited = new Promise(resolve=>child.once('exit',resolve));
+  const lines = createInterface({input:child.stdout});
+  const pending = new Map(); let next = 0;
+  lines.on('line',line=>{
+    const message = JSON.parse(line),p = pending.get(message.id);
+    if (!p) return;
+    clearTimeout(p.timer);pending.delete(message.id);
+    if(message.error)p.reject(new Error(message.error.message));else p.resolve(message.result);
+  });
+  const rpc=(method,params={})=>new Promise((resolve,reject)=>{
+    const id=++next,timer=setTimeout(()=>reject(new Error('RPC timeout')),4000);
+    pending.set(id,{resolve,reject,timer});child.stdin.write(JSON.stringify({id,method,params})+'\n');
+  });
+  try {
+    await rpc('init',{directory,authPath:join(directory,'plugin-auth.json'),plugins:[{spec:'fixture-loomy',target:resolve('runtime/vendor/plugins/loomy/index.mjs')}]});
+    await rpc('import',{provider:'loomy',key:'loomy#synthetic',auth:{type:'oauth',uid:'synthetic',accountId:'synthetic',access:'synthetic',refresh:'',expires:0}});
+    const rows=await rpc('providers');
+    const ids=rows[0].models.map(m=>m.id);
+    expect(ids).toContain('DeepSeek-V4.1-Flash');
+    expect(ids).toContain('auto');
+    expect(ids).not.toContain('GLM-5.3-Flash');
+    // the row the desktop reads: a video model gives video, an image model image
+    expect(rows[0].models.find(m=>m.id==='seedance-2.0')).toMatchObject({outputs:['video'],outputsSaid:true,apiId:'seedance-2.0'});
+    expect(rows[0].models.find(m=>m.id==='seedream-4.0')).toMatchObject({outputs:['image'],outputsSaid:true,image:true,imageSaid:true});
+    expect(rows[0].models.find(m=>m.id==='DeepSeek-V4.1-Flash')).toMatchObject({outputs:['text'],outputsSaid:true});
+  } finally {
+    child.stdin.end();const timer=setTimeout(()=>child.kill(),1500);
+    await exited;clearTimeout(timer);lines.close();for(const p of pending.values())clearTimeout(p.timer);
+    await rm(directory,{recursive:true,force:true});
+  }
+});

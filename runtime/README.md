@@ -33,8 +33,11 @@ its original native model metadata and API model ID. Magpie's internal request
 context is captured before its host removes private headers, then carried through
 the local `/plugin/fetch` envelope. Neither boundary converts supplier requests
 or adds client-specific prompts. External Magpie owns routing/groups/recovery;
-LoongPass owns grant admission, persistence, scheduling and App activation. Video-output models stay out of model-grant discovery/admission while native
-Magpie polling lacks model/SDK context. Native POST bodies remain opaque.
+LoongPass owns grant admission, persistence, scheduling and App activation. Models
+that give neither text nor an image (video, speech and transcription; MiniMax
+0.2.18 lists `MiniMax-Speech` and `MiniMax-Transcribe`) stay out of model-grant
+discovery/admission while native Magpie polling lacks model/SDK context. Native
+POST bodies remain opaque.
 
 Public discovery contains one flat native Auto group and only the concrete groups
 the user explicitly publishes. The provider's account-scoped native metadata is

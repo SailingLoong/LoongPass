@@ -114,7 +114,7 @@ for (const [provider, answer, outcome] of [
 test('native host advertises only declared status hooks, isolates accounts and sanitizes failures', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'loongpass-status-host-'))
   let child, pump
-  const pending = new Map()
+  const pending = new Map(), events = []
   try {
     const plugin = join(directory, 'plugin.mjs'), preload = join(directory, 'preload.mjs')
     await writeFile(preload, `globalThis.fetch = async () => { throw Error('No network in status host test'); };`)
@@ -126,6 +126,7 @@ test('native host advertises only declared status hooks, isolates accounts and s
           checkin: async (getAuth, _provider, context) => {
             appendFileSync('claims', JSON.stringify(context));
             const a = await getAuth();
+            if (a.throw) throw Object.assign(Error('sign in again'), {signIn: a.throw});
             return a.claim ?? {outcome: 'claimed', scope: context?.expectedScope};
           },
           ...(options.supported ? {checkinStatus: async getAuth => {
@@ -149,6 +150,7 @@ test('native host advertises only declared status hooks, isolates accounts and s
           const line = buffer.slice(0, index); buffer = buffer.slice(index + 1)
           if (!line) continue
           const reply = JSON.parse(line), waiting = pending.get(reply.id)
+          if (reply.event) events.push(reply)
           if (!waiting || reply.event) continue
           pending.delete(reply.id); clearTimeout(waiting.timer)
           reply.error ? waiting.reject(Error(reply.error.message)) : waiting.resolve(reply.result)
@@ -177,6 +179,9 @@ test('native host advertises only declared status hooks, isolates accounts and s
       { uid: 'no-dispatch', claim: { outcome: 'inactive', scope: 'cycle-a', dispatched: false } },
       { uid: 'uncertain', claim: { outcome: 'failed', scope: 'cycle-a', dispatched: false } },
       { uid: 'invalid-outcome', claim: { outcome: 'unexpected' } },
+      { uid: 'long-message', claim: { outcome: 'failed', message: 'x'.repeat(400) } },
+      { uid: 'sign-in', claim: { outcome: 'failed', signIn: 'expired', message: 'sign in again' } },
+      { uid: 'throws-sign-in', throw: 'kept' },
     ]
     for (const a of fixtures) await rpc('import', { provider: 'fixture', key: `fixture#${a.uid}`, auth: { type: 'oauth', access: 'fake', refresh: '', expires: 0, ...a } })
     await rpc('import', { provider: 'no-status', key: 'no-status#a', auth: { type: 'oauth', uid: 'a', access: 'fake', refresh: '', expires: 0 } })
@@ -208,6 +213,20 @@ test('native host advertises only declared status hooks, isolates accounts and s
       const receipt = await rpc('checkin', {provider: 'fixture', account: `fixture#${uid}`, expectedScope})
       expect(receipt.dispatched).toBe(dispatched)
     }
+    // A check-in's message is held to 300 characters, and what it means for
+    // the sign-in is told as a signIn event, also when the hook throws.
+    expect((await rpc('checkin', {provider: 'fixture', account: 'fixture#long-message'})).message).toHaveLength(300)
+    expect((await rpc('checkin', {provider: 'fixture', account: 'fixture#sign-in'})).message).toBe('sign in again')
+    // The refusal is caught by hand: with Bun 1.4.5 on Windows, awaiting
+    // expect(promise).rejects on this request loses the reply that settles it
+    // (oven-sh/bun#45473), and the case waits until it times out.
+    const refusal = await rpc('checkin', {provider: 'fixture', account: 'fixture#throws-sign-in'}).then(() => null, error => error)
+    expect(refusal).toBeInstanceOf(Error)
+    expect(refusal.message).toBe('sign in again')
+    expect(events.filter(e => e.event === 'signIn')).toEqual([
+      {event: 'signIn', provider: 'fixture', account: 'fixture#sign-in', said: 'expired'},
+      {event: 'signIn', provider: 'fixture', account: 'fixture#throws-sign-in', said: 'kept'},
+    ])
     child.kill(); await child.exited; await errors
   } finally {
     child?.kill(); if (child) await child.exited

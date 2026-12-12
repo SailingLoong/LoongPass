@@ -1,10 +1,10 @@
 # Model-applicable remaining quota expiry, preserving upstream ownership.
 # Source: https://github.com/magpie-community/plugins @ 836f2e4e4cd899318c422d67cc1b2b30baaf1e06
 diff --git a/runtime/vendor/plugins/loomy/index.mjs b/runtime/vendor/plugins/loomy/index.mjs
-index 2d7073d..d3497f1 100644
+index 72da124..04d77c0 100644
 --- a/runtime/vendor/plugins/loomy/index.mjs
 +++ b/runtime/vendor/plugins/loomy/index.mjs
-@@ -150,7 +150,7 @@ function totalOf(dailyWallet, dailyLeft, permanent) {
+@@ -151,7 +151,7 @@ function totalOf(dailyWallet, dailyLeft, permanent) {
      // no span either: magpie reads a window with a span and no reset as
      // renewing a span from now, which would rank it again
      if (dailyLeft > 0 || left === 0) {
@@ -13,7 +13,7 @@ index 2d7073d..d3497f1 100644
        if (dailyWallet.span) w.span = dailyWallet.span
      }
      if (dailyLeft > 0) Object.assign(w, { runsOutAt: w.resetsAt, runsOut: dailyLeft })
-@@ -735,6 +735,13 @@ export async function LoomyAuthPlugin({ client } = {}) {
+@@ -1014,6 +1014,13 @@ export async function LoomyAuthPlugin({ client } = {}) {
                : daily != null
                  ? { name: "每日赠送积分", balance: daily, unit: "credits", display: `${daily} credits`, aside: true }
                  : null
@@ -27,7 +27,7 @@ index 2d7073d..d3497f1 100644
            // the permanent wallet comes back as a balance alone, with no
            // total and nothing spent, so on its own there is no share or
            // spent amount a cap could read
-@@ -747,11 +754,8 @@ export async function LoomyAuthPlugin({ client } = {}) {
+@@ -1026,11 +1033,8 @@ export async function LoomyAuthPlugin({ client } = {}) {
            // left routing nothing to read. So routing reads one window, the two
            // added up (totalOf), and the two wallets are shown beside it, set
            // aside, as WorkBuddy's plan and extra credits are.

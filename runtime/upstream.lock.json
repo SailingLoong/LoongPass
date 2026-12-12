@@ -53,11 +53,11 @@
   "sources": {
     "magpie": {
       "url": "https://github.com/yetone/magpie",
-      "commit": "56485e0a72ba48ecacece039447202e61e25a18d"
+      "commit": "d818f697a491a323f8403b2253299b0291b1844c"
     },
     "plugins": {
       "url": "https://github.com/magpie-community/plugins",
-      "commit": "3cc0a35e3d686dc940cd0a00baf865e8add21ba6"
+      "commit": "c3c1cab66ce0ad1fa744555497ae1db9f713ed6a"
     }
   },
   "bun": {
@@ -72,22 +72,22 @@
   "packages": [
     {
       "name": "workbuddy",
-      "spec": "@magpie-community/opencode-workbuddy-auth@0.2.64",
+      "spec": "@magpie-community/opencode-workbuddy-auth@0.2.65",
       "target": "vendor/plugins/workbuddy"
     },
     {
       "name": "minimax",
-      "spec": "@magpie-community/opencode-minimax-auth@0.2.15",
+      "spec": "@magpie-community/opencode-minimax-auth@0.2.18",
       "target": "vendor/plugins/minimax"
     },
     {
       "name": "loomy",
-      "spec": "@magpie-community/opencode-loomy-auth@0.1.14",
+      "spec": "@magpie-community/opencode-loomy-auth@0.1.16",
       "target": "vendor/plugins/loomy"
     },
     {
       "name": "trae",
-      "spec": "@magpie-community/opencode-trae-auth@0.2.65",
+      "spec": "@magpie-community/opencode-trae-auth@0.2.68",
       "target": "vendor/plugins/trae"
     },
     {
@@ -112,8 +112,8 @@
       "source": "magpie",
       "path": "internal/plugin/host.js",
       "target": "vendor/magpie/host.js",
-      "sha256": "62fd9d7de18e3c2c8737c9cb5ebd99474570234e7631620ab8fa0c9e7ed55553",
-      "upstreamSha256": "01874665d36f2a33c0cd3157fe76944531a307457948711d96511d74f2940b21"
+      "sha256": "7a1b7451207fc53387cec2bacb33e12d04a594b73c7a4232321936642fc6f0d2",
+      "upstreamSha256": "8527682384cf3984326f7c8da9864ef91e7a508043036183144bfcb75f361bb0"
     },
     {
       "source": "magpie",
@@ -131,8 +131,8 @@
       "source": "plugins",
       "path": "packages/workbuddy/index.mjs",
       "target": "vendor/plugins/workbuddy/index.mjs",
-      "sha256": "b727146504e36c963a959bd3865039f53115f41bf8b1ce04abe6973aaca4a682",
-      "upstreamSha256": "82d8f0354ebf7c36e5ffff7daf07b7a9d05d160bb06b72573728bc9cc6c84927"
+      "sha256": "2966108bd38fe706518c55130bdf3e095b8191214d81aa6610cfb2746ec0d98f",
+      "upstreamSha256": "54be5633876a23900b1d0bcc659b8cb19580dd5533beb41d4bf31bdaf6adddaf"
     },
     {
       "source": "plugins",
@@ -150,7 +150,7 @@
       "source": "plugins",
       "path": "packages/workbuddy/package.json",
       "target": "vendor/plugins/workbuddy/package.json",
-      "sha256": "ce06fa1bdf2bb564aca7e9c6d6550b37304d3bf0c44becc56a9f1d9ba2408fd6"
+      "sha256": "20f0f4d02af54d8caf31b01b37db7a8c0a22528b06af56b9b28b57c998fcf612"
     },
     {
       "source": "plugins",
@@ -162,7 +162,7 @@
       "source": "plugins",
       "path": "packages/minimax/README.md",
       "target": "vendor/plugins/minimax/README.md",
-      "sha256": "cec067ea7a002b7b81deafcdbadaddf9288888771f5f494caec833166f39ce46"
+      "sha256": "9d2eb6573603ab80846e1d92f8db354e6d0fb90726c8ddc325d3ac8c5fc75cfe"
     },
     {
       "source": "plugins",
@@ -174,8 +174,8 @@
       "source": "plugins",
       "path": "packages/minimax/index.mjs",
       "target": "vendor/plugins/minimax/index.mjs",
-      "sha256": "8bca5553c17792f1b29f7d799c08121315f1b57ac2fe4442b6ac92a6e58ff232",
-      "upstreamSha256": "ff484fc964994c695b3054a5a85ad87b7d949f089a2beccbe7d80d4350773f04"
+      "sha256": "0fdefbce559c7efce02bb7af0e598daed6dfe87337a74ca6f9b578d4c98c2dc2",
+      "upstreamSha256": "2c55a72c352fa71e54a44bc632b7cab0d7639c02a88dd76d00af92d86ed169b2"
     },
     {
       "source": "plugins",
@@ -205,7 +205,7 @@
       "source": "plugins",
       "path": "packages/minimax/package.json",
       "target": "vendor/plugins/minimax/package.json",
-      "sha256": "4519bfcceb3d02a5a3654765709d255ab6ca892acb32619fd716999d41ef415c"
+      "sha256": "b7c009aa73ed9a9edacede24c9065286838c07ccb3ef197db005699a1815fdba"
     },
     {
       "source": "plugins",
@@ -223,14 +223,14 @@
       "source": "plugins",
       "path": "packages/loomy/README.md",
       "target": "vendor/plugins/loomy/README.md",
-      "sha256": "2a9edf1380eb0fe8bb26572c109814879ec05e22c37419de2bf6e0971e8e80e0"
+      "sha256": "e4820f4dedba7c3ec27ab199ff543816ecdadc4479824493bba62ca0ba61df13"
     },
     {
       "source": "plugins",
       "path": "packages/loomy/index.mjs",
       "target": "vendor/plugins/loomy/index.mjs",
-      "sha256": "94a863905629c31f41a8a5fdd2ccb56165d316258b934944d93e8d551678b2c6",
-      "upstreamSha256": "7b154a0ca6ec5909599360f732410eedc34dd93279449d9f7854206d6b924a9a"
+      "sha256": "46354752878867477736b896a4c51abd2df19f1eee29482dc86cf3a7c9a6197f",
+      "upstreamSha256": "e6db6bcd8e158b71cebf6dfcfae33a2380ea6726db7136cea7a047b031e018be"
     },
     {
       "source": "plugins",
@@ -248,7 +248,7 @@
       "source": "plugins",
       "path": "packages/loomy/package.json",
       "target": "vendor/plugins/loomy/package.json",
-      "sha256": "b930f52cb254845c83e6da27787b32e564ef048c285a1d1372a87afc8de1b7e2"
+      "sha256": "652ea7430055ab2f5df777a96db752cf09b6cc4204580d27cf18b7fce8d03e61"
     },
     {
       "source": "plugins",
@@ -260,14 +260,14 @@
       "source": "plugins",
       "path": "packages/trae/README.md",
       "target": "vendor/plugins/trae/README.md",
-      "sha256": "fd0db69db75e1d4d70e14e066511d1f48c540658d165305e00b17cb911463050"
+      "sha256": "e43f1913bc58c126193af90e25b803a05b7634d3c3f7482b82dd529cf0f05738"
     },
     {
       "source": "plugins",
       "path": "packages/trae/index.mjs",
       "target": "vendor/plugins/trae/index.mjs",
-      "sha256": "a4a8d6142d9431f61c4713b2bfd6fcd737963e4b57c42d3b138da7b4ef7b6845",
-      "upstreamSha256": "2cef4031e2d19c75f1b8d1d1ffd110044d308c6f1f798b4e35d6ac6faf3b2c3e"
+      "sha256": "680783b5367c47ced172e2df8898d1a29ac221db7a93bd567274292e554b4c94",
+      "upstreamSha256": "f57a11295131c658bc7a46d5fb8d556b0a8795d155277bdf874144bcf36e8acd"
     },
     {
       "source": "plugins",
@@ -285,7 +285,7 @@
       "source": "plugins",
       "path": "packages/trae/package.json",
       "target": "vendor/plugins/trae/package.json",
-      "sha256": "b6a24783f5807e69eb5177713ec4c3fcaed1203ba01bfab436f438d5bdaf3499"
+      "sha256": "87da47603fd1e393c9d0708b4f91a72d84b7bf2a7419de519df1812c0bb6fe8b"
     },
     {
       "source": "plugins",
@@ -342,7 +342,7 @@
       "source": "plugins",
       "path": "packages/minimax/native.mjs",
       "target": "vendor/plugins/minimax/native.mjs",
-      "sha256": "f4cd190a3dd825b120952f30ae6d81ad7ddcafcc81ab220b5e678f2bbb5f3120"
+      "sha256": "571aabba7bc4559229bcab09dc53494696406b993ccabaedb07e4a72fd98419e"
     },
     {
       "source": "plugins",
@@ -354,15 +354,15 @@
           41
         ],
         [
-          137,
-          167
+          141,
+          171
         ],
         [
-          388,
-          394
+          436,
+          442
         ]
       ],
-      "sourceSha256": "17295f3866eb0e3315da53821c890c8e951fda759cf5c3f327ee5256b705c2d5",
+      "sourceSha256": "52a12f372563095ad2803acd6eb2671f99f90912ec4067d82f71572fc60071c8",
       "upstreamSha256": "c3ee44f863bc7fdf7d0bd4d5be7eeb9207ff5c80330dee7a0657af991c05098d",
       "sha256": "34cf6f2d3228ae8d16ddd50fb6b7550b3c7c6e82db7024f94b338c7122f2d215"
     },

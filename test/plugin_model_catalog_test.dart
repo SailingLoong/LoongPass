@@ -992,4 +992,84 @@ void main() {
       same(models.first.bindings.single.account),
     );
   });
+
+  test('models that give neither text nor an image stay out of discovery', () {
+    final catalog = pluginModelCatalog(
+      [
+        grant('cn', 'minimax-code', [
+          {'id': 'MiniMax-M4', 'outputs': ['text', 'image'], 'outputsSaid': true},
+          {'id': 'MiniMax-Image', 'outputs': ['image'], 'outputsSaid': true},
+          {'id': 'MiniMax-Speech', 'outputs': ['audio'], 'outputsSaid': true},
+          // said to give nothing a chat reads
+          {'id': 'MiniMax-Transcribe', 'outputsSaid': true},
+          {'id': 'MiniMax-Hailuo-2.3', 'outputs': ['video']},
+          {'id': 'Outputs-Unsaid'},
+        ]),
+      ],
+      {},
+      now,
+    );
+    expect(catalog.map((m) => m.bindings.single.nativeId), [
+      'MiniMax-M4',
+      'MiniMax-Image',
+      'Outputs-Unsaid',
+    ]);
+  });
+
+  test('a MiniMax plan window used up while credits are left keeps the account', () {
+    // From 98% of a plan window on, MiniMax 0.2.18 marks the window aside
+    // while credits are left: the account goes on to them.
+    final plan = {
+      'name': '5 hours',
+      'used': 100,
+      'resetsAt': '2026-12-11T05:00:00Z',
+    };
+    final week = {'name': '7 days', 'used': 40, 'resetsAt': '2026-12-14T05:00:00Z'};
+    final credits = {
+      'name': 'Credits',
+      'used': 25,
+      'amount': 25,
+      'limit': 100,
+      'unit': 'credits',
+      'aside': true,
+    };
+    final going = {...plan, 'credits': true, 'aside': true};
+    final quota = (List<Map<String, dynamic>> windows) =>
+        pluginModelQuota({'windows': windows}, 'MiniMax-M4', now).status;
+    expect(quota([going, credits]), ModelQuotaStatus.unknown);
+    expect(quota([going, week, credits]), ModelQuotaStatus.available);
+    // With none left the window is the plan's own, and used up stops the account.
+    final spent = {...credits, 'used': 100, 'amount': 100};
+    expect(quota([plan, spent]), ModelQuotaStatus.exhausted);
+    final binding = (List<Map<String, dynamic>> windows) => pluginModelCatalog(
+      [grant('cn', 'minimax-code', [{'id': 'MiniMax-M4'}], windows: windows)],
+      {},
+      now,
+    ).single.bindings.single;
+    expect(binding([going, credits]).available, isTrue);
+    expect(binding([plan, spent]).available, isFalse);
+  });
+
+  test('Loomy video models stay out of discovery and image-only models are told apart', () {
+    // Loomy 0.1.16 says what each listed model makes. Before, a video model
+    // went as one that answers in text.
+    final catalog = pluginModelCatalog(
+      [
+        grant('cn', 'loomy', [
+          {'id': 'DeepSeek-V4.1-Flash', 'outputs': ['text']},
+          {'id': 'seedream-4.0', 'outputs': ['image'], 'outputsSaid': true},
+          {'id': 'seedance-2.0', 'outputs': ['video'], 'outputsSaid': true},
+        ]),
+      ],
+      {},
+      now,
+    );
+    expect(catalog.map((m) => m.bindings.single.nativeId), [
+      'DeepSeek-V4.1-Flash',
+      'seedream-4.0',
+    ]);
+    // Text connections take a binding only when it is not image-only.
+    expect(catalog.map((m) => m.bindings.single.imageOnly), [false, true]);
+    expect(catalog.map((m) => m.generatesImages), [false, true]);
+  });
 }
