@@ -1,10 +1,38 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import '../lib/application_quota.dart';
 import '../lib/credit_amount.dart';
 import '../lib/plugin_accounts.dart';
 import '../lib/plugin_credit_balance.dart';
 
 void main() {
+  test('Workers AI preserves the daily unit and only rounds for display', () {
+    const provider = 'cloudflare-workers-ai';
+    const amount = 9993.732463359833;
+    final window = {'unit': 'neurons', 'balance': amount};
+    final usage = {
+      'windows': [window],
+    };
+    final value = pluginCreditBalance(provider, usage)!;
+    expect(value.amount, amount);
+    expect(quotaAmount(value.amount, value.unit), '9,993.73 Neurons');
+    expect(pluginCreditBalance('loomy', usage), isNull);
+    expect(
+      pluginCreditBalance(provider, {
+        'windows': [window, window],
+      }),
+      isNull,
+    );
+    expect(
+      pluginCreditBalance(provider, {
+        'windows': [
+          {'unit': 'neurons', 'balance': 0},
+        ],
+      })?.amount,
+      0,
+    );
+  });
+
   group('ZCode Start Plan expiry', () {
     final now = DateTime.now().toUtc();
     final at = DateTime.utc(now.year, now.month, now.day + 2);

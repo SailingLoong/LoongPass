@@ -292,3 +292,45 @@ test('native Magpie host signs in, restores one scoped grant, and passes text an
     await rm(directory,{recursive:true,force:true});
   }
 });
+
+test('Workers AI numeric text deltas stay strings across byte boundaries without buffering the whole response', async () => {
+  const {state,login} = await fixture();
+  const loader = await (await login()).loader();
+  const event = (content) => 'data: ' + JSON.stringify({choices:[{delta:{content}}],usage:{total_tokens:12}}) + '\r\n\r\n';
+  const first = event('答案') + event(39);
+  const last = event(null) + event(false) + 'data: [DONE]';
+  let source;
+  state.reply = () => new Response(new ReadableStream({start(c) {source=c;}}),
+    {headers:{'Content-Type':'text/event-stream; charset=utf-8','Content-Length':'1'}});
+  const resp = await loader.fetch(chatURL,call(vision,{stream:true}));
+  expect(resp.headers.has('content-length')).toBe(false);
+  const reader = resp.body.getReader();
+  const bytes = Buffer.from(first);
+  source.enqueue(bytes.subarray(0,bytes.indexOf('答')+1));
+  source.enqueue(bytes.subarray(bytes.indexOf('答')+1));
+  expect(Buffer.from((await reader.read()).value).toString()).toBe(event('答案') + event('39'));
+  source.enqueue(Buffer.from(last));
+  source.close();
+  let tail = '';
+  for (;;) {
+    const {value,done} = await reader.read();
+    if (done) break;
+    tail += Buffer.from(value).toString();
+  }
+  expect(tail).toBe(event(null) + event('false') + 'data: [DONE]');
+});
+
+test('text-only Workers AI accepts text parts and assistant tool calls with no message body', async () => {
+  const {state,login} = await fixture();
+  const loader = await (await login()).loader();
+  const tool_calls=[{id:'t1',type:'function',function:{name:'lookup',arguments:'{}'}}];
+  const result={role:'tool',tool_call_id:'t1',content:'42'};
+  const data = [
+    {role:'user',content:[{type:'text',text:'What '},{type:'text',text:'is it?'}]},
+    {role:'assistant',content:null,tool_calls},result,
+  ];
+  await loader.fetch(chatURL,call(text,{messages:data}));
+  expect(JSON.parse(state.calls.at(-1).init.body).messages).toEqual([
+    {role:'user',content:'What is it?'},{role:'assistant',content:'',tool_calls},result,
+  ]);
+});

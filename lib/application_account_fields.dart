@@ -86,13 +86,15 @@ Map<String, ApplicationField> applicationAccountFields(
     case 'codex':
       return {};
     case 'cloudflare-workers-ai':
-    case 'intern-inkstone':
-    case 'scnet':
       return {
         '账号状态': authorization,
-        '剩余额度': balance.value == '未知' ? cell('暂无额度记录') : balance,
+        '剩余额度': wallets.isEmpty
+            ? cell('暂无额度记录')
+            : cell(balance.value, '官方统计可能延迟'),
         '可用模型': model,
       };
+    case 'intern-inkstone':
+      return {'账号状态': authorization, '剩余额度': cell('见端砚控制台'), '可用模型': model};
     case 'loomy':
       return {'今日赠送池': named('每日赠送积分'), '永久积分': named('永久积分'), '可用模型': model};
     case 'trae-cn':

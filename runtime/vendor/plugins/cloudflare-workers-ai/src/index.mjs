@@ -126,15 +126,66 @@ async function chatBody(req, target, models) {
       Object.keys(body).some(k => !CHAT_FIELDS.has(k)) || (body.n !== undefined && body.n !== 1)) {
     throw new Error("不支持此 Cloudflare 模型或请求参数。");
   }
-  if (!models[body.model].capabilities.input.image &&
-      body.messages.some(m => Array.isArray(m?.content) && m.content.some(part => part?.type !== "text"))) {
-    throw new Error("此模型仅支持文本，请使用 Llama 4 Scout 发送图片。");
+  if (!models[body.model].capabilities.input.image) {
+    // Workers' text-only schema requires a string even for the assistant
+    // message requesting a tool. Preserve the call and its result verbatim.
+    for (const message of body.messages) {
+      if (message?.role === "assistant" && message.tool_calls?.length && message.content == null) {
+        message.content = "";
+      }
+      if (!Array.isArray(message?.content)) continue;
+      if (!message.content.every(p => p?.type === "text" && typeof p.text === "string")) {
+        throw new Error("此模型仅支持文本，请使用 Llama 4 Scout 发送图片。");
+      }
+      message.content = message.content.map(p => p.text).join("");
+    }
   }
   return JSON.stringify(body);
 }
 
 function untilReset(midnight) {
   return String(Math.max(1, Math.ceil((midnight - Date.now()) / 1000)));
+}
+
+// Workers AI sometimes emits a bare number or boolean for a text token in
+// SSE, e.g. {"delta":{"content":39}}. Clients aggregating string deltas
+// otherwise lose those tokens. Leave tool arguments, usage and nulls alone.
+function textDeltas(response) {
+  if (!response.ok || !response.body || !/^text\/event-stream\b/i.test(response.headers.get("content-type") ?? "")) {
+    return response;
+  }
+  const decoder = new TextDecoder(), encoder = new TextEncoder();
+  let pending = "";
+  function line(raw) {
+    if (!raw.startsWith("data:") || !/"content"\s*:\s*(?:[-0-9]|true|false)/.test(raw)) return raw;
+    let event;
+    try { event = JSON.parse(raw.slice(5)); } catch { return raw; }
+    if (!Array.isArray(event?.choices)) return raw;
+    let changed = false;
+    for (const choice of event.choices) {
+      const delta = choice?.delta;
+      if (typeof delta?.content === "number" || typeof delta?.content === "boolean") {
+        delta.content = String(delta.content);
+        changed = true;
+      }
+    }
+    return changed ? "data: " + JSON.stringify(event) + (raw.endsWith("\r") ? "\r" : "") : raw;
+  }
+  const stream = response.body.pipeThrough(new TransformStream({
+    transform(chunk, controller) {
+      const rows = (pending + decoder.decode(chunk, { stream: true })).split("\n");
+      pending = rows.pop();
+      if (rows.length) controller.enqueue(encoder.encode(rows.map(line).join("\n") + "\n"));
+    },
+    flush(controller) {
+      pending += decoder.decode();
+      if (pending) controller.enqueue(encoder.encode(line(pending)));
+    },
+  }));
+  const headers = new Headers(response.headers);
+  headers.delete("content-length");
+  headers.delete("content-encoding");
+  return new Response(stream, { status: response.status, statusText: response.statusText, headers });
 }
 
 export async function CloudflareWorkersAIPlugin(_input, options = {}) {
@@ -272,7 +323,7 @@ export async function CloudflareWorkersAIPlugin(_input, options = {}) {
               signal,
               redirect: "error",
             });
-            if (resp.status !== 429) return resp;
+            if (resp.status !== 429) return textDeltas(resp);
             // A spent daily free allocation is refused until 00:00 UTC, but
             // Cloudflare's 429 says nothing of when (no Retry-After, no
             // timestamp), so magpie would retry every 15 minutes until

@@ -465,7 +465,10 @@ class MagpieConnection {
       'plugin',
       'options',
       bridgePath,
-      jsonEncode({'routes': routing.aliases}),
+      jsonEncode({
+        'routes': routing.aliases,
+        if (routing.exposed.isNotEmpty) 'catalogRevision': routing.catalogRevision,
+      }),
     ]);
     final obsolete = previousGroups
         .difference(routing.groups.keys.toSet())

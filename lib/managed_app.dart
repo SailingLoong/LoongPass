@@ -58,8 +58,6 @@ class ManagedApp {
     nativeProviders: {'loomy'},
   );
   static const codex = ManagedApp._('codex', 'Codex', '官方账号', 'GL');
-  // Original text marks rendered with AppKit (CF, 砚, 算).
-
   static const cloudflare = ManagedApp._(
     'cloudflare',
     'Cloudflare Workers AI',
@@ -75,13 +73,6 @@ class ManagedApp {
     'CN',
     nativeProviders: {'intern-inkstone'},
   );
-  static const scnet = ManagedApp._(
-    'scnet',
-    '超算互联网',
-    '国内版',
-    'CN',
-    nativeProviders: {'scnet'},
-  );
   static final values = List<ManagedApp>.unmodifiable([
     zcode,
     minimaxCn,
@@ -92,7 +83,6 @@ class ManagedApp {
     codex,
     cloudflare,
     inkstone,
-    scnet,
   ]);
   static ManagedApp? forProvider(String provider) =>
       values.where((app) => app.nativeProviders.contains(provider)).firstOrNull;

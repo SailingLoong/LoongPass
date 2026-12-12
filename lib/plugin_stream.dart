@@ -27,12 +27,14 @@ class PluginStream implements PluginFetch {
     required this.credit,
     required this.abort,
     required this.release,
+    this.idleTimeout = const Duration(minutes: 2),
   }) {
-    _headTimer = Timer(const Duration(minutes: 2), () {
+    _headTimer = Timer(idleTimeout, () {
       fail(const PluginRuntimeFailure('response_timeout'));
       abort();
     });
   }
+  final Duration idleTimeout;
   final void Function(int bytes) credit;
   final void Function() abort;
   final void Function() release;
@@ -98,10 +100,14 @@ class PluginStream implements PluginFetch {
 
   Stream<List<int>> _body() async* {
     try {
-      await for (final bytes in _chunks.stream) {
+      // An upstream can return HTTP 200 and go silent before the first
+      // token. Stream.timeout pauses with the consumer's backpressure.
+      await for (final bytes in _chunks.stream.timeout(idleTimeout)) {
         yield bytes;
         if (!_terminal && !_released) credit(bytes.length + 2048);
       }
+    } on TimeoutException {
+      throw const PluginRuntimeFailure('response_timeout');
     } finally {
       await cancel();
     }

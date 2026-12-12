@@ -53,21 +53,20 @@ const RENEW_BACKOFF_MS = 15 * 60_000
 const RENEW_BACKOFF_MAX_MS = 4 * 60 * 60_000
 
 const apiBase = () => ENDPOINTS.api
+const VERIFIED_MODEL = "intern-s2"
 
 /**
  * 模型请求的 fetch 包装：预检（超限本地拒、宿主可切换）→ 改写（补 detail、
  * 剥无效参数）→ 真发 → 错误翻译（端砚的图片错误宿主读不对，见 preflight.mjs）。
- * 只认 chat/completions 和 models 两个端点；别的原样透传。
+ * LoongPass exposes only the verified chat model. No direct passthrough.
  */
-function chatFetch(log = () => {}, apiKey = "") {
+function chatFetch(log = () => {}) {
   const upstream = (...args) => globalThis.fetch(...args)
   return async (input, init = {}) => {
     const url = typeof input === "string" ? input : input?.url ?? ""
-    const method = (init.method ?? (typeof input === "object" ? input?.method : undefined) ?? "GET").toUpperCase()
-    // 决策（System One）：magpie 把决策请求发到 {baseURL}/systemone，由 lib/decision.mjs 转给端砚。
-    if (url.endsWith("/systemone") && method === "POST") return systemOneFetch(input, init, apiKey)
-    const isChat = url.includes("/chat/completions") && method === "POST"
-    if (!isChat) return upstream(input, init)
+    const method = (init.method ?? input?.method ?? "GET").toUpperCase()
+    if (url !== apiBase() + "/chat/completions" || method !== "POST") throw new Error("Unsupported InkStone endpoint")
+    init = { ...init, redirect: "error" }
     // N2: a Request whose body is not JSON is read (its stream is consumed by
     // text()) and must be handed back, or upstream(input, init) sends a spent
     // body. A plain string/ArrayBuffer body needs no such thing.
@@ -86,6 +85,7 @@ function chatFetch(log = () => {}, apiKey = "") {
       // ...init 在后：调用方显式给的设置仍然优先。
       init = { method: input.method, headers: input.headers, signal: input.signal, ...init }
     }
+    if (!text) throw new Error("Expected a chat request")
     if (text) {
       // 解析一次，预检与改写共用同一个对象（近 40MB 的 body 解析两遍是浪费）
       let body
@@ -94,6 +94,7 @@ function chatFetch(log = () => {}, apiKey = "") {
       } catch {
         body = null
       }
+      if (body?.model !== VERIFIED_MODEL) throw new Error("Unsupported InkStone model")
       if (body) {
         // ①预检：超限不发请求，直接给宿主认得的"换下家"形状。
         const refusal = precheckImages(body)
@@ -454,10 +455,7 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {}) 
   }
 
   const declareModels = () => {
-    const declared = {}
-    for (const [id, m] of Object.entries(bootModels())) declared[id] = m
-    declared[DECISION_MODEL_ID] = decisionModel()
-    return declared
+    return { [VERIFIED_MODEL]: bootModels()[VERIFIED_MODEL] }
   }
 
   /**
@@ -537,30 +535,28 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {}) 
 
 
 
-  return {
+  const plugin = {
     config: async (cfg) => {
       cfg.provider ??= {}
       const p = (cfg.provider[PROVIDER_ID] ??= {})
       p.name ??= NAME
       p.npm ??= NPM
       p.api ??= apiBase()
-      p.decide = true
-      p.models = { ...declareModels(), ...(p.models ?? {}) }
+      p.models = declareModels()
     },
 
     provider: {
       id: PROVIDER_ID,
 
       async models(provider, { auth } = {}) {
-        const declared =
-          provider?.models && Object.keys(provider.models).length > 0 ? provider.models : declareModels()
+        const declared = declareModels()
         if (!auth) return declared
         const key = apiKeyOf(auth)
         if (!key) return {}
         try {
           const rows = await catalog.forKey(key)
-          if (!rows.length) return {}
-          return { ...Object.fromEntries(rows.map((r) => [r.id, r.model])), [DECISION_MODEL_ID]: decisionModel() }
+          const match = rows.find(r => r.id === VERIFIED_MODEL)
+          return match ? { [VERIFIED_MODEL]: match.model } : {}
         } catch (e) {
           // A refused key calls nothing; a failed read keeps the known set.
           if (e?.refused || e?.status === 401 || e?.status === 403) return {}
@@ -681,12 +677,12 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {}) 
         },
         {
           type: "api",
-          label: "API key only (models, no ink-credit card)",
+          label: "端砚 API Key",
           prompts: [
             {
               type: "password",
               key: "apiKey",
-              message: "TokenPlan API key (console → 科研模型 → API Key)",
+              message: "端砚控制台 → 科研模型 → API Key。墨点余额请在控制台查看。",
               placeholder: "sk-...",
               validate: (v) => (normalizeApiKey(v) ? undefined : "API key is required"),
             },
@@ -695,10 +691,10 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {}) 
             const key = normalizeApiKey(inputs?.apiKey)
             if (!key) return { type: "failed", error: "API key is required" }
             try {
-              await probeApiKey(key)
-            } catch (e) {
-              if (e?.status === 401 || e?.status === 403) return { type: "failed", error: cleanDetail(e.message) }
-              log("warn", `inkstone: API key probe did not finish (${e?.message ?? e})`)
+              const rows = await catalog.forKey(key)
+              if (!rows.some(r => r.id === VERIFIED_MODEL)) return { type: "failed", error: "未开放 intern-s2。" }
+            } catch {
+              return { type: "failed", error: "无法读取端砚模型，请检查 API Key 或稍后重试。" }
             }
             return {
               type: "success",
@@ -784,7 +780,7 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {}) 
         const auth = await getAuth()
         const key = apiKeyOf(auth)
         if (!key) return {}
-        return { baseURL: apiBase(), apiKey: key, fetch: chatFetch(log, key) }
+        return { baseURL: apiBase(), apiKey: key, fetch: chatFetch(log) }
       },
 
       /**
@@ -818,10 +814,18 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {}) 
       async usage(getAuth) {
         const auth = await getAuth()
         if (!auth) return { error: "not signed in" }
+        if (!uaaTokenOf(auth)) return { plan: "墨点余额见端砚控制台", windows: [] }
         return await readQuota(getAuth, auth)
       },
     },
   }
+  // An API key cannot claim rewards. Do not offer browser key creation,
+  // key pruning or collection of a console session in this distribution.
+  const auth = plugin.auth
+  auth.methods = auth.methods.filter(m => m.type === "api" && m.prompts?.length === 1 && m.prompts[0].key === "apiKey")
+  delete auth.options
+  delete auth.checkin
+  return plugin
 }
 
 /** Tests point ENDPOINTS at a local fake and replace the browser. */
@@ -830,4 +834,3 @@ export const _internal = {
   PROVIDER_ID,
   NPM,
 }
-

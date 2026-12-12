@@ -1,6 +1,6 @@
 # Native Magpie runtime
 
-`upstream.lock.json` is the source/version owner. It pins the Magpie host, five upstream provider packages and Bun archives together. `PluginInstallation`
+`upstream.lock.json` is the source/version owner. It pins the Magpie host, the upstream provider packages and Bun archives together. `PluginInstallation`
 verifies the packaged files and installs an immutable tree; `launcher.mjs` owns
 the exclusive OS lease for native plugin-auth. Credentials are never written by
 the Dart UI, the model bridge, or a second supplier adapter.
@@ -72,6 +72,8 @@ component; they are not duplicated as client or Dart protocol workarounds.
 | Patch | Purpose and removal condition |
 | --- | --- |
 | `account-profile.patch` | Read the selected MiniMax, WorkBuddy, TRAE or ZCode profile and return contact fields only for the matching UID. BigModel sign-in also retains the masked phone from its customer profile when its customer ID matches the OAuth link. Retire when the pinned host and providers supply that hook. |
+| `workers-ai-allowance.patch` | Restrict requests to the confirmed Workers Free account and verified Llama IDs. Report the UTC daily allowance from analytics. Keep numeric text deltas and text-only tool turns valid. Retire when upstream provides equivalent plan checks, usage and wire compatibility. |
+| `inkstone-chat.patch` | Expose only existing API keys and the authorized intern-s2 chat route. No browser session, key management or reward hook. Retire when upstream exposes this scope without console access. |
 | `personal-plan-hours.patch` | Carry the local application's spending deadline through each ZCode model request. Refuse new POSTs to the published BigModel and Z.ai Anthropic Coding Plan endpoints after the cutoff, including delayed sends. Review the endpoint match when updating the pinned provider. |
 | `browser-authorization-timeout.patch` | The desktop passes its browser sign-in deadline to MiniMax, TRAE, WorkBuddy and ZCode. The host forwards MiniMax's effective device code expiry so a user can request a fresh code if verification takes longer. Retire when the pinned host and providers support the same wait policy and expiry information. |
 | `plugin-identity.patch` | Persist verified Loomy UID and region/profile-qualified ZCode identity and region-scoped Start Plan slots shared by the same regional UID across profiles/devices. Remove when upstream preserves those identities under same-name accounts. |

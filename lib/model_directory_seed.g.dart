@@ -1,7 +1,7 @@
 // Generated from the signed website directory by tool/import_model_directory.dart.
 const bundledModelDirectoryJson = r'''{
   "schemaVersion": 1,
-  "revision": 9,
+  "revision": 10,
   "publishers": {
     "deepseek": {
       "source": "https://api-docs.deepseek.com/quick_start/pricing/",
@@ -204,12 +204,6 @@ const bundledModelDirectoryJson = r'''{
       "source": "https://discovery.intern-ai.org.cn/token-plan/home?dockey=04-model-limits-and-pricing.md&tabIndex=3",
       "models": [
         "intern-s2"
-      ]
-    },
-    "scnet": {
-      "source": "https://www.scnet.cn/ui/console/index.html#/llm/models",
-      "models": [
-        "SCNet-Max"
       ]
     }
   },

@@ -62,6 +62,13 @@ PluginCreditBalance? pluginCreditBalance(String provider, Map? usage) {
   if (balance != null && usage['unit'] is String && usage['unit'] != '')
     return PluginCreditBalance(balance, usage['unit']);
 
+  if (provider == 'cloudflare-workers-ai') {
+    final windows = (usage['windows'] as List? ?? const [])
+        .whereType<Map>()
+        .where((w) => w['aside'] != true && w['unit'] == 'neurons');
+    return windows.length == 1 ? pluginWindowBalance(windows.single) : null;
+  }
+
   if (provider == 'loomy') {
     final windows = (usage['windows'] as List? ?? const []).whereType<Map>();
     final totals = windows.where(

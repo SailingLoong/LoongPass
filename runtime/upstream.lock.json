@@ -31,7 +31,8 @@
     "patches/credit-ledger.patch",
     "patches/account-profile.patch",
     "patches/personal-plan-hours.patch",
-    "patches/workers-ai-allowance.patch"
+    "patches/workers-ai-allowance.patch",
+    "patches/inkstone-chat.patch"
   ],
   "sources": {
     "magpie": {
@@ -354,7 +355,7 @@
       "source": "plugins",
       "path": "packages/cloudflare-workers-ai/src/index.mjs",
       "target": "vendor/plugins/cloudflare-workers-ai/src/index.mjs",
-      "sha256": "b70d1976cb02214fba8e3aba718c1ce9193c7e037275cb8b8f2b689ff5c75c68",
+      "sha256": "4ba6d350df46536d9e399c5df661b1dc315c787a91ed7c1c714f5364b6f9a999",
       "upstreamSha256": "d7912700b43d0fc5f502f2cf0c8dc66bd1edbcea100a7bf0c9c560ed05eba1fc"
     },
     {
@@ -391,7 +392,8 @@
       "source": "plugins",
       "path": "packages/inkstone/index.mjs",
       "target": "vendor/plugins/inkstone/index.mjs",
-      "sha256": "243193c0d40dc74438b0b35f47e3aab6436b97013d13c45be736137d5f678c65"
+      "sha256": "6a604e32960528af548bdccddfd6d615b3e89aad8e40f58c884ef7f8e9c8276c",
+      "upstreamSha256": "243193c0d40dc74438b0b35f47e3aab6436b97013d13c45be736137d5f678c65"
     },
     {
       "source": "plugins",
@@ -502,6 +504,7 @@
     "patches/app-model-plan-availability.patch",
     "source-patches/browser-authorization-timeout.patch",
     "patches/personal-plan-hours.patch",
-    "patches/workers-ai-allowance.patch"
+    "patches/workers-ai-allowance.patch",
+    "patches/inkstone-chat.patch"
   ]
 }

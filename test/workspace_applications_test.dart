@@ -165,12 +165,11 @@ void main() {
     tester,
   ) async {
     await render(tester, 830);
-    await tester.tap(find.text('全部应用（10）'));
+    await tester.tap(find.text('全部应用（9）'));
     await tester.pumpAndSettle();
     for (final entry in {
       'cloudflare': 'Workers AI',
       'inkstone': '端砚',
-      'scnet': '超算互联网',
     }.entries) {
       await tester.enterText(find.byType(EditableText), entry.value);
       await tester.pumpAndSettle();
@@ -179,11 +178,7 @@ void main() {
       await tester.tap(within(entry.key, '添加首个账号'));
       await tester.pumpAndSettle();
     }
-    expect(actions, [
-      ManagedApp.cloudflare,
-      ManagedApp.inkstone,
-      ManagedApp.scnet,
-    ]);
+    expect(actions, [ManagedApp.cloudflare, ManagedApp.inkstone]);
     expect(app.accounts.refreshes, 0);
     expect(tester.takeException(), isNull);
   });
@@ -199,7 +194,7 @@ void main() {
       expect(find.text('添加账号'), findsOneWidget);
       await tester.tap(find.byKey(const Key('application-add-minimaxCn')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('全部应用（10）'));
+      await tester.tap(find.text('全部应用（9）'));
       await tester.pumpAndSettle();
       await tester.tap(within('loomy', '添加首个账号'));
       await tester.pumpAndSettle();

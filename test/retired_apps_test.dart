@@ -24,7 +24,6 @@ void main() {
         'zcode',
         'cloudflare',
         'inkstone',
-        'scnet',
       ]),
     );
     expect(
