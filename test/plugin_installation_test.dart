@@ -19,7 +19,7 @@ void main() {
       );
       final packages = installation.manifest['packages'] as List;
       expect(packages.map((p) => p['name']), unorderedEquals([
-        'workbuddy', 'minimax', 'trae', 'loomy', 'zcode',
+        'workbuddy', 'minimax', 'trae', 'loomy', 'zcode', 'inkstone', 'cloudflare-workers-ai',
       ]));
       expect(
         installation.plugins.map((plugin) => plugin['spec']),

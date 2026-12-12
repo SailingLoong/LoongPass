@@ -76,6 +76,16 @@
       "name": "zcode",
       "spec": "@magpie-community/opencode-zcode-auth@0.1.80",
       "target": "vendor/plugins/zcode"
+    },
+    {
+      "name": "cloudflare-workers-ai",
+      "spec": "@magpie-community/opencode-cloudflare-workers-ai-auth@0.0.8",
+      "target": "vendor/plugins/cloudflare-workers-ai"
+    },
+    {
+      "name": "inkstone",
+      "spec": "@magpie-community/opencode-inkstone-auth@0.1.13",
+      "target": "vendor/plugins/inkstone"
     }
   ],
   "files": [
@@ -314,6 +324,150 @@
       "path": "packages/minimax/native.mjs",
       "target": "vendor/plugins/minimax/native.mjs",
       "sha256": "571aabba7bc4559229bcab09dc53494696406b993ccabaedb07e4a72fd98419e"
+    },
+    {
+      "source": "plugins",
+      "path": "packages/cloudflare-workers-ai/package.json",
+      "target": "vendor/plugins/cloudflare-workers-ai/package.json",
+      "sha256": "cfc4517f3518ec2e652ec17a7a680acc12eb4a9bea798cf571b7ad5f56d7f1bb"
+    },
+    {
+      "source": "plugins",
+      "path": "packages/cloudflare-workers-ai/index.mjs",
+      "target": "vendor/plugins/cloudflare-workers-ai/index.mjs",
+      "sha256": "214ab4817349376408a45b0d1ab7ebf23d1baac7bd86977befc267385e55ca11"
+    },
+    {
+      "source": "plugins",
+      "path": "packages/cloudflare-workers-ai/opencode.mjs",
+      "target": "vendor/plugins/cloudflare-workers-ai/opencode.mjs",
+      "sha256": "44c5bc3835c6b460abd850ec8246cf23d2de8ff47c5736c2625ab6affa0ebb34"
+    },
+    {
+      "source": "plugins",
+      "path": "packages/cloudflare-workers-ai/opencode2.mjs",
+      "target": "vendor/plugins/cloudflare-workers-ai/opencode2.mjs",
+      "sha256": "e2cd50b76efa234e5176523ad191d222ad92ef98acbf7f7add7261f5d4794459"
+    },
+    {
+      "source": "plugins",
+      "path": "packages/cloudflare-workers-ai/src/index.mjs",
+      "target": "vendor/plugins/cloudflare-workers-ai/src/index.mjs",
+      "sha256": "d7912700b43d0fc5f502f2cf0c8dc66bd1edbcea100a7bf0c9c560ed05eba1fc"
+    },
+    {
+      "source": "plugins",
+      "path": "packages/cloudflare-workers-ai/README.md",
+      "target": "vendor/plugins/cloudflare-workers-ai/README.md",
+      "sha256": "b9540d77e0dcf79557029e307973bf5e43a519cdf39a33422e8faae7339fbb72"
+    },
+    {
+      "source": "plugins",
+      "path": "packages/cloudflare-workers-ai/README.zh-CN.md",
+      "target": "vendor/plugins/cloudflare-workers-ai/README.zh-CN.md",
+      "sha256": "ba91328004be1d4996dce825f1c1ce3dfae5dcd276fc383ab74fb23188d279f4"
+    },
+    {
+      "source": "plugins",
+      "path": "packages/cloudflare-workers-ai/README.ja.md",
+      "target": "vendor/plugins/cloudflare-workers-ai/README.ja.md",
+      "sha256": "2389309139fd5c41d928df372d9c1b9cbeae91252b1fa53d575728fbfb6af4b2"
+    },
+    {
+      "source": "plugins",
+      "path": "packages/cloudflare-workers-ai/LICENSE",
+      "target": "vendor/plugins/cloudflare-workers-ai/LICENSE",
+      "sha256": "b2e20d6ef6e952b2f45558717556481d3cd1a9b399f214680d063d3325d831a4"
+    },
+    {
+      "source": "plugins",
+      "path": "packages/inkstone/package.json",
+      "target": "vendor/plugins/inkstone/package.json",
+      "sha256": "8dc3c174c0b1d1f82cb42feae179400c5d06e6f80de5f8d46df7a2d482462ea4"
+    },
+    {
+      "source": "plugins",
+      "path": "packages/inkstone/index.mjs",
+      "target": "vendor/plugins/inkstone/index.mjs",
+      "sha256": "243193c0d40dc74438b0b35f47e3aab6436b97013d13c45be736137d5f678c65"
+    },
+    {
+      "source": "plugins",
+      "path": "packages/inkstone/opencode.mjs",
+      "target": "vendor/plugins/inkstone/opencode.mjs",
+      "sha256": "9b5244416f079f8fdbea9c8e30d8971d56c359a07b1ce46294b7d4a3884e3acc"
+    },
+    {
+      "source": "plugins",
+      "path": "packages/inkstone/opencode2.mjs",
+      "target": "vendor/plugins/inkstone/opencode2.mjs",
+      "sha256": "e2cd50b76efa234e5176523ad191d222ad92ef98acbf7f7add7261f5d4794459"
+    },
+    {
+      "source": "plugins",
+      "path": "packages/inkstone/lib/browser.mjs",
+      "target": "vendor/plugins/inkstone/lib/browser.mjs",
+      "sha256": "06c2c4537e6d14441da6a87147b1b87e7e79933e34398b52c59b5f708f3818f3"
+    },
+    {
+      "source": "plugins",
+      "path": "packages/inkstone/lib/cookieProbe.mjs",
+      "target": "vendor/plugins/inkstone/lib/cookieProbe.mjs",
+      "sha256": "6739a2c338f7a9abea0225f9cde6a0639800ef1c26491d5d1a910cf5e237af77"
+    },
+    {
+      "source": "plugins",
+      "path": "packages/inkstone/lib/decision.mjs",
+      "target": "vendor/plugins/inkstone/lib/decision.mjs",
+      "sha256": "64d5a02a74ce173eb46494f349e9438a41e9d59b52d836c95d681899c3675d48"
+    },
+    {
+      "source": "plugins",
+      "path": "packages/inkstone/lib/keys.mjs",
+      "target": "vendor/plugins/inkstone/lib/keys.mjs",
+      "sha256": "00a5410c3309e3138dda2b27b6fc7fedec4d298ce5c44e6b5bd83d399a9c1735"
+    },
+    {
+      "source": "plugins",
+      "path": "packages/inkstone/lib/models.mjs",
+      "target": "vendor/plugins/inkstone/lib/models.mjs",
+      "sha256": "406bea0c581cbc556affb2d5fcc96eeaefe69723ad2474eacccb64c5e6785ac1"
+    },
+    {
+      "source": "plugins",
+      "path": "packages/inkstone/lib/preflight.mjs",
+      "target": "vendor/plugins/inkstone/lib/preflight.mjs",
+      "sha256": "7a6ee22c9f48d4071511797a53ef60aa583bd673264a4c0e484c27155b4e2056"
+    },
+    {
+      "source": "plugins",
+      "path": "packages/inkstone/lib/protocol.mjs",
+      "target": "vendor/plugins/inkstone/lib/protocol.mjs",
+      "sha256": "558bf8e0401d22bd4db50231653ce1398a7088e0267fd401f3a7254884e190b4"
+    },
+    {
+      "source": "plugins",
+      "path": "packages/inkstone/lib/quota.mjs",
+      "target": "vendor/plugins/inkstone/lib/quota.mjs",
+      "sha256": "ff5af2e04e18eb0a574225ee86867a74bde83b0f481d73ed8ef243f677772f43"
+    },
+    {
+      "source": "plugins",
+      "path": "packages/inkstone/icon.svg",
+      "target": "vendor/plugins/inkstone/icon.svg",
+      "sha256": "944ddd9a0eb9f006fcf686032fa9343a4a6237ac9919b987cd5d2a487868ffce"
+    },
+    {
+      "source": "plugins",
+      "path": "packages/inkstone/LICENSE",
+      "target": "vendor/plugins/inkstone/LICENSE",
+      "sha256": "5e8730b694ba31696dd68d693f8bf5e2c75f7e40fd5f6fbc3f067cf9490b24fb"
+    },
+    {
+      "source": "plugins",
+      "path": "packages/inkstone/README.md",
+      "target": "vendor/plugins/inkstone/README.md",
+      "sha256": "4ccdbd02ceee9b746f53dea66aaf48a32f176041fb8a9a6469272cb75b00406b"
     }
   ],
   "patches": [

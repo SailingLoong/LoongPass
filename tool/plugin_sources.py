@@ -70,10 +70,18 @@ def verify(root):
                 raise ValueError('Invalid local package directory')
             owned = set(manifest['localFiles'])
         for path in ['package.json', *meta['files']]:
-            if not (directory / path).is_file():
-                raise ValueError('Missing package file: ' + path)
-            if (directory / path).relative_to(runtime).as_posix() not in owned:
-                raise ValueError('Unverified package file: ' + path)
+            item = directory / path
+            if not item.resolve().is_relative_to(directory.resolve()) or item.is_symlink():
+                raise ValueError('Invalid package path: ' + path)
+            files = [item] if not item.is_dir() else [
+                f for f in item.rglob('*') if not f.is_dir() or f.is_symlink()]
+            if not files:
+                raise ValueError('Missing package contents: ' + path)
+            for file in files:
+                if not file.is_file() or file.is_symlink():
+                    raise ValueError('Missing package file: ' + path)
+                if file.relative_to(runtime).as_posix() not in owned:
+                    raise ValueError('Unverified package file: ' + file.relative_to(directory).as_posix())
     assets = re.findall(r'^    - (.+)$', (root / 'pubspec.yaml').read_text(encoding='utf-8'), re.M)
     for path in [runtime / 'upstream.lock.json',
                  *[runtime / p['target'] for p in manifest['files']],
