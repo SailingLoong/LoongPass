@@ -3,7 +3,6 @@ import 'package:forui/forui.dart';
 
 import 'credit_amount.dart';
 import 'managed_app.dart';
-import 'model_plan_quota.dart';
 import 'plugin_accounts.dart';
 import 'plugin_credit_balance.dart';
 import 'plugin_model_catalog.dart';
@@ -32,7 +31,9 @@ String _remaining(PluginModelBinding binding) {
     final amount = pluginWindowRemaining(window);
     final name = windows.length > 1 ? '${window['name'] ?? '额度'} ' : '';
     if (amount != null) {
-      values.add('$name${accountPoints(amount)} ${pluginWindowBalance(window)?.unit ?? '单位未知'}');
+      values.add(
+        '$name${accountPoints(amount)} ${pluginWindowBalance(window)?.unit ?? '单位未知'}',
+      );
     } else if (window['used'] is num) {
       values.add('${name}已用 ${accountPoints(window['used'] as num)}%');
     }
@@ -79,28 +80,32 @@ class PluginModelAccounts extends StatefulWidget {
 class _PluginModelAccountsState extends State<PluginModelAccounts> {
   final _expanded = <String>{};
   // Keep source rows stable as availability changes.
-  late final _accountOrder = _sourceKeys;
-  Iterable<PluginModelBinding> get _bindings => widget.plan == null
-      ? widget.model.bindings
-      : modelPlans(widget.model)[widget.plan] ?? const [];
-  Set<String> get _sourceKeys => {
-    for (final binding in _bindings) binding.account.key,
-  };
+  final _accountOrder = <String>{};
+  late Map<String, List<PluginModelBinding>> _byAccount;
+  @override
+  void initState() {
+    super.initState();
+    _index();
+  }
+
+  void _index() {
+    _byAccount = widget.model.accountsForPlan(widget.plan);
+    _accountOrder
+      ..retainAll(_byAccount.keys)
+      ..addAll(_byAccount.keys);
+    _expanded.retainAll(_accountOrder);
+  }
 
   @override
   void didUpdateWidget(PluginModelAccounts oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final keys = _sourceKeys;
-    _accountOrder
-      ..retainAll(keys)
-      ..addAll(keys);
-    _expanded.retainAll(keys);
+    if (oldWidget.model != widget.model || oldWidget.plan != widget.plan)
+      _index();
   }
 
   @override
   Widget build(BuildContext context) => WorkspaceList([
-    for (final key in _accountOrder)
-      _account(context, _bindings.where((b) => b.account.key == key).toList()),
+    for (final key in _accountOrder) _account(context, _byAccount[key]!),
     if (widget.plan == null)
       for (final account in widget.model.planRestrictedAccounts)
         WorkspaceRow(

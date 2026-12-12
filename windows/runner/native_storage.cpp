@@ -7,6 +7,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <condition_variable>
+#include <deque>
+#include <thread>
 #include <cstdint>
 #include <limits>
 #include <map>
@@ -499,21 +502,39 @@ std::filesystem::path ApplicationDataRoot() {
   return application.root();
 }
 
-bool HandleStorageCall(const Call& call,
-                       std::unique_ptr<Result>& result) {
-  const auto& method = call.method_name();
+namespace {
+constexpr UINT kStorageCompletion = WM_APP + 233;
+enum class StorageKind { document, vault, journal };
+
+std::optional<StorageKind> StorageMethod(const std::string& method) {
   static const std::set<std::string> documents = {
       "readAccountDocument", "writeAccountDocument", "privateAccountDirectory"};
   static const std::set<std::string> vault = {
       "listWorkBuddyVaultKeys", "readWorkBuddyVault",
       "compareExchangeWorkBuddyVault"};
-  const bool is_vault = vault.count(method) != 0;
-  const bool is_journal = method == "prepareWorkBuddyJournal" || method == "syncWorkBuddyJournal";
-  const bool is_document = documents.count(method) != 0;
-  if (!is_vault && !is_journal && !is_document) return false;
+  if (documents.count(method)) return StorageKind::document;
+  if (vault.count(method)) return StorageKind::vault;
+  if (method == "prepareWorkBuddyJournal" || method == "syncWorkBuddyJournal")
+    return StorageKind::journal;
+  return std::nullopt;
+}
+
+struct StorageTask {
+  StorageKind kind;
+  std::string method;
+  Value arguments;
+  std::unique_ptr<Result> result;
+  Value response;
+  std::string error;
+};
+
+void ExecuteStorage(StorageTask& task) {
+  const auto& method = task.method;
+  const bool is_document = task.kind == StorageKind::document;
+  const bool is_vault = task.kind == StorageKind::vault;
   try {
     std::lock_guard<std::mutex> guard(storage_mutex);
-    auto args = Decode(call.arguments());
+    auto args = Decode(&task.arguments);
     if (args.is_null()) args = Json::object();
     Require(args.is_object());
     Json reply;
@@ -525,8 +546,8 @@ bool HandleStorageCall(const Call& call,
       if (method != "listWorkBuddyVaultKeys" &&
           (!args.contains("key") || !args.at("key").is_string() ||
            !VaultKey(args.at("key").get<std::string>()))) {
-        result->Error("InvalidVaultArguments");
-        return true;
+        task.error = "InvalidVaultArguments";
+        return;
       }
       reply = VaultOperation(Store("WorkBuddy"), method, args);
     } else if (method == "prepareWorkBuddyJournal") {
@@ -538,11 +559,83 @@ bool HandleStorageCall(const Call& call,
       Require(workbuddy_journal_prepared);
       Store("WorkBuddy").FlushJournal();
     }
-    result->Success(Encode(reply));
+    task.response = Encode(reply);
   } catch (...) {
-    result->Error(is_vault ? "WorkBuddyVaultUnavailable" :
-                  is_journal ? "NativeJournalUnavailable" : "storage_unavailable");
+    task.error = is_vault ? "WorkBuddyVaultUnavailable" :
+                 is_document ? "storage_unavailable" : "NativeJournalUnavailable";
   }
+}
+}  // namespace
+
+struct StorageQueue::State {
+  explicit State(HWND target) : window(target), worker([this] { Run(); }) {}
+  ~State() {
+    {
+      std::lock_guard<std::mutex> guard(mutex);
+      stopping = true;
+    }
+    wake.notify_one();
+    worker.join();
+    Drain();
+  }
+
+  void Run() {
+    while (true) {
+      std::unique_lock<std::mutex> lock(mutex);
+      wake.wait(lock, [this] { return stopping || !pending.empty(); });
+      if (pending.empty()) return;
+      auto task = std::move(pending.front());
+      pending.pop_front();
+      lock.unlock();
+      ExecuteStorage(task);  // Never hold the queue lock during disk I/O.
+      task.arguments = Value();
+      lock.lock();
+      completed.push_back(std::move(task));
+      lock.unlock();
+      PostMessageW(window, kStorageCompletion, 0, 0);
+    }
+  }
+
+  void Drain() {
+    std::deque<StorageTask> ready;
+    {
+      std::lock_guard<std::mutex> guard(mutex);
+      ready.swap(completed);
+    }
+    for (auto& task : ready) {
+      if (task.error.empty()) task.result->Success(task.response);
+      else task.result->Error(task.error);
+    }
+  }
+
+  HWND window;
+  bool stopping = false;
+  std::mutex mutex;
+  std::condition_variable wake;
+  std::deque<StorageTask> pending, completed;
+  std::thread worker;
+};
+
+StorageQueue::StorageQueue(HWND window) : state_(std::make_unique<State>(window)) {}
+StorageQueue::~StorageQueue() = default;
+
+bool StorageQueue::Handle(const Call& call, std::unique_ptr<Result>& result) {
+  const auto kind = StorageMethod(call.method_name());
+  if (!kind) return false;
+  StorageTask task{*kind, call.method_name(),
+                   call.arguments() ? *call.arguments() : Value(),
+                   std::move(result), Value(), {}};
+  {
+    std::lock_guard<std::mutex> guard(state_->mutex);
+    state_->pending.push_back(std::move(task));
+  }
+  state_->wake.notify_one();
+  return true;
+}
+
+bool StorageQueue::HandleMessage(UINT message) {
+  if (message != kStorageCompletion) return false;
+  state_->Drain();
   return true;
 }
 }  // namespace loongpass

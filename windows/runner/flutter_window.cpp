@@ -3,7 +3,6 @@
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
-#include "native_storage.h"
 #include <flutter/standard_method_codec.h>
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
@@ -27,6 +26,7 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  storage_ = std::make_unique<loongpass::StorageQueue>(GetHandle());
   authorization_ = std::make_unique<loongpass::NativeAuthorization>(GetHandle());
   codex_accounts_ = std::make_unique<loongpass::codex::Accounts>(GetHandle());
   updater_ = std::make_unique<loongpass::NativeUpdater>(GetHandle(), flutter_controller_->engine()->messenger());
@@ -35,7 +35,7 @@ bool FlutterWindow::OnCreate() {
       &flutter::StandardMethodCodec::GetInstance());
   files_channel_->SetMethodCallHandler([this](
       const loongpass::Call& call, std::unique_ptr<loongpass::Result> result) {
-    if (loongpass::HandleStorageCall(call, result)) return;
+    if (storage_->Handle(call, result)) return;
     if (codex_accounts_->Handle(call, result)) return;
     if (authorization_->Handle(call, result)) return;
     result->NotImplemented();
@@ -55,6 +55,8 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  if (files_channel_) files_channel_->SetMethodCallHandler(nullptr);
+  storage_.reset();
   codex_accounts_.reset();
   updater_.reset();
   authorization_.reset();
@@ -86,6 +88,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       break;
   }
 
+  if (storage_ && storage_->HandleMessage(message)) return 0;
   if (updater_ && updater_->HandleMessage(message, wparam)) return 0;
   if (codex_accounts_ && codex_accounts_->HandleMessage(message)) return 0;
 

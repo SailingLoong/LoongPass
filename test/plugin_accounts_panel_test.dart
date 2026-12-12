@@ -772,9 +772,14 @@ void main() {
       expect(find.text('discovery'), findsOneWidget);
       expect(find.text('ineligible'), findsNothing);
       expect(find.text('not-a-reward-provider'), findsNothing);
+      // Off-screen rows are built as the user scrolls.
+      final list = find.descendant(
+        of: find.byType(WorkspaceActivityPage),
+        matching: find.byType(Scrollable),
+      ).first;
       for (final label in ['loomy-pending', 'expired', 'missing-uid']) {
         final item = find.text(label);
-        await tester.ensureVisible(item);
+        await tester.scrollUntilVisible(item, 180, scrollable: list);
         await tester.pumpAndSettle();
         await tester.tap(item);
         await tester.pumpAndSettle();
@@ -799,7 +804,7 @@ void main() {
       }
       expect(rewards.refreshes, 0);
       expect(rewards.claims, 0);
-      await tester.ensureVisible(find.text('核验结果'));
+      await tester.scrollUntilVisible(find.text('核验结果'), -180, scrollable: list);
       await tester.pumpAndSettle();
       await tester.tap(find.text('核验结果'));
       await tester.pump();

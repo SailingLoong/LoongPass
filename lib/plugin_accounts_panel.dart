@@ -1,3 +1,5 @@
+import 'applications_view_model.dart';
+
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
@@ -36,6 +38,8 @@ class PluginAccountsPanel extends StatefulWidget {
   const PluginAccountsPanel({
     super.key,
     required this.accounts,
+    this.directory,
+    this.managedApp,
     required this.rewards,
     required this.providerIds,
     required this.title,
@@ -56,6 +60,8 @@ class PluginAccountsPanel extends StatefulWidget {
     this.onAccountUsage,
   });
   final PluginAccounts accounts;
+  final ApplicationsViewModel? directory;
+  final ManagedApp? managedApp;
   final PluginRewards rewards;
   final Set<String> providerIds;
   final Map<String, String> accountModelStatus;
@@ -740,16 +746,20 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([widget.accounts, ?widget.loginBatch]),
+    listenable: Listenable.merge([
+      widget.directory ?? widget.accounts,
+      ?widget.loginBatch,
+    ]),
     builder: (context, _) {
-      final saved = widget.loginBatch?.current(widget.accounts.accounts) ?? [];
+      final source = widget.directory?.accounts ?? widget.accounts.accounts;
+      final saved = widget.loginBatch?.current(source) ?? [];
       final selected = saved.singleOrNull;
       final settings =
           widget.workspaceHeader &&
           ApplicationAccountSelection.settingsOf(context);
-      final rows = widget.accounts.accounts
-          .where((a) => widget.providerIds.contains(a.provider))
-          .toList();
+      final rows =
+          _snapshot?.members ??
+          source.where((a) => widget.providerIds.contains(a.provider)).toList();
       final plans = {for (final account in rows) ...account.plans};
       final plan = plans.length == 1
           ? plans.single
@@ -863,52 +873,39 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
       );
     },
   );
+  ApplicationSnapshot? get _snapshot =>
+      widget.managedApp == null ? null : widget.directory?[widget.managedApp!];
+
   AccountTableEntry _entry(PluginAccount a, List<PluginAccount> rows) {
     final planNames = a.plans
         .map((p) => p.name)
         .whereType<String>()
         .join(' · ');
-    final batches = a.creditExpiryBatches;
+    final row =
+        widget.directory?.rows[a.registration] ??
+        AccountRowSnapshot(
+          a,
+          DateTime.now(),
+          widget.modelCatalog,
+          widget.models,
+        );
+    final batches = row.batches;
     final next = nextPluginCreditExpiry(batches);
     final expiryBatches = [
       for (final batch in batches)
         (at: batch.at.toLocal(), amount: _formatBalance(batch.amount)),
     ];
     final expiryObservation = _expiryObservation(a);
-    final receipts = pluginClaimReceipts(a).toList(growable: false);
+    final receipts = row.receipts;
     final receipt = receipts.firstOrNull;
     final binding = _bindingOptions(a, rows);
-    final now = DateTime.now();
     final batchModels = {
-      for (var i = 0; i < batches.length; i++)
-        expiryBatches[i]: batchModelOptions(
-          widget.modelCatalog,
-          a,
-          batches[i],
-          batches,
-          now,
-        ),
+      for (var i = 0; i < batches.length; i++) expiryBatches[i]: row.options[i],
     };
     return AccountTableEntry(
       id: a.key,
       appId: ManagedApp.forProvider(a.provider)?.name,
-      applicationFields: applicationAccountFields(
-        a,
-        now: now,
-        availableModels: widget.modelCatalog.where(
-          (m) =>
-              m.official &&
-              m.bindings.any(
-                (b) => b.account.registration == a.registration && b.available,
-              ),
-        ),
-        giftOnly:
-            a.provider == 'zcode' &&
-            (widget.models?.giftOnlyForApp(a.provider) ?? false),
-        funding: a.provider == 'zcode'
-            ? accountFundsLabel(widget.models, giftOnly: a.zcodeGiftOnly)
-            : '',
-      ),
+      applicationFields: row.fields,
       label: a.label.isEmpty ? '身份未提供' : a.label,
       contactDetails: (
         name: a.nickname,
@@ -948,9 +945,9 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
           : _statusLabel(a),
       highlightStatus: _rewardState(a) == 'claimable',
       hasRewards: widget.rewards.supports(a) || _pending(a) || receipt != null,
-      actions: _actions(a, binding),
+      actions: Builder(builder: (_) => _actions(a, binding)),
       expiryDetails: expiryObservation,
-      details: _quotaDetails(a),
+      details: Builder(builder: (_) => _quotaDetails(a)),
       plan: planNames.isEmpty ? null : planNames,
       observedAt: a.balanceObservedAt,
       receipt: receipt,

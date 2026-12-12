@@ -1,3 +1,5 @@
+import 'workspace_visibility.dart';
+
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart' show SelectableText;
@@ -6,17 +8,15 @@ import 'operation_channel.dart';
 
 import 'account_workspace_registry.dart';
 import 'account_table_entry.dart' show accountDate, accountTime;
-import 'app_model_access.dart';
+import 'applications_view_model.dart';
 import 'invitation_settings.dart';
 import 'invitation_settings_panel.dart';
 import 'managed_app.dart';
 import 'model_access_controls.dart';
-import 'plugin_model_catalog.dart' show PluginModel, appModelAllowed;
 import 'plugin_model_service.dart';
 import 'plugin_rewards.dart';
 import 'reward_batch_action.dart';
 import 'application_account_table.dart';
-import 'application_quota.dart';
 import 'application_quota_view.dart';
 import 'codex_accounts.dart';
 import 'desktop_theme.dart';
@@ -33,7 +33,51 @@ enum ApplicationTab { accounts, models, settings }
 
 typedef OpenApplication = void Function(ManagedApp app, ApplicationTab tab);
 
-class WorkspaceApplications extends StatefulWidget {
+abstract class _ApplicationView extends StatefulWidget {
+  const _ApplicationView({
+    super.key,
+    this.viewModel,
+    this.rewards,
+    this.models,
+  });
+  final ApplicationsViewModel? viewModel;
+  final PluginRewards? rewards;
+  final PluginModelService? models;
+}
+
+abstract class _ApplicationState<T extends _ApplicationView> extends State<T> {
+  late ApplicationsViewModel vm;
+  void _bind() {
+    vm =
+        widget.viewModel ??
+        ApplicationsViewModel(widget.rewards, widget.models);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _bind();
+  }
+
+  @override
+  void didUpdateWidget(T oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.viewModel == widget.viewModel &&
+        oldWidget.rewards == widget.rewards &&
+        oldWidget.models == widget.models)
+      return;
+    if (oldWidget.viewModel == null) vm.dispose();
+    _bind();
+  }
+
+  @override
+  void dispose() {
+    if (widget.viewModel == null) vm.dispose();
+    super.dispose();
+  }
+}
+
+class WorkspaceApplications extends _ApplicationView {
   const WorkspaceApplications({
     super.key,
     required this.registry,
@@ -42,55 +86,43 @@ class WorkspaceApplications extends StatefulWidget {
     required this.addForApp,
     required this.openAccount,
     required this.allAccounts,
-    this.rewards,
-    this.models,
+    super.rewards,
+    super.models,
+    super.viewModel,
   });
   final AccountWorkspaceRegistry registry;
   final OpenApplication open;
   final VoidCallback add, allAccounts;
   final ValueChanged<ManagedApp> addForApp;
   final ValueChanged<PluginAccount> openAccount;
-  final PluginRewards? rewards;
-  final PluginModelService? models;
   @override
   State<WorkspaceApplications> createState() => _WorkspaceApplicationsState();
 }
 
-class _WorkspaceApplicationsState extends State<WorkspaceApplications> {
-  String query = '';
-  int? tab;
-  PluginAccounts? get owner =>
-      widget.rewards?.accounts ?? widget.models?.accounts;
-
+class _WorkspaceApplicationsState
+    extends _ApplicationState<WorkspaceApplications> {
+  final _query = ValueNotifier('');
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([widget.registry, widget.models, owner]),
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  int? tab;
+  @override
+  Widget build(BuildContext context) => WorkspaceBuilder(
+    listenable: Listenable.merge([widget.registry, vm]),
     builder: (context, _) {
       final apps =
           UiPreferencesScope.maybeOf(context)?.appOrder ?? ManagedApp.values;
-      final accounts = owner?.accounts ?? const <PluginAccount>[];
-      final history = owner?.expiryHistory ?? const [];
-      final now = DateTime.now();
-      final rules = widget.models?.routingSettings ?? const {};
-      final catalog = widget.models?.catalog ?? const <PluginModel>[];
-      final candidates = widget.rewards?.candidates ?? const <PluginAccount>[];
       final counts = {
         for (final app in apps)
-          app: app == ManagedApp.codex || owner == null
+          app: app == ManagedApp.codex || vm.owner == null
               ? widget.registry.entriesFor(app).length
-              : accounts
-                    .where((a) => app.nativeProviders.contains(a.provider))
-                    .length,
+              : vm[app].members.length,
       };
       final saved = apps.where((a) => counts[a]! > 0).toList();
       final selected = saved.isEmpty ? 1 : tab ?? 0;
-      final visible = (selected == 1 || query.isNotEmpty ? apps : saved)
-          .where(
-            (a) => '${a.label} ${a.region}'.toLowerCase().contains(
-              query.toLowerCase(),
-            ),
-          )
-          .toList();
       return WorkspacePage(
         title: '应用',
         action: WorkspaceAction('添加账号', widget.add, primary: true),
@@ -106,43 +138,48 @@ class _WorkspaceApplicationsState extends State<WorkspaceApplications> {
               Expanded(
                 child: WorkspaceSearchField(
                   '搜索应用或地区',
-                  (v) => setState(() => query = v.trim()),
+                  (v) => _query.value = v.trim().toLowerCase(),
                 ),
               ),
               WorkspaceAction('全部账号', widget.allAccounts, link: true),
             ],
           ),
           const SizedBox(height: 12),
-          if (visible.isEmpty)
-            const Text('没有找到匹配的应用。')
-          else
-            LayoutBuilder(
-              builder: (context, box) {
-                final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-                final wide = box.maxWidth >= 735 * scale;
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (wide) _headings(context),
-                    for (final app in visible)
-                      _row(
-                        context,
-                        app,
-                        wide: wide,
-                        count: counts[app]!,
-                        quota: ApplicationQuota(app, accounts, history, now),
-                        catalog: catalog,
-                        rules: rules,
-                        scope: {
-                          for (final a in candidates)
-                            if (app.nativeProviders.contains(a.provider))
-                              a.registration,
-                        },
-                      ),
-                  ],
-                );
-              },
-            ),
+          LayoutBuilder(
+            builder: (context, box) {
+              final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+              final wide = box.maxWidth >= 735 * scale;
+              final rows = {
+                for (final app in apps)
+                  app: _row(context, app, wide: wide, count: counts[app]!),
+              };
+              return ValueListenableBuilder(
+                valueListenable: _query,
+                builder: (ctx, q, _) {
+                  final visible = vm.filter(
+                    apps,
+                    saved: saved,
+                    all: selected == 1,
+                    query: q,
+                  );
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (visible.isEmpty)
+                        const Text('没有找到匹配的应用。')
+                      else if (wide)
+                        _headings(ctx),
+                      for (final app in apps)
+                        Offstage(
+                          offstage: !visible.contains(app),
+                          child: rows[app],
+                        ),
+                    ],
+                  );
+                },
+              );
+            },
+          ),
         ],
       );
     },
@@ -190,11 +227,9 @@ class _WorkspaceApplicationsState extends State<WorkspaceApplications> {
     ManagedApp app, {
     required bool wide,
     required int count,
-    required ApplicationQuota quota,
-    required List<PluginModel> catalog,
-    required Map rules,
-    required Set<AccountRegistration> scope,
   }) {
+    final snapshot = vm[app];
+    final quota = snapshot.quota;
     final members = widget.registry.entriesFor(app);
     final colors = context.theme.colors;
     final body = context.theme.typography.body;
@@ -236,21 +271,6 @@ class _WorkspaceApplicationsState extends State<WorkspaceApplications> {
         ],
       ),
     );
-    final directory = catalog
-        .where(
-          (m) =>
-              m.official && m.sourceProviders.any(app.nativeProviders.contains),
-        )
-        .toList();
-    final opened = directory
-        .where(
-          (m) => m.sourceProviders.any(
-            (provider) =>
-                app.nativeProviders.contains(provider) &&
-                appModelAllowed(rules, provider, m.id),
-          ),
-        )
-        .length;
     final counts = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -260,21 +280,13 @@ class _WorkspaceApplicationsState extends State<WorkspaceApplications> {
             'models',
             () => widget.open(app, ApplicationTab.models),
             Text(
-              directory.isNotEmpty
-                  ? '开放模型 $opened'
-                  : appModelAccess(
-                      app.nativeProviders,
-                      quota.balances.keys,
-                      catalogReady: widget.models?.catalogReady ?? false,
-                      catalogFailed: widget.models?.catalogFailed ?? false,
-                    ).summary,
+              snapshot.modelsLabel,
               style: body.xs.copyWith(color: context.desktopPalette.brand),
             ),
           ),
       ],
     );
 
-    final source = owner;
     final local = members.where((m) => m.highlightStatus).firstOrNull;
     final metrics = app == ManagedApp.codex && count > 0
         ? link(
@@ -287,26 +299,21 @@ class _WorkspaceApplicationsState extends State<WorkspaceApplications> {
               style: note,
             ),
           )
-        : source != null && quota.show
+        : quota.show
         ? ApplicationMetrics(
             quota,
             (metric) => showApplicationQuota(
               context,
               metric,
-              updates: source,
-              read: () => ApplicationQuota(
-                app,
-                source.accounts,
-                source.expiryHistory,
-                DateTime.now(),
-              ),
+              updates: vm,
+              read: () => vm[app].quota,
               openAccount: widget.openAccount,
             ),
             overview: true,
             showLabels: !wide,
           )
         : Text(count == 0 ? '尚未添加账号' : '暂无额度记录', style: note);
-    final actions = _actions(app, scope, empty: count == 0);
+    final actions = _actions(app, snapshot.candidates, empty: count == 0);
     return Container(
       key: ValueKey('application-row-${app.name}'),
       decoration: BoxDecoration(
@@ -401,7 +408,7 @@ class _WorkspaceApplicationsState extends State<WorkspaceApplications> {
         else if (scope.isNotEmpty)
           RewardBatchAction(
             rewards: widget.rewards!,
-            scope: scope,
+            eligible: scope,
             label: '辅助签到',
             link: true,
           )

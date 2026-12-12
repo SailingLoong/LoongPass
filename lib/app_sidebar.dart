@@ -1,3 +1,5 @@
+import 'workspace_visibility.dart';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 
@@ -208,6 +210,9 @@ class AppWorkspaceState extends State<AppWorkspace> {
     onSelectApp: selectApp,
     onHideApp: _hideApp,
   );
+  // Primary navigation has fixed labels and icons. Only the previous and
+  // next selection need a different button when switching sections.
+  final _buttons = <(WorkspaceSection, bool, bool), SidebarNavigationButton>{};
   Widget _navigation(WorkspaceSection section, bool compact) {
     final child = switch (section) {
       WorkspaceSection.accounts =>
@@ -218,13 +223,16 @@ class AppWorkspaceState extends State<AppWorkspace> {
                 builder: (context, _) => _accountNavigation(compact),
               ),
       WorkspaceSection.models => _modelsNavigation(compact),
-      _ => SidebarNavigationButton(
-        key: ValueKey('nav-${section.name}'),
-        label: section.label,
-        icon: Icon(section.icon, size: 22),
-        compact: compact,
-        selected: _section == section,
-        onPressed: () => selectSection(section),
+      _ => _buttons.putIfAbsent(
+        (section, compact, _section == section),
+        () => SidebarNavigationButton(
+          key: ValueKey('nav-${section.name}'),
+          label: section.label,
+          icon: Icon(section.icon, size: 22),
+          compact: compact,
+          selected: _section == section,
+          onPressed: () => selectSection(section),
+        ),
       ),
     };
     final entry = Padding(
@@ -383,15 +391,17 @@ class AppWorkspaceState extends State<AppWorkspace> {
             sizing: StackFit.expand,
             children: [
               for (final app in ManagedApp.values)
-                Overlay.wrap(
+                WorkspacePane(
                   key: ValueKey('page-${app.name}'),
+                  active: platformPage && _selected == app,
                   child:
                       widget.pages[app] ??
                       Center(child: Text('${app.label} 尚未接入')),
                 ),
               for (final section in order)
-                Overlay.wrap(
+                WorkspacePane(
                   key: ValueKey('section-${section.name}'),
+                  active: !platformPage && _section == section,
                   child: sections[section]!,
                 ),
             ],

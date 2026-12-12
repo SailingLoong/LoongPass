@@ -95,14 +95,14 @@ class _TimelinePlot extends StatelessWidget {
                       ),
                     track(
                       debit
-                          ? '已用额度 · ${_provider(source!.provider)}（$topUnit）'
+                          ? '已用额度 · ${creditProviderLabel(source!.provider)}（$topUnit）'
                           : '本机调用 · 全部来源（次）',
                       debit ? scale : maxUsage,
                     ),
                     _track(context, true, debit ? scale : maxUsage, nowPart),
                     const SizedBox(height: 9),
                     track(
-                      '到期 · ${source == null ? '全部来源' : _provider(source!.provider)}（$unit）',
+                      '到期 · ${source == null ? '全部来源' : creditProviderLabel(source!.provider)}（$unit）',
                       debit ? scale : maxExpiry,
                     ),
                     _track(context, false, debit ? scale : maxExpiry, nowPart),

@@ -141,7 +141,7 @@ List<({PluginModel model, bool usable})> batchModelOptions(
 
   final options = <({PluginModel model, bool usable})>[];
   for (final model in catalog.where((m) => m.official && m.published)) {
-    final sources = model.bindings.where(matches).toList();
+    final sources = model.bindingsFor(account).where(matches).toList();
     if (sources.isNotEmpty)
       options.add((model: model, usable: sources.any((b) => b.available)));
   }
@@ -157,7 +157,9 @@ class PluginModel {
     this.published = false,
     this.previousPublishedIds = const {},
     this.planRestrictedAccounts = const [],
-  });
+    DateTime? observedAt,
+  }) : observedAt = observedAt ?? DateTime.now();
+  final DateTime observedAt;
   final String id;
   final String name;
   final bool official;
@@ -174,22 +176,100 @@ class PluginModel {
   late final Set<String> sourceProviders = Set.unmodifiable(
     listedAccounts.map((a) => a.provider),
   );
+  late final _restricted = {
+    for (final a in planRestrictedAccounts) a.registration,
+  };
   bool restrictedFor(PluginAccount account) =>
-      planRestrictedAccounts.any((a) => a.registration == account.registration);
+      _restricted.contains(account.registration);
 
-  String get groupId => groupIdFor(id);
+  // All indexes live exactly as long as the catalog snapshot they describe.
+  late final Map<AccountRegistration, List<PluginModelBinding>>
+  _bindingsByAccount = _indexBindings();
+  Map<AccountRegistration, List<PluginModelBinding>> _indexBindings() {
+    final result = <AccountRegistration, List<PluginModelBinding>>{};
+    for (final b in bindings) {
+      (result[b.account.registration] ??= []).add(b);
+    }
+    return {for (final e in result.entries) e.key: List.unmodifiable(e.value)};
+  }
+
+  List<PluginModelBinding> bindingsFor(PluginAccount account) =>
+      _bindingsByAccount[account.registration] ?? const [];
+
+  late final Map<AccountPlan, List<PluginModelBinding>> plans = _groupPlans();
+
+  final _planAccounts = <AccountPlan?, Map<String, List<PluginModelBinding>>>{};
+  Map<String, List<PluginModelBinding>> accountsForPlan(AccountPlan? plan) =>
+      _planAccounts.putIfAbsent(plan, () {
+        final result = <String, List<PluginModelBinding>>{};
+        final entries = plan == null
+            ? bindings
+            : plans[plan] ?? const <PluginModelBinding>[];
+        for (final binding in entries) {
+          (result[binding.account.key] ??= []).add(binding);
+        }
+        return Map.unmodifiable({
+          for (final e in result.entries)
+            e.key: List<PluginModelBinding>.unmodifiable(e.value),
+        });
+      });
+
+  Map<AccountPlan, List<PluginModelBinding>> _groupPlans() {
+    final groups = <AccountPlan, List<PluginModelBinding>>{};
+    for (final binding in bindings) {
+      final windows = <AccountPlan, List<Map<String, dynamic>>>{};
+      for (final w in binding.quota.windows) {
+        (windows[binding.account.planForWindow(w)] ??= []).add(w);
+      }
+      if (windows.isEmpty ||
+          windows.values.every(
+            (list) => list.every((w) => w['aside'] == true),
+          )) {
+        (groups[binding.account.plan] ??= []).add(binding);
+        continue;
+      }
+      for (final entry in windows.entries) {
+        if (entry.value.every((w) => w['aside'] == true) && windows.length > 1)
+          continue;
+        final quota = windows.length == 1
+            ? binding.quota
+            : pluginModelQuota(
+                {'windows': entry.value},
+                binding.nativeId,
+                observedAt,
+              );
+        (groups[entry.key] ??= []).add(
+          PluginModelBinding(
+            binding.grant,
+            binding.native,
+            quota,
+            appAllowsModel: binding.appAllowsModel,
+            fundingAllowed: binding.fundingAllowed,
+            withinOpeningHours: binding.withinOpeningHours,
+            onlyGiftFunds: binding.onlyGiftFunds,
+          ),
+        );
+      }
+    }
+    return Map.unmodifiable({
+      for (final e in groups.entries)
+        e.key: List<PluginModelBinding>.unmodifiable(e.value),
+    });
+  }
+
+  late final String groupId = groupIdFor(id);
   static String groupIdFor(String id) =>
       'loongpass-${sha256.convert(utf8.encode(id)).toString().substring(0, 20)}';
   bool get generatesImages => bindings.any((b) => b.generatesImages);
   String get publicId => 'group/$groupId';
-  int get availableAccounts => bindings
+  late final int availableAccounts = bindings
       .where((b) => b.available)
       .map((b) => b.account.key)
       .toSet()
       .length;
   PluginModelBinding? get preferred =>
       published ? bindings.where((b) => b.available).firstOrNull : null;
-  String get searchText =>
+  late final String searchText =
       '$id $name ${planRestrictedAccounts.map((a) => '${a.provider} ${a.label}').join(' ')} ${bindings.map((b) => '${b.nativeId} ${b.native['name'] ?? ''} ${b.account.plans.map((p) => p.name ?? '').join(' ')} ${b.account.provider} ${b.account.label} ${b.account.realm}').join(' ')}'
           .toLowerCase();
 }
@@ -359,6 +439,7 @@ List<PluginModel> pluginModelCatalog(
             return account != 0 ? account : a.nativeId.compareTo(b.nativeId);
           }),
         ),
+        observedAt: now,
         planRestrictedAccounts: List.unmodifiable(
           restricted[id]?.values ?? const <PluginAccount>[],
         ),

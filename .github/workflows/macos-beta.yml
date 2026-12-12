@@ -31,23 +31,28 @@ jobs:
     outputs:
       notarize: ${{ steps.package.outputs.notarize }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - name: Read pinned Flutter SDK
+      - &checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - &flutter_version
+        name: Read pinned Flutter SDK
         id: flutter
         run: |
           required_flutter=$(python3 tool/verify_flutter.py --required-version)
           echo "version=$required_flutter" >> "$GITHUB_OUTPUT"
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+      - &flutter_sdk
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
         with:
           flutter-version: ${{ steps.flutter.outputs.version }}
           channel: stable
           cache: true
-      - name: Select the pinned macOS Flutter framework
+      - &macos_framework
+        name: Select the pinned macOS Flutter framework
         run: |
           sdk_bin=$(python3 tool/macos_flutter.py)
           echo "$sdk_bin" >> "$GITHUB_PATH"
           echo "FLUTTER_ROOT=${sdk_bin%/bin}" >> "$GITHUB_ENV"
-      - name: Verify patched release SDK
+      - &verify_sdk
+        name: Verify patched release SDK
         run: python3 tool/verify_flutter.py
       - name: Resolve locked dependencies
         run: |
@@ -71,23 +76,6 @@ jobs:
       - name: Build universal macOS app
         if: env.PACKAGE_APP == 'true'
         run: python3 tool/build_macos_release.py
-      - name: Check native macOS field accessibility
-        timeout-minutes: 20
-        env:
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          PUSH_BEFORE_SHA: ${{ github.event.before }}
-        run: |
-          if [ "$PACKAGE_APP" = "true" ]; then
-            python3 tool/check_macos_select_semantics.py
-          else
-            base="${PR_BASE_SHA:-$PUSH_BEFORE_SHA}"
-            if [ -n "$base" ] && [ "$base" != "0000000000000000000000000000000000000000" ] \
-              && git fetch --no-tags --depth=1 origin "$base"; then
-              python3 tool/check_macos_select_semantics.py --changed-since FETCH_HEAD
-            else
-              python3 tool/check_macos_select_semantics.py
-            fi
-          fi
       - name: Package the macOS build
         id: package
         if: env.PACKAGE_APP == 'true'
@@ -136,9 +124,47 @@ jobs:
         run: rm -rf build .dart_tool macos/ZcodeNative/lib ~/Library/Caches/LoongPass/native-macos ~/Library/Caches/Sparkle_generate_appcast
 
 
+  # The UI fixture runs alone. A lost GUI session can be retried without
+  # discarding the verified universal archive and its source manifest.
+  accessibility:
+    name: Native macOS field accessibility
+    if: github.event_name != 'workflow_dispatch' || inputs.platform != 'windows'
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    env:
+      PACKAGE_APP: ${{ startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' }}
+    steps:
+      - *checkout
+      - *flutter_version
+      - *flutter_sdk
+      - *macos_framework
+      - *verify_sdk
+      - name: Restore locked packages for the offline fixture
+        run: flutter pub get --enforce-lockfile
+      - name: Check native macOS field accessibility
+        timeout-minutes: 20
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          if [ "$PACKAGE_APP" = "true" ]; then
+            python3 tool/check_macos_select_semantics.py
+          else
+            base="${PR_BASE_SHA:-$PUSH_BEFORE_SHA}"
+            if [ -n "$base" ] && [ "$base" != "0000000000000000000000000000000000000000" ] \
+              && git fetch --no-tags --depth=1 origin "$base"; then
+              python3 tool/check_macos_select_semantics.py --changed-since FETCH_HEAD
+            else
+              python3 tool/check_macos_select_semantics.py
+            fi
+          fi
+      - name: Remove fixture intermediates
+        if: always()
+        run: rm -rf build .dart_tool
+
   sign_macos:
     name: Developer ID and notarization
-    needs: build
+    needs: [build, accessibility]
     if: needs.build.outputs.notarize == 'true'
     runs-on: macos-15-intel
     timeout-minutes: 120

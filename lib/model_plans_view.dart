@@ -36,7 +36,7 @@ class ModelPlansView extends StatelessWidget {
                   .firstOrNull;
               final members = current == null
                   ? const <PluginModelBinding>[]
-                  : modelPlans(current)[plan] ?? const <PluginModelBinding>[];
+                  : current.plans[plan] ?? const <PluginModelBinding>[];
               return WorkspacePage(
                 title: plan.name ?? '套餐待核实',
                 subtitle: modelSourceName(plan.provider),
@@ -67,7 +67,7 @@ class ModelPlansView extends StatelessWidget {
   Widget build(BuildContext context) => WorkspaceCard(
     child: Column(
       children: [
-        for (final group in modelPlans(model).entries)
+        for (final group in model.plans.entries)
           Builder(
             builder: (context) {
               final plan = group.key, bindings = group.value;

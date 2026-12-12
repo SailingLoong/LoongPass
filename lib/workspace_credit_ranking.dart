@@ -48,7 +48,7 @@ class _SourceRanking extends StatelessWidget {
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(_provider(source.provider)),
+                            Text(creditProviderLabel(source.provider)),
                             Text(
                               '确认未用 $lost · 未用率 $rate · 已核实 $coverage',
                               style: small,
@@ -57,7 +57,9 @@ class _SourceRanking extends StatelessWidget {
                         );
                       return Row(
                         children: [
-                          Expanded(child: Text(_provider(source.provider))),
+                          Expanded(
+                            child: Text(creditProviderLabel(source.provider)),
+                          ),
                           Expanded(child: Text('确认未用  $lost')),
                           Expanded(child: Text('未用率  $rate')),
                           Expanded(child: Text('已核实  $coverage')),
@@ -76,7 +78,7 @@ class _SourceRanking extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           onPress: () => onSource(group.source),
                           child: Text(
-                            '在时间图查看 ${_provider(group.source.provider)}',
+                            '在时间图查看 ${creditProviderLabel(group.source.provider)}',
                           ),
                         ),
                       ),

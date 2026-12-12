@@ -39,6 +39,9 @@ class UiPreferences extends ChangeNotifier {
   final Set<String> _favorites = {};
   final Map<String, int> _pageSizes = {};
   bool _comfortable = false, _disposed = false;
+  // Sidebar expansion and persistence acknowledgements do not invalidate data tables.
+  final _content = ValueNotifier<int>(0);
+  final recentChanges = ValueNotifier<int>(0);
   final _themeMode = ValueNotifier(ThemeMode.system);
   int _revision = 0;
   Future<void> _pending = Future.value();
@@ -105,7 +108,11 @@ class UiPreferences extends ChangeNotifier {
     } catch (_) {
       if (!_disposed) error = '界面偏好未能读取，暂时使用默认布局。';
     }
-    if (!_disposed) notifyListeners();
+    if (!_disposed) {
+      _content.value++;
+      recentChanges.value++;
+      notifyListeners();
+    }
   }
 
   void reorder(int from, int to) {
@@ -168,6 +175,17 @@ class UiPreferences extends ChangeNotifier {
 
   void _changed(String setting) {
     final revision = ++_revision;
+    if (setting == 'recentItem') {
+      recentChanges.value++;
+    } else if (const {
+      'appOrder',
+      'resetOrder',
+      'pageSize',
+      'favorite',
+      'density',
+    }.contains(setting)) {
+      _content.value++;
+    }
     notifyListeners();
     if (write == null) return;
     final payload = jsonEncode({
@@ -185,13 +203,14 @@ class UiPreferences extends ChangeNotifier {
     // A single serialized writer prevents a slow earlier change from replacing
     // a later drag/favorite choice. Errors are visible, never claimed as saved.
     _pending = _pending.then((_) async {
+      final previousError = error;
       try {
         await OperationLog.trace('preference', setting, () => write!(payload));
         if (!_disposed && revision == _revision) error = null;
       } catch (_) {
         if (!_disposed) error = '界面偏好尚未保存；本次调整仍保留在当前窗口。';
       }
-      if (!_disposed) notifyListeners();
+      if (!_disposed && error != previousError) notifyListeners();
     });
   }
 
@@ -199,17 +218,20 @@ class UiPreferences extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _themeMode.dispose();
+    _content.dispose();
+    recentChanges.dispose();
     super.dispose();
   }
 }
 
-class UiPreferencesScope extends InheritedNotifier<UiPreferences> {
-  const UiPreferencesScope({
+class UiPreferencesScope extends InheritedNotifier<ValueNotifier<int>> {
+  final UiPreferences preferences;
+  UiPreferencesScope({
     super.key,
-    required UiPreferences preferences,
+    required this.preferences,
     required super.child,
-  }) : super(notifier: preferences);
+  }) : super(notifier: preferences._content);
   static UiPreferences? maybeOf(BuildContext context) => context
       .dependOnInheritedWidgetOfExactType<UiPreferencesScope>()
-      ?.notifier;
+      ?.preferences;
 }

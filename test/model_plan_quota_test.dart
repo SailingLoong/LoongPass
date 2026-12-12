@@ -112,7 +112,10 @@ void main() {
         'models': ['image'],
       },
     ]);
-    final groups = modelPlans(PluginModel('chat', 'chat', true, [b]));
+    final model = PluginModel('chat', 'chat', true, [b], observedAt: now);
+    final groups = model.plans;
+    expect(model.plans, same(groups));
+    expect(model.accountsForPlan(null)[b.account.key], [b]);
     expect(groups.keys.map((p) => p.name), unorderedEquals(['Gift', 'Coding']));
     final gift = groups.entries.singleWhere((e) => e.key.name == 'Gift');
     final coding = groups.entries.singleWhere((e) => e.key.name == 'Coding');

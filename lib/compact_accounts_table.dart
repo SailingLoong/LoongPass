@@ -1,5 +1,7 @@
 export 'account_panel_header.dart';
 
+import 'workspace_visibility.dart';
+
 import 'dart:math' as math;
 
 import 'application_account_table.dart';
@@ -116,6 +118,7 @@ class CompactAccountsTableState extends State<CompactAccountsTable> {
   @override
   void didUpdateWidget(covariant CompactAccountsTable oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (identical(oldWidget.entries, widget.entries)) return;
     // Existing dialogs follow owner updates without reloading the owner.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _live.value = widget.entries;
@@ -158,7 +161,11 @@ class CompactAccountsTableState extends State<CompactAccountsTable> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => widget.applicationList
+      ? WorkspaceBuilder(builder: (context, _) => _table(context))
+      : _table(context);
+
+  Widget _table(BuildContext context) {
     final now = DateTime.now();
     final entries = widget.visibleIds == null
         ? widget.entries
