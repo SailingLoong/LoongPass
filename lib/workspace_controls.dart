@@ -47,6 +47,41 @@ class WorkspaceAction extends StatelessWidget {
   }
 }
 
+/// A table cell that opens an existing detail view.
+class WorkspaceCell extends StatelessWidget {
+  const WorkspaceCell({
+    super.key,
+    required this.onPress,
+    required this.child,
+    this.label,
+  });
+  final VoidCallback onPress;
+  final Widget child;
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: label,
+    child: FTappable(
+      onPress: onPress,
+      builder: (ctx, states, _) => Container(
+        alignment: Alignment.centerLeft,
+        constraints: const BoxConstraints(minHeight: 24),
+        decoration: BoxDecoration(
+          color:
+              states.contains(WidgetState.hovered) ||
+                  states.contains(WidgetState.focused)
+              ? ctx.theme.colors.muted
+              : null,
+          borderRadius: ctx.theme.style.borderRadius.sm,
+        ),
+        child: child,
+      ),
+    ),
+  );
+}
+
 /// Section tabs stay attached to their own page and wrap in a narrow pane.
 class WorkspaceTabs extends StatelessWidget {
   const WorkspaceTabs(

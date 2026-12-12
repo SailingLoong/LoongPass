@@ -143,6 +143,41 @@ void main() {
     expect(q.rates, '—');
     expect(q.rateNote, '暂无到期记录');
   });
+  test('nearest amount only includes matching cutoffs, with original units and precision', () {
+    final at = DateTime(2026, 12, 4, 14, 30);
+    final q = ApplicationQuota(ManagedApp.workbuddy, [
+      account('same', at: at, due: 200.004),
+      account('also', at: at.toUtc(), due: 184.526),
+      account('missing', at: at),
+      account('other', usage: {
+        'windows': [
+          {'runsOutAt': at.toIso8601String(), 'runsOut': 8, 'unit': 'tokens'},
+        ],
+      }),
+      account('later', at: at.add(const Duration(minutes: 1)), due: 90),
+      account('tomorrow', at: at.add(const Duration(days: 1)), due: 500),
+      account('foreign', provider: 'trae-cn', at: at, due: 9000),
+    ], [], now);
+    final nearest = q.nearest!;
+    expect(nearest.batch.at.isAtSameMomentAs(at), isTrue);
+    expect(nearest.partial, isTrue);
+    expect(nearest.amounts['credits'], closeTo(384.53, 1e-9));
+    expect(nearest.amounts['tokens'], 8);
+    expect(q.dueAmounts['credits'], closeTo(974.53, 1e-9));
+  });
+  test('a date-only grant remains valid through the day, without inventing a time', () {
+    final allDay = account('all-day', usage: {
+      'windows': [
+        {'runsOutAt': '2026-12-04', 'runsOut': 32, 'unit': 'credits'},
+      ],
+    });
+    final hour = account('earlier', at: DateTime(2026, 12, 4, 12), due: 10);
+    ApplicationQuota at(DateTime instant) =>
+        ApplicationQuota(ManagedApp.workbuddy, [allDay, hour], [], instant);
+    expect(at(now).nearest!.amounts, {'credits': 10});
+    expect(at(DateTime(2026, 12, 4, 13)).nearest!.batch.dateOnly, isTrue);
+    expect(at(DateTime(2026, 12, 5)).nearest, isNull);
+  });
   test('official identities, apps, and active windows bound the three absolute values', () {
     final q = ApplicationQuota(
       ManagedApp.workbuddy,

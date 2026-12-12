@@ -664,6 +664,8 @@ class _AccountPageState extends State<_AccountPage> {
               registry: _registry,
               open: _appDetail,
               add: _pickAccount,
+              addForApp: _addAccount,
+              openAccount: _openAccount,
               allAccounts: _openAccounts,
               rewards: _application?.rewards,
               models: _application?.models,

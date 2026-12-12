@@ -78,7 +78,9 @@ class ApplicationHomeHeader extends StatelessWidget {
       builder: (context, box) {
         final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
         final wide = box.maxWidth >= 685 * scale;
-        final metrics = q != null && q.show ? _Metrics(q, onMetric) : null;
+        final metrics = q != null && q.show
+            ? ApplicationMetrics(q, onMetric)
+            : null;
         if (wide)
           return Row(
             children: [
@@ -118,15 +120,64 @@ class ApplicationHomeHeader extends StatelessWidget {
   }
 }
 
-class _Metrics extends StatelessWidget {
-  const _Metrics(this.q, this.open);
+class ApplicationMetrics extends StatelessWidget {
+  const ApplicationMetrics(
+    this.q,
+    this.open, {
+    super.key,
+    this.overview = false,
+    this.showLabels = true,
+  });
   final ApplicationQuota q;
   final ValueChanged<ApplicationMetric> open;
-  @override
-  Widget build(BuildContext context) {
+  final bool overview, showLabels;
+  static const headings = ['可用余额', '最近到期', '近 7 天利用率'];
+
+  String _when(DateTime instant, {bool dateOnly = false}) {
+    final local = instant.toLocal();
+    final date = accountDate(local);
+    final day = local.year == q.now.year ? date.substring(5) : date;
+    return dateOnly ? day : '$day ${accountTime(local)}';
+  }
+
+  List<(String, String, String)> _overview() {
+    final expiry = q.nearest;
+    final observed = q.lastObserved;
+    final due = expiry == null ? '' : _values(expiry.amounts);
+    final coverage = q.confirmed == 0
+        ? '暂无余额记录'
+        : q.partial
+        ? '已知 ${q.confirmed}/${q.balances.length} 个账号'
+        : observed == null
+        ? ''
+        : '${accountDate(observed) == accountDate(q.now) ? accountTime(observed) : _when(observed, dateOnly: true)} 核对';
+    return [
+      (
+        q.balanceLabel,
+        q.totals.isEmpty ? '—' : _values(q.totals),
+        !showLabels && q.app == ManagedApp.zcode
+            ? '赠额${coverage.isEmpty ? '' : ' · $coverage'}'
+            : coverage,
+      ),
+      (
+        headings[1],
+        due.isNotEmpty
+            ? '${expiry!.partial ? '已知 ' : ''}$due'
+            : q.verifiedZero
+            ? '0'
+            : '—',
+        expiry == null
+            ? (q.verifiedZero ? '余额为 0' : '暂无到期明细')
+            : _when(expiry.batch.at, dateOnly: expiry.batch.dateOnly),
+      ),
+      (headings[2], q.rates, q.rateNote),
+    ];
+  }
+
+  List<(String, String, String)> _detail() {
     final last = q.next.firstOrNull;
     final due = _values(q.dueAmounts);
-    final metrics = [
+    return [
       (
         q.balanceLabel,
         q.totals.isEmpty ? '—' : _values(q.totals),
@@ -149,12 +200,19 @@ class _Metrics extends StatelessWidget {
             ? '${_day(last.batch.at)} · ${q.next.length == 1 ? (last.account.nickname.isEmpty ? last.account.label : last.account.nickname) : '${q.next.length} 批'}'
             : '最早 ${_day(q.week.map((r) => r.batch.at).reduce((a, b) => a.isBefore(b) ? a : b))}',
       ),
-      ('近 7 天利用率', q.rates, q.rateNote),
+      (headings[2], q.rates, q.rateNote),
     ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final metrics = overview ? _overview() : _detail();
     return LayoutBuilder(
       builder: (context, box) {
         final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-        final columns = (box.maxWidth / (88 * scale)).floor().clamp(1, 3);
+        final columns = showLabels
+            ? (box.maxWidth / (88 * scale)).floor().clamp(1, 3)
+            : 3;
         const gap = 6.0;
         return Wrap(
           spacing: gap,
@@ -163,17 +221,16 @@ class _Metrics extends StatelessWidget {
             for (final (i, m) in metrics.indexed)
               SizedBox(
                 width: (box.maxWidth - gap * (columns - 1)) / columns,
-                child: Semantics(
-                  button: true,
-                  label: '查看${m.$1}明细',
-                  child: FTappable(
-                    key: ValueKey(
-                      'app-metric-${ApplicationMetric.values[i].name}',
-                    ),
-                    onPress: () => open(ApplicationMetric.values[i]),
-                    builder: (context, _, _) => Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
+                child: WorkspaceCell(
+                  label: '查看${overview ? q.app.label : ''}${m.$1}明细',
+                  key: ValueKey(
+                    '${overview ? q.app.name : 'app'}-metric-${ApplicationMetric.values[i].name}',
+                  ),
+                  onPress: () => open(ApplicationMetric.values[i]),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (showLabels) ...[
                         Text(
                           '${m.$1} ›',
                           style: context.theme.typography.body.xs.copyWith(
@@ -181,10 +238,13 @@ class _Metrics extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 2),
-                        _MetricAmount(
-                          value: m.$2,
-                          warning: i == 1 && q.week.isNotEmpty,
-                        ),
+                      ],
+                      _MetricAmount(
+                        value: m.$2,
+                        compact: overview,
+                        warning: i == 1 && q.week.isNotEmpty,
+                      ),
+                      if (m.$3.isNotEmpty)
                         Text(
                           m.$3,
                           maxLines: 2,
@@ -194,8 +254,7 @@ class _Metrics extends StatelessWidget {
                             color: context.theme.colors.mutedForeground,
                           ),
                         ),
-                      ],
-                    ),
+                    ],
                   ),
                 ),
               ),
@@ -207,18 +266,23 @@ class _Metrics extends StatelessWidget {
 }
 
 class _MetricAmount extends StatelessWidget {
-  const _MetricAmount({required this.value, required this.warning});
+  const _MetricAmount({
+    required this.value,
+    required this.warning,
+    required this.compact,
+  });
   final String value;
-  final bool warning;
+  final bool warning, compact;
   @override
   Widget build(BuildContext context) {
     final style = context.theme.typography.body.lg.copyWith(
-      fontSize: 20,
+      fontSize: compact ? 15 : 20,
       fontWeight: FontWeight.w600,
       color: warning ? context.desktopPalette.warning : null,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
     final unitStyle = context.theme.typography.body.xs.copyWith(
+      fontSize: compact ? 11 : null,
       fontWeight: FontWeight.w500,
       color: context.theme.colors.mutedForeground,
     );
