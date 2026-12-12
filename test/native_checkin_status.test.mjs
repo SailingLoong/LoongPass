@@ -217,7 +217,12 @@ test('native host advertises only declared status hooks, isolates accounts and s
     // the sign-in is told as a signIn event, also when the hook throws.
     expect((await rpc('checkin', {provider: 'fixture', account: 'fixture#long-message'})).message).toHaveLength(300)
     expect((await rpc('checkin', {provider: 'fixture', account: 'fixture#sign-in'})).message).toBe('sign in again')
-    await expect(rpc('checkin', {provider: 'fixture', account: 'fixture#throws-sign-in'})).rejects.toThrow('sign in again')
+    // The refusal is caught by hand: with Bun 1.4.5 on Windows, awaiting
+    // expect(promise).rejects on this request loses the reply that settles it
+    // (oven-sh/bun#45473), and the case waits until it times out.
+    const refusal = await rpc('checkin', {provider: 'fixture', account: 'fixture#throws-sign-in'}).then(() => null, error => error)
+    expect(refusal).toBeInstanceOf(Error)
+    expect(refusal.message).toBe('sign in again')
     expect(events.filter(e => e.event === 'signIn')).toEqual([
       {event: 'signIn', provider: 'fixture', account: 'fixture#sign-in', said: 'expired'},
       {event: 'signIn', provider: 'fixture', account: 'fixture#throws-sign-in', said: 'kept'},
