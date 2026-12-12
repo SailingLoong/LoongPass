@@ -306,7 +306,7 @@ class _WorkspaceApplicationsState extends State<WorkspaceApplications> {
             showLabels: !wide,
           )
         : Text(count == 0 ? '尚未添加账号' : '暂无额度记录', style: note);
-    final actions = _actions(app, scope);
+    final actions = _actions(app, scope, empty: count == 0);
     return Container(
       key: ValueKey('application-row-${app.name}'),
       decoration: BoxDecoration(
@@ -347,7 +347,11 @@ class _WorkspaceApplicationsState extends State<WorkspaceApplications> {
     );
   }
 
-  Widget _actions(ManagedApp app, Set<AccountRegistration> scope) {
+  Widget _actions(
+    ManagedApp app,
+    Set<AccountRegistration> scope, {
+    required bool empty,
+  }) {
     final members = widget.registry.entriesFor(app);
     final manual = members
         .where((e) => e.rewardAction?.label == '完成官方验证')
@@ -361,6 +365,28 @@ class _WorkspaceApplicationsState extends State<WorkspaceApplications> {
               !(app == ManagedApp.codex && e.highlightStatus),
         )
         .toList();
+    Widget icon(
+      String key,
+      String label,
+      IconData glyph,
+      VoidCallback onPress,
+    ) {
+      final tip = '${app.navigationLabel} · ${app.region} · $label';
+      return FTooltip(
+        tipBuilder: (_, _) => Text(tip),
+        child: Semantics(
+          label: tip,
+          child: FButton.icon(
+            key: ValueKey('application-$key-${app.name}'),
+            size: FButtonSizeVariant.sm,
+            variant: FButtonVariant.ghost,
+            onPress: onPress,
+            child: Icon(glyph, size: 16),
+          ),
+        ),
+      );
+    }
+
     return Wrap(
       alignment: WrapAlignment.end,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -393,20 +419,20 @@ class _WorkspaceApplicationsState extends State<WorkspaceApplications> {
             () => widget.open(app, ApplicationTab.accounts),
             link: true,
           )
+        else if (empty)
+          WorkspaceAction('添加首个账号', () => widget.addForApp(app), link: true)
         else
-          WorkspaceAction('添加账号', () => widget.addForApp(app), link: true),
-        FTooltip(
-          tipBuilder: (_, _) => const Text('应用设置'),
-          child: Semantics(
-            label: '${app.label} 应用设置',
-            child: FButton.icon(
-              key: ValueKey('application-settings-${app.name}'),
-              size: FButtonSizeVariant.sm,
-              variant: FButtonVariant.ghost,
-              onPress: () => widget.open(app, ApplicationTab.settings),
-              child: const Icon(FLucideIcons.slidersHorizontal, size: 16),
-            ),
+          icon(
+            'add',
+            '添加账号',
+            FLucideIcons.userRoundPlus,
+            () => widget.addForApp(app),
           ),
+        icon(
+          'settings',
+          '应用设置',
+          FLucideIcons.slidersHorizontal,
+          () => widget.open(app, ApplicationTab.settings),
         ),
       ],
     );

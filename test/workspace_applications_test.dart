@@ -169,9 +169,12 @@ void main() {
         await tester.tap(find.byKey(ValueKey('application-$part-minimax')));
         await tester.pumpAndSettle();
       }
+      expect(find.text('添加账号'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('application-add-minimaxCn')));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('全部应用（7）'));
       await tester.pumpAndSettle();
-      await tester.tap(within('loomy', '添加账号'));
+      await tester.tap(within('loomy', '添加首个账号'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(EditableText), '海外');
       await tester.pumpAndSettle();
@@ -182,6 +185,7 @@ void main() {
         (ManagedApp.minimax, ApplicationTab.accounts),
         (ManagedApp.minimax, ApplicationTab.models),
         (ManagedApp.minimax, ApplicationTab.settings),
+        ManagedApp.minimaxCn,
         ManagedApp.loomy,
       ]);
       expect(app.accounts.refreshes, 0);
