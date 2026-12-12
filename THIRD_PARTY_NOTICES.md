@@ -112,7 +112,7 @@ with reversible source patches, retain exact upstream provenance. See
 
 Magpie's MIT license is retained in `runtime/vendor/magpie/LICENSE`; each community
 package retains its license and any component-specific notices in its directory.
-Qoder retains the CLIProxyAPI MIT notice. Earlier derived-component notices remain
+The Workers AI package credits Guislabert and InkStone credits the magpie-community contributors. Both retain their MIT license files. Earlier derived-component notices remain
 in this repository for the historical implementation; its duplicate Dart model
 request/response translators have been removed.
 

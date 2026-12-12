@@ -161,6 +161,28 @@ void main() {
     },
   );
 
+  testDesktopWidgets('additional channels offer sign-in without check-in', (
+    tester,
+  ) async {
+    await render(tester, 830);
+    await tester.tap(find.text('全部应用（9）'));
+    await tester.pumpAndSettle();
+    for (final entry in {
+      'cloudflare': 'Workers AI',
+      'inkstone': '端砚',
+    }.entries) {
+      await tester.enterText(find.byType(EditableText), entry.value);
+      await tester.pumpAndSettle();
+      expect(row(entry.key), findsOneWidget);
+      expect(find.textContaining('辅助签到'), findsNothing);
+      await tester.tap(within(entry.key, '添加首个账号'));
+      await tester.pumpAndSettle();
+    }
+    expect(actions, [ManagedApp.cloudflare, ManagedApp.inkstone]);
+    expect(app.accounts.refreshes, 0);
+    expect(tester.takeException(), isNull);
+  });
+
   testDesktopWidgets(
     'account, model, settings and add shortcuts stay scoped through search',
     (tester) async {
@@ -172,7 +194,7 @@ void main() {
       expect(find.text('添加账号'), findsOneWidget);
       await tester.tap(find.byKey(const Key('application-add-minimaxCn')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('全部应用（7）'));
+      await tester.tap(find.text('全部应用（9）'));
       await tester.pumpAndSettle();
       await tester.tap(within('loomy', '添加首个账号'));
       await tester.pumpAndSettle();

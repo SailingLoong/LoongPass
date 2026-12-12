@@ -25,6 +25,7 @@ The artwork is not recolored or redrawn. The original set was checked on 2026-11
 | `minimax.png` | [MiniMax Code](https://agent.minimax.io/), official macOS app 3.1.10 (3.1.10.206), `Contents/Resources/icon.icns` |
 | `trae.png` | [TRAE CN](https://www.trae.cn/), official macOS app 3.4.11, `Contents/Resources/Trae CN.icns` |
 | `loomy.png` | [Official Loomy website icon](https://loomy.xunfei.cn/icon.png?5f7e7b8be5d4c76b), retrieved through its [image endpoint](https://loomy.xunfei.cn/_next/image?url=%2Ficon.png&w=128&q=75) |
+| `cloudflare.png`, `inkstone.png` | Original text marks (CF, 砚), rendered locally using AppKit. |
 | `codex.png` | Official ChatGPT/Codex macOS app 26.1103.31037, `Contents/Resources/icon-codex-dark-color.png` |
 
 These product icons and trademarks belong to their respective owners and are

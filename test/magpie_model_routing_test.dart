@@ -8,12 +8,12 @@ import '../lib/magpie_model_routing.dart';
 import '../lib/plugin_accounts.dart';
 import '../lib/plugin_model_catalog.dart';
 
-PluginModelGrant grant(String key, {String? expiry, bool enabled = true}) =>
+PluginModelGrant grant(String key, {String? expiry, bool enabled = true, String? registration}) =>
     PluginModelGrant(
       PluginAccount(
         key: key,
         active: true,
-        facts: {'provider': 'qoder', 'registrationId': key},
+        facts: {'provider': 'qoder', 'registrationId': registration ?? key},
         models: [
           {'id': 'dfmodel'},
           {'id': 'dmodel'},
@@ -87,6 +87,25 @@ void main() {
     settings,
     DateTime.utc(2026, 11, 17),
   );
+
+  test('a replacement login refreshes the running gateway even when all aliases stay the same', () async {
+    Future<Map> options(String revision) async {
+      calls.clear();
+      final models = pluginModelCatalog([
+        grant('early'), grant('late', registration: revision),
+      ], {'version': 4, 'published': {'deepseek-flash': true}}, DateTime.utc(2026, 11, 17));
+      await client.syncRouting('/bridge', MagpieModelRouting(models));
+      final payload = calls.singleWhere((c) => c.length > 1 && c[1] == 'options').last;
+      expect(payload, isNot(contains(revision)));
+      expect(payload, isNot(contains('synthetic')));
+      return jsonDecode(payload) as Map;
+    }
+    final before = await options('initial-registration');
+    expect(await options('initial-registration'), before);
+    final after = await options('replacement-registration');
+    expect(before['routes'], after['routes']);
+    expect(before['catalogRevision'], isNot(after['catalogRevision']));
+  });
 
   test('exhausted members stay in source coverage and leave every Magpie route', () {
     final model = pluginModelCatalog([

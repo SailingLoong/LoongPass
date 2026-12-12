@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show mergeSort;
 
 import 'plugin_model_catalog.dart';
@@ -46,6 +49,22 @@ class MagpieModelRouting {
 
   Iterable<String> get publicIds => _publicModels.keys;
 
+  // A running Magpie compares plugin options to decide when to reload its
+  // native catalog. A login can rotate or change available accounts while
+  // all public aliases stay identical. Only compute this on synchronization.
+  String get catalogRevision => sha256
+      .convert(
+        utf8.encode(
+          jsonEncode([
+            for (final model in _publicModels.values)
+              for (final b in model.bindings)
+                if (b.available)
+                  [b.exportedId, b.account.registrationId, b.native],
+          ]),
+        ),
+      )
+      .toString();
+
   /// Uses the same group IDs and sequence as Magpie's public catalog. Only
   /// expiry-first needs individual account routes to compare spendable credits.
   void usePublicOrder(Iterable<String> publicIds) {
@@ -56,8 +75,7 @@ class MagpieModelRouting {
     final routes = [
       for (final model in candidates)
         for (final binding in model.bindings)
-          if (binding.available)
-            (model: model, binding: binding),
+          if (binding.available) (model: model, binding: binding),
     ];
     if (priority == AutoRoutingPriority.creditExpiry) {
       mergeSort(routes, compare: (a, b) => a.binding.compareQuota(b.binding));

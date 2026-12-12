@@ -14,6 +14,16 @@ spec.loader.exec_module(sources)
 
 
 class SourceIntegrity(unittest.TestCase):
+    def test_directory_declarations_cover_every_nested_file(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            shutil.copytree(ROOT / 'runtime', root / 'runtime')
+            shutil.copy(ROOT / 'pubspec.yaml', root)
+            extra = root / 'runtime/vendor/plugins/inkstone/lib/unknown.mjs'
+            extra.write_text('export default {}')
+            with self.assertRaisesRegex(ValueError, 'Unverified package file: lib/unknown'):
+                sources.verify(root)
+
     def test_pinned_source_sections_preserve_bytes_and_reject_mismatched_source(self):
         import hashlib
         original = b"one\r\ntwo\r\nthree\nfour"

@@ -8,7 +8,11 @@ import 'plugin_credit_balance.dart';
 import 'zcode_rewards.dart';
 
 String quotaAmount(num amount, String unit) => groupAccountAmount(
-  '${accountPoints(amount)} ${unit == 'credits' ? 'Credits' : unit}',
+  '${accountPoints(amount)} ${switch (unit) {
+    'credits' => 'Credits',
+    'neurons' => 'Neurons',
+    _ => unit,
+  }}',
 );
 
 /// Only add disjoint wallets, in their original unit. Model windows, percentages

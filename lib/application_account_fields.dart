@@ -47,6 +47,9 @@ Map<String, ApplicationField> applicationAccountFields(
     ids.firstOrNull ?? (a.catalogObserved ? '暂无可用模型' : '待核对'),
     ids.length > 1 ? '另有 ${ids.length - 1} 个模型' : null,
   );
+  final authorization = cell(
+    !a.active || a.error == 'authorization_required' ? '需要重新授权' : '已保存授权',
+  );
   switch (a.provider) {
     case 'zcode':
       final plan = windows
@@ -82,16 +85,20 @@ Map<String, ApplicationField> applicationAccountFields(
       };
     case 'codex':
       return {};
+    case 'cloudflare-workers-ai':
+      return {
+        '账号状态': authorization,
+        '剩余额度': wallets.isEmpty
+            ? cell('暂无额度记录')
+            : cell(balance.value, '官方统计可能延迟'),
+        '可用模型': model,
+      };
+    case 'intern-inkstone':
+      return {'账号状态': authorization, '剩余额度': cell('见端砚控制台'), '可用模型': model};
     case 'loomy':
       return {'今日赠送池': named('每日赠送积分'), '永久积分': named('永久积分'), '可用模型': model};
     case 'trae-cn':
-      return {
-        '积分余额': balance,
-        '最近到期': expiry,
-        '账号状态': cell(
-          !a.active || a.error == 'authorization_required' ? '需要重新授权' : '已保存授权',
-        ),
-      };
+      return {'积分余额': balance, '最近到期': expiry, '账号状态': authorization};
     default:
       return {'剩余额度': balance, '额度到期': expiry, '可用模型': model};
   }

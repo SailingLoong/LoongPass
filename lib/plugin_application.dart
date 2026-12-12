@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -18,6 +19,7 @@ import 'model_directory_updates.dart';
 import 'plugin_rewards.dart';
 import 'plugin_runtime.dart';
 import 'plugin_zcode_rewards.dart';
+import 'staged_inkstone_key.dart';
 import 'workbuddy_plugin_features.dart';
 import 'workbuddy_desktop_flutter.dart';
 import 'zcode_api.dart';
@@ -129,6 +131,7 @@ class PluginApplication {
         ),
       );
       await rewards.start();
+      unawaited(importInkstoneKey(root, accounts));
       return PluginApplication._(
         installation,
         runtime,

@@ -1,7 +1,7 @@
 // Generated from the signed website directory by tool/import_model_directory.dart.
 const bundledModelDirectoryJson = r'''{
   "schemaVersion": 1,
-  "revision": 6,
+  "revision": 10,
   "publishers": {
     "deepseek": {
       "source": "https://api-docs.deepseek.com/quick_start/pricing/",
@@ -66,6 +66,7 @@ const bundledModelDirectoryJson = r'''{
         "gpt-6-sol",
         "gpt-6.1-sol",
         "gpt-6.1-terra",
+        "gpt-6.3-astra",
         "o3",
         "o3-mini",
         "o4-mini"
@@ -191,6 +192,19 @@ const bundledModelDirectoryJson = r'''{
         "step-5",
         "step-5-preview"
       ]
+    },
+    "cloudflare": {
+      "source": "https://developers.cloudflare.com/workers-ai/platform/pricing/",
+      "models": [
+        "llama-3.3-70b-instruct-fp8-fast",
+        "llama-4-scout-17b-16e-instruct"
+      ]
+    },
+    "intern-ai": {
+      "source": "https://discovery.intern-ai.org.cn/token-plan/home?dockey=04-model-limits-and-pricing.md&tabIndex=3",
+      "models": [
+        "intern-s2"
+      ]
     }
   },
   "aliases": {
@@ -225,6 +239,10 @@ const bundledModelDirectoryJson = r'''{
       "deepseek-v4-flash-official": "deepseek-flash",
       "deepseek-v4-pro-official": "deepseek-v4-pro",
       "doubao-seed-2.1-pro-0915": "doubao-seed-2.1-pro"
+    },
+    "cloudflare-workers-ai": {
+      "cf/meta/llama-3.3-70b-instruct-fp8-fast": "llama-3.3-70b-instruct-fp8-fast",
+      "cf/meta/llama-4-scout-17b-16e-instruct": "llama-4-scout-17b-16e-instruct"
     }
   },
   "channelReleases": {

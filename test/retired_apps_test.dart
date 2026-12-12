@@ -22,6 +22,8 @@ void main() {
         'loomy',
         'codex',
         'zcode',
+        'cloudflare',
+        'inkstone',
       ]),
     );
     expect(
