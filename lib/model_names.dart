@@ -239,11 +239,6 @@ String? officialModelId(
     'zcode' =>
       resolve(id.replaceFirst(RegExp(r'-trial$'), '')) ?? resolve(name),
     'loomy' => resolve(id) ?? resolve(name.split(' (').first),
-    // BAILU supplies its own IDs in its authenticated publisher catalog.
-    'bailucode'
-        when RegExp(r'^(?:bailu|yuyu)-[a-z0-9]+(?:[.-][a-z0-9]+)*$')
-            .hasMatch(id) =>
-      id,
     _ => resolve(id) ?? resolve(name),
   };
 }

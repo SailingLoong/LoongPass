@@ -135,7 +135,6 @@ class PluginRewards {
   }
 
   bool needsOfficialVerification(PluginAccount a) =>
-      accounts.providers[a.provider]?['checkinInteractive'] == true ||
       {
         'captcha',
         'verificationRequired',
@@ -433,11 +432,6 @@ class PluginRewards {
             'account': key,
             if (attempt['scope'] != null) 'expectedScope': attempt['scope'],
           },
-          timeout:
-              accounts.providers[account.provider]?['checkinInteractive'] ==
-                  true
-              ? const Duration(minutes: 4)
-              : const Duration(seconds: 30),
         );
       } catch (_) {
         reply = {
@@ -511,16 +505,6 @@ class PluginRewards {
       }
       _check(account);
     }
-    final interactive =
-        accounts.providers[account.provider]?['checkinInteractive'] == true;
-    final canReopenWindow =
-        interactive &&
-        before['observationOnly'] == true &&
-        before['uid'] == account.uid &&
-        before['realm'] == account.realm &&
-        status['outcome'] == 'claimable' &&
-        _scope(status['scope']) != null &&
-        !(before['history'] as List).any(_pendingEvidence);
     final reconciles =
         before['status'] == 'pending' &&
         {'done', 'claimed'}.contains(status['outcome']) &&
@@ -550,11 +534,7 @@ class PluginRewards {
           _saveJournal(data, account, reward);
           return;
         }
-        if (!canReopenWindow) return;
-        // This attempt only watched the person's official window. A newly
-        // observed open offer can be shown again without replaying any write.
-        reward.remove('attemptId');
-        reward['status'] = 'claimable';
+        return;
       }
       final history = [...reward['history'] as List];
       final prior = _priorCampaignResult(reward, status, account);
@@ -613,7 +593,6 @@ class PluginRewards {
         ...identity,
         ...attempt!,
         'status': 'pending',
-        if (interactive) 'observationOnly': true,
         'submittedAt': now().millisecondsSinceEpoch,
         'history': history,
       });

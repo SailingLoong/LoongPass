@@ -129,7 +129,7 @@ class _Metrics extends StatelessWidget {
     final metrics = [
       (
         q.balanceLabel,
-        q.totals.isEmpty ? '待核实' : _values(q.totals),
+        q.totals.isEmpty ? '—' : _values(q.totals),
         q.partial
             ? '${q.confirmed} / ${q.balances.length} 个账号有余额记录'
             : '${q.balances.length} 个账号合计',
@@ -140,18 +140,16 @@ class _Metrics extends StatelessWidget {
             ? due
             : q.verifiedZero
             ? _values({for (final u in q.totals.keys) u: 0})
-            : '待核实',
+            : '—',
         last == null
-            ? '到期明细${q.verifiedZero ? '已核对' : '待核对'}'
+            ? q.verifiedZero
+                  ? '余额为 0'
+                  : '暂无到期明细'
             : q.week.isEmpty
             ? '${_day(last.batch.at)} · ${q.next.length == 1 ? (last.account.nickname.isEmpty ? last.account.label : last.account.nickname) : '${q.next.length} 批'}'
             : '最早 ${_day(q.week.map((r) => r.batch.at).reduce((a, b) => a.isBefore(b) ? a : b))}',
       ),
-      (
-        '近 7 天利用率',
-        q.rates,
-        q.settledCount == 0 ? '暂无已核实批次' : '${q.settledCount} 个已核实批次',
-      ),
+      ('近 7 天利用率', q.rates, q.rateNote),
     ];
     return LayoutBuilder(
       builder: (context, box) {
@@ -239,7 +237,13 @@ class _MetricAmount extends StatelessWidget {
         spans.add(TextSpan(text: part));
       }
     }
-    return Text.rich(TextSpan(children: spans), style: style);
+    final text = Text.rich(TextSpan(children: spans), style: style);
+    if (value.contains(' · ')) return text;
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: text,
+    );
   }
 }
 
@@ -317,7 +321,7 @@ Future<void> showApplicationQuota(
                           if (selected == ApplicationMetric.balance) ...[
                             item(
                               q.balanceLabel,
-                              q.totals.isEmpty ? '待核实' : _values(q.totals),
+                              q.totals.isEmpty ? '—' : _values(q.totals),
                             ),
                             for (final e in q.balances.entries)
                               item(
@@ -353,50 +357,48 @@ Future<void> showApplicationQuota(
                             Text(
                               '${_day(DateTime(q.now.year, q.now.month, q.now.day - 6))}至${_day(q.now)}到期的批次，按同批发放总量加权。',
                             ),
-                            if (q.past.isEmpty) const Text('暂无已核实的到期批次。'),
-                            for (final group in q.past) ...[
+                            if (q.past.isEmpty) const Text('这 7 天没有到期记录。'),
+                            for (final usage in q.past) ...[
                               const SizedBox(height: 8),
                               item(
-                                '到期批次利用率 · ${group.source.unit}',
-                                quotaPercent(group.utilization),
+                                '${usage.observed ? '观测利用率' : '到期批次利用率'} · ${usage.group.source.unit}',
+                                quotaPercent(usage.ratio),
                               ),
-                              if (group.rate != null) ...[
+                              Text(usage.coverage),
+                              if (usage.observed)
+                                const Text('尚无最终结算，按各批次到期前最后一次查询的余额计算。'),
+                              if (usage.ratio != null) ...[
                                 item(
                                   '同批发放',
                                   quotaAmount(
-                                    group.settled.fold<num>(
-                                      0,
-                                      (s, b) => s + b.issued!,
-                                    ),
-                                    group.source.unit,
+                                    usage.issued!,
+                                    usage.group.source.unit,
                                   ),
                                 ),
                                 item(
                                   '同批累计消耗',
                                   quotaAmount(
-                                    group.settled.fold<num>(
-                                      0,
-                                      (s, b) => s + b.issued! - b.unused!,
-                                    ),
-                                    group.source.unit,
+                                    usage.issued! - usage.left,
+                                    usage.group.source.unit,
                                   ),
                                 ),
                               ],
-                              item(
-                                '到期未用',
-                                group.settled.isEmpty
-                                    ? '待核实'
-                                    : quotaAmount(
-                                        group.unused,
-                                        group.source.unit,
-                                      ),
-                              ),
-                              for (final r in group.rows)
+                              if (usage.count > 0)
+                                item(
+                                  usage.observed ? '观测剩余' : '到期未用',
+                                  quotaAmount(
+                                    usage.left,
+                                    usage.group.source.unit,
+                                  ),
+                                ),
+                              for (final r in usage.group.rows)
                                 item(
                                   '${r.account} · ${_day(r.batch.at)}',
-                                  r.batch.unused == null
-                                      ? '待核实'
-                                      : '未用 ${quotaAmount(r.batch.unused!, r.batch.unit)}',
+                                  r.batch.unused != null
+                                      ? '未用 ${quotaAmount(r.batch.unused!, r.batch.unit)}'
+                                      : r.batch.remaining != null
+                                      ? '到期前剩余 ${quotaAmount(r.batch.remaining!, r.batch.unit)}'
+                                      : '未提供余量',
                                 ),
                             ],
                           ],

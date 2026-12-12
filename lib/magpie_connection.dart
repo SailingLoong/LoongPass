@@ -5,6 +5,7 @@ import 'package:path/path.dart' as path;
 
 import 'plugin_model_catalog.dart';
 import 'magpie_model_routing.dart';
+import 'retired_apps.dart';
 
 class MagpieCommandFailure implements Exception {
   const MagpieCommandFailure({this.missingGroup = false});
@@ -224,7 +225,7 @@ class MagpieConnection {
     }
   }
 
-  static void _verifyGrants(
+  static Set<String> _verifyGrants(
     String output,
     String bridgePath,
     List<PluginModelGrant> selected,
@@ -245,6 +246,7 @@ class MagpieConnection {
       throw StateError(
         'Magpie did not retain every account on the bundled bridge',
       );
+    return saved;
   }
 
   /// Local paths are distinct registrations in Magpie. Only this package's own
@@ -309,17 +311,23 @@ class MagpieConnection {
     }
     // Native structured output is also the capability check. A successful
     // process exit alone does not prove every selected account was saved.
-    _verifyGrants(
+    final savedAccounts = _verifyGrants(
       await command(['plugin', 'list', '--json']),
       bridgePath,
       selected,
     );
+    final retiredIds = savedAccounts.where(retiredAccount).toList();
+    for (final id in retiredIds) {
+      await command(['accounts', 'forget', 'loongpass', id]);
+    }
     for (final spec in distributions) {
       await command(['plugin', 'rm', spec]);
     }
-    if (distributions.isNotEmpty) {
+    if (distributions.isNotEmpty || retiredIds.isNotEmpty) {
       final output = await command(['plugin', 'list', '--json']);
-      _verifyGrants(output, bridgePath, selected);
+      if (_verifyGrants(output, bridgePath, selected).any(retiredAccount)) {
+        throw StateError('Magpie retained a retired account');
+      }
       if (_installedSpecs(output).any(distributions.contains))
         throw StateError('Magpie retained a duplicate LoongPass distribution');
     }

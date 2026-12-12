@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
 import 'credit_summary.dart';
-import 'account_table_entry.dart' show accountPoints;
+import 'credit_amount.dart';
 
 /// Display only: refreshing a snapshot belongs to its account owner.
 class CreditSummaryView extends StatelessWidget {

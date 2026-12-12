@@ -12,6 +12,7 @@ import 'pinned_bun.dart';
 import 'plugin_accounts.dart';
 import 'plugin_installation.dart';
 import 'plugin_migration.dart';
+import 'retired_apps.dart';
 import 'plugin_model_service.dart';
 import 'model_directory_updates.dart';
 import 'plugin_rewards.dart';
@@ -77,13 +78,22 @@ class PluginApplication {
     try {
       final sources = nativeLegacySources();
       final facts = NativeAccountDocumentStore('PluginAccounts');
+      final backup = NativeAccountDocumentStore('PluginMigration');
+      final modelStore = NativeAccountDocumentStore('ModelService');
       await PluginMigration(
         runtime: runtime,
         directory: root,
-        backup: NativeAccountDocumentStore('PluginMigration'),
+        backup: backup,
         facts: facts,
         retireSources: sources.retire,
       ).run(sources.read);
+      await retireApps(
+        runtime: runtime,
+        facts: facts,
+        models: modelStore,
+        backup: backup,
+      );
+      await archiveRetiredProfiles(root, await backup.privateDirectory());
       accounts = PluginAccounts(
         runtime: runtime,
         directory: root,
@@ -97,7 +107,7 @@ class PluginApplication {
       await directory.start();
       models = PluginModelService(
         accounts: accounts,
-        store: NativeAccountDocumentStore('ModelService'),
+        store: modelStore,
         directory: directory,
       );
       await models.start();

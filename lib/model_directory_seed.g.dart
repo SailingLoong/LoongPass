@@ -1,7 +1,7 @@
 // Generated from the signed website directory by tool/import_model_directory.dart.
 const bundledModelDirectoryJson = r'''{
   "schemaVersion": 1,
-  "revision": 3,
+  "revision": 6,
   "publishers": {
     "deepseek": {
       "source": "https://api-docs.deepseek.com/quick_start/pricing/",
@@ -100,7 +100,8 @@ const bundledModelDirectoryJson = r'''{
         "MiniMax-M2.7",
         "MiniMax-M2.7-highspeed",
         "MiniMax-M3",
-        "MiniMax-M3.1-Flash"
+        "MiniMax-M3.1-Flash",
+        "MiniMax-M4"
       ]
     },
     "moonshotai": {
@@ -145,6 +146,7 @@ const bundledModelDirectoryJson = r'''{
         "qwen3.7-plus",
         "qwen3.8-flash",
         "qwen3.8-max",
+        "qwen4-35b-a3b",
         "qwen4-max",
         "qwen4-max-preview"
       ]
@@ -188,12 +190,6 @@ const bundledModelDirectoryJson = r'''{
       "models": [
         "step-5",
         "step-5-preview"
-      ]
-    },
-    "qiniu": {
-      "source": "https://github.com/SailingLoong/LoongPass/blob/6a323d23600959509102e99130ed8f994799e8b5/docs/verification/2026-11-29-community-rewards.md",
-      "models": [
-        "qiniu/conatus-free"
       ]
     }
   },

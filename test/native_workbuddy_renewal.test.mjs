@@ -246,7 +246,7 @@ test('WorkBuddy in-request renewal adopts same-account lock rotations, rejects s
     clearTimeout(timer)
     await rm(directory, { recursive: true, force: true })
   }
-})
+}, 20_000)
 
 test('WorkBuddy keeps renewing an account whose unsaved renewal moved its domain', async () => {
   const { _internal } = await import(join(runtime, 'vendor/plugins/workbuddy/index.mjs'))

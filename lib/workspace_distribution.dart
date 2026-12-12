@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
+import 'credit_amount.dart';
 import 'magpie_usage.dart';
 import 'workspace_controls.dart';
 import 'workspace_page.dart';
@@ -196,7 +197,7 @@ class WorkspaceDistributionState extends State<WorkspaceDistribution> {
                   ),
                   WorkspaceRow(
                     '逐笔实扣',
-                    subtitle: c.credits == null ? '官方未提供' : '${c.credits} 积分',
+                    subtitle: c.credits == null ? '官方未提供' : '${accountPoints(c.credits!)} 积分',
                   ),
                   WorkspaceAction('完成', () => Navigator.pop(ctx)),
                 ],

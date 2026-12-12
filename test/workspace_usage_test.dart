@@ -333,7 +333,7 @@ void main() {
       await tester.tap(openCalls);
       await tester.pumpAndSettle();
       expect(find.text('其中 1 次最终失败'), findsOneWidget);
-      expect(find.textContaining('本次实扣 0.03125 积分'), findsOneWidget);
+      expect(find.textContaining('本次实扣 0.03 积分'), findsOneWidget);
       expect(find.text('已记录输入 360 tokens · 输出 45 tokens'), findsOneWidget);
       final back = find.text('返回我的应用');
       await tester.scrollUntilVisible(

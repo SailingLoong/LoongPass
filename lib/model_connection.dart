@@ -41,7 +41,7 @@ class ModelConnection extends ChangeNotifier {
   List<String>? _publicOrder;
 
   List<PluginModelGrant> get _selected =>
-      models.grants.where((g) => g.available && g.account.canServeModels).toList();
+      models.grants.where((g) => g.available).toList();
   int get selectedAccounts => _selected.length;
   int? get savedAccounts => inspection?.accountIds == null
       ? null
@@ -100,7 +100,6 @@ class ModelConnection extends ChangeNotifier {
     String? reason(PluginModelGrant grant) {
       final account = grant.account;
       if (grant.authorizationRequired) return '需要重新登录';
-      if (!account.canServeModels) return '当前授权仅用于账号与积分';
       if (!grant.enabled) return '未开放模型权限';
       if (!ready ||
           !account.catalogObserved ||

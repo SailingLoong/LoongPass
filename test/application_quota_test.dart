@@ -1,4 +1,9 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:loongpass/application_quota_view.dart';
+
+import 'desktop_test_app.dart';
+
 import 'package:loongpass/application_quota.dart';
 import 'package:loongpass/credit_expiry_history.dart';
 import 'package:loongpass/managed_app.dart';
@@ -57,6 +62,87 @@ void main() {
       unused: unused,
     ),
   );
+  AccountExpiryRecord observed(
+    String provider,
+    num? issued,
+    num? left, {
+    String id = 'batch',
+    DateTime? time,
+    String unit = 'credits',
+  }) => (
+    provider: provider,
+    account: 'synthetic',
+    batch: CreditExpiryEvidence(
+      DateTime(2026, 12, 3),
+      unit,
+      sourceId: id,
+      observedAt: time ?? DateTime(2026, 12, 2),
+      issued: issued,
+      remaining: left,
+    ),
+  );
+  test(
+    'pre-expiry zero means exhausted, and unchanged balances mean zero usage',
+    () {
+      for (final app in [ManagedApp.workbuddy, ManagedApp.traeCn]) {
+        final p = app.nativeProviders.single;
+        ApplicationQuota quota(num n) => ApplicationQuota(
+          app,
+          [account('a', provider: p)],
+          [observed(p, 100, n)],
+          now,
+        );
+        final full = quota(0);
+        expect(full.rates, '100%');
+        expect(full.rateNote, '到期前观测 · 1 批');
+        expect(full.past.single.group.settled, isEmpty);
+        expect(full.past.single.group.rate, isNull);
+        expect(quota(100).rates, '0%');
+      }
+    },
+  );
+  test(
+    'only complete, identified pre-expiry observations contribute, per unit',
+    () {
+      final q = ApplicationQuota(ManagedApp.workbuddy, [], [
+        observed('workbuddy', 100, 0),
+        observed('workbuddy', 300, 120, id: 'two'),
+        observed('workbuddy', 100, 90, time: now),
+        observed('workbuddy', 100, 150),
+        observed('workbuddy', 100, 40, id: ''),
+        observed('workbuddy', null, 40),
+        observed('workbuddy', 50, 50, unit: 'tokens'),
+      ], now);
+      expect(q.rates, 'credits 70% · tokens 0%');
+      expect(q.past.first.coverage, '到期前观测 · 2 / 6 批');
+    },
+  );
+  test(
+    'Loomy counts settled cycles without folding in last known daily balances',
+    () {
+      final q = ApplicationQuota(ManagedApp.loomy, [], [
+        record(2, 2000, 1975, provider: 'loomy'),
+        observed('loomy', 5000, 5000),
+        observed('loomy', null, 5000),
+      ], now);
+      expect(q.rates, '1.25%');
+      expect(q.rateNote, '已结算 · 1 / 3 批');
+      expect(q.past.single.left, 1975);
+      expect(q.past.single.observed, isFalse);
+    },
+  );
+  test('use unrounded amounts in totals and distinguish an empty period from zero use', () {
+    final q = ApplicationQuota(
+      ManagedApp.workbuddy,
+      [account('a', balance: 6282.184), account('b', balance: 0.004)],
+      [],
+      now,
+    );
+    expect(q.totals['credits'], closeTo(6282.188, 1e-9));
+    expect(quotaAmount(q.totals['credits']!, 'credits'), '6,282.19 Credits');
+    expect(q.rates, '—');
+    expect(q.rateNote, '暂无到期记录');
+  });
   test('official identities, apps, and active windows bound the three absolute values', () {
     final q = ApplicationQuota(
       ManagedApp.workbuddy,
@@ -87,8 +173,8 @@ void main() {
     expect(q.week, isEmpty);
     expect(q.next.single.batch.at, DateTime(2026, 12, 16));
     expect(q.dueAmounts, {'credits': 500});
-    expect(q.past.single.unused, 250);
-    expect(q.settledCount, 2);
+    expect(q.past.single.group.unused, 250);
+    expect(q.past.single.count, 2);
     expect(q.rates, '75%');
   });
   test('local seven-day boundaries include today and day six; zero and unknown stay distinct', () {
@@ -115,7 +201,7 @@ void main() {
     );
     expect(q.week.length, 3);
     expect(q.dueAmounts, {'credits': 125.25});
-    expect(q.rates, '待核实');
+    expect(q.rates, '—');
     final zero = ApplicationQuota(
       ManagedApp.workbuddy,
       [account('zero', balance: 0)],
@@ -132,7 +218,7 @@ void main() {
         [record(1, 0, 0)],
         now,
       ).rates,
-      '待核实',
+      '—',
     );
     expect(
       ApplicationQuota(
@@ -144,32 +230,64 @@ void main() {
       '100%',
     );
   });
-  test(
-    'independent units are never pooled and key-scoped use is not a wallet',
-    () {
-      final a = account(
-        'wallet',
-        provider: 'bailucode',
-        usage: {
-          'balance': 259.5,
-          'unit': '编码 Credits',
-          'windows': [
-            {'name': '白鹿编码', 'balance': 259.5, 'unit': '编码 Credits'},
-            {'name': '通用 API', 'balance': 38000, 'unit': 'tokens'},
-          ],
-        },
+  testDesktopWidgets(
+    'the application header and its dialog use the same observation and rounded figures',
+    (tester) async {
+      final quota = ApplicationQuota(
+        ManagedApp.workbuddy,
+        [
+          account(
+            'sample',
+            balance: 6282.1900003,
+            at: DateTime(2027, 1, 5),
+            due: 216.7500002,
+          ),
+        ],
+        [observed('workbuddy', 100, 0)],
+        now,
       );
-      expect(applicationBalances(a, now), {
-        '编码 Credits': 259.5,
-        'tokens': 38000,
-      });
-      expect(
-        applicationBalances(
-          account('key', provider: 'qiniu', balance: 84000),
-          now,
-        ),
-        isEmpty,
-      );
+      final updates = ValueNotifier(0);
+      addTearDown(updates.dispose);
+      for (final width in [360.0, 770.0]) {
+        await tester.pumpWidget(
+          DesktopTestApp(
+            home: Center(
+              child: SizedBox(
+                width: width,
+                child: Builder(
+                  builder: (context) => ApplicationHomeHeader(
+                    app: ManagedApp.workbuddy,
+                    actions: const [SizedBox(width: 110, height: 32)],
+                    quota: quota,
+                    onMetric: (metric) => showApplicationQuota(
+                      context,
+                      metric,
+                      updates: updates,
+                      read: () => quota,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        for (final value in ['6,282.19 Credits', '216.75 Credits', '100%']) {
+          final label = find.text(value, findRichText: true);
+          expect(label, findsOneWidget);
+          expect(tester.getSize(label).height, lessThan(40));
+        }
+        expect(find.text('到期前观测 · 1 批'), findsOneWidget);
+        expect(find.text('待核实'), findsNothing);
+        expect(tester.takeException(), isNull);
+      }
+      await tester.tap(find.byKey(const ValueKey('app-metric-utilization')));
+      await tester.pumpAndSettle();
+      expect(find.text('观测剩余'), findsOneWidget);
+      expect(find.text('0 Credits'), findsOneWidget);
+      expect(find.text('到期未用'), findsNothing);
+      expect(find.text('到期前剩余 0 Credits'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     },
   );
 }

@@ -9,7 +9,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const source = process.env.LOONGPASS_HOST_USAGE_PATH ?? resolve(dirname(fileURLToPath(import.meta.url)), '../runtime/vendor/magpie/host.js');
-let temporary, child, lines, exited, windows, community;
+let temporary, child, lines, exited, windows;
 let next = 0, errors = '';
 const pending = new Map();
 const rpc = (method, params) => new Promise((resolve, reject) => {
@@ -55,12 +55,12 @@ beforeAll(async () => {
     if (message.error) finish.reject(new Error(message.error.message)); else finish.resolve(message.result);
   });
   exited = new Promise(resolve => child.once('exit', resolve));
-  const installed = resolve(dirname(fileURLToPath(import.meta.url)), '../runtime/providers/community');
+
   const initialized = await rpc('init', { directory: temporary, authPath: join(temporary, 'plugin-auth.json'), plugins: [
     { spec: 'synthetic-usage', target: fixture },
-    { spec: '@loongpass/community-accounts@1.0.0', target: installed },
+
   ] });
-  community = initialized.plugins[1];
+
   expect(initialized.plugins[0].error).toBeUndefined();
   await rpc('import', { provider: 'fixture', key: 'fixture#synthetic', auth: { type: 'oauth', access: 'fake', refresh: '', expires: 0, uid: 'synthetic', accountId: 'synthetic' } });
   const usage = await rpc('usage', { provider: 'fixture', account: 'fixture#synthetic' });
@@ -78,14 +78,6 @@ afterAll(async () => {
   for (const p of pending.values()) clearTimeout(p.timeout);
   if (temporary) await rm(temporary, { recursive: true, force: true });
   expect(errors).toBe('');
-});
-
-test('the native host registers the packaged account providers before any login', () => {
-  expect(community.error).toBeUndefined();
-  expect([...community.provides].sort()).toEqual([
-    'astudio', 'bailucode', 'codearts', 'codely', 'dumate', 'meoo', 'monkeycode',
-    'monkeycode-global', 'qiniu', 'quwork', 'wps-lingxi',
-  ]);
 });
 
 test('missing and invalid native quantities stay null rather than becoming zero', () => {

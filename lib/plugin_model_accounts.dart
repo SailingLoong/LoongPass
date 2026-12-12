@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
+import 'credit_amount.dart';
 import 'managed_app.dart';
 import 'model_plan_quota.dart';
 import 'plugin_accounts.dart';
@@ -19,7 +20,7 @@ String modelExpiryText(PluginModelBinding binding) {
   if (expiry == null) return '额度到期时间未知';
   final at = expiry.at.toLocal().toString().substring(0, 16);
   final amount = expiry.amount;
-  return '${amount == null ? '' : '${amount.amount} ${amount.unit} · '}$at 到期';
+  return '${amount == null ? '' : '${accountPoints(amount.amount)} ${amount.unit} · '}$at 到期';
 }
 
 String _remaining(PluginModelBinding binding) {
@@ -31,9 +32,9 @@ String _remaining(PluginModelBinding binding) {
     final amount = pluginWindowRemaining(window);
     final name = windows.length > 1 ? '${window['name'] ?? '额度'} ' : '';
     if (amount != null) {
-      values.add('$name$amount ${pluginWindowBalance(window)?.unit ?? '单位未知'}');
+      values.add('$name${accountPoints(amount)} ${pluginWindowBalance(window)?.unit ?? '单位未知'}');
     } else if (window['used'] is num) {
-      values.add('${name}已用 ${window['used']}%');
+      values.add('${name}已用 ${accountPoints(window['used'] as num)}%');
     }
   }
   return values.isEmpty ? '未知' : values.join('\n');

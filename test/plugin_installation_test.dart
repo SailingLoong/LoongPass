@@ -18,6 +18,9 @@ void main() {
         await File('runtime/vendor/magpie/host.js').readAsBytes(),
       );
       final packages = installation.manifest['packages'] as List;
+      expect(packages.map((p) => p['name']), unorderedEquals([
+        'workbuddy', 'minimax', 'trae', 'loomy', 'zcode',
+      ]));
       expect(
         installation.plugins.map((plugin) => plugin['spec']),
         orderedEquals(packages.map((package) => package['spec'])),

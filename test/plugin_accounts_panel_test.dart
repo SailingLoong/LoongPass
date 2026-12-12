@@ -2229,9 +2229,9 @@ void main() {
       expect(find.textContaining('bigmodel'), findsWidgets);
       await detailBack(tester);
       await openDetailSection(tester, 'quota');
-      expect(find.textContaining('99999.125'), findsWidgets);
+      expect(find.textContaining('99999.13'), findsWidgets);
       expect(find.textContaining('100000'), findsWidgets);
-      expect(find.textContaining('0.875'), findsWidgets);
+      expect(find.textContaining('0.88'), findsWidgets);
       expect(find.textContaining('12,345,678 tokens'), findsWidgets);
       expect(find.text('已获活动额度'), findsWidgets);
       expect(find.textContaining('GLM Coding Lite'), findsWidgets);

@@ -64,7 +64,7 @@ class PluginModelService extends ChangeNotifier {
   List<PluginModel> _catalogAt(DateTime now) => pluginModelCatalog(
     [
       for (final grant in grants)
-        if (grant.account.catalogObserved && grant.account.canServeModels) grant,
+        if (grant.account.catalogObserved) grant,
     ],
     _data['routing'] as Map? ?? const {},
     now,

@@ -268,8 +268,6 @@ class _AccountPageState extends State<_AccountPage> {
           rewards: _application?.rewards,
           invitation: widget.invitations[app],
           add: () => _addAccount(app),
-          addModelCredential: (method) => _pluginPanels[app]?.currentState
-              ?.addModelCredential(method.provider, method.method),
           openRewards:
               _application?.rewards.accounts.providers.entries.any(
                     (p) =>

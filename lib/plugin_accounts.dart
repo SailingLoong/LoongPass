@@ -40,16 +40,6 @@ typedef AccountRegistration = ({String key, String id});
 
 typedef AccountPlan = ({String provider, String realm, String? name});
 
-bool pluginAccountServesModels(Map? provider, Object? credentialType) {
-  final access = provider?['modelAccess'];
-  if (access is! Map) return true;
-  return switch (access['type']) {
-    'wallet' || 'external' => false,
-    'credential' => credentialType == 'api',
-    _ => true,
-  };
-}
-
 class PluginAccount {
   PluginAccount({
     required this.key,
@@ -57,7 +47,6 @@ class PluginAccount {
     required this.active,
     required this.models,
     this.catalogObserved = true,
-    this.canServeModels = true,
     this.planRestrictedModels = const [],
     this.usage,
     this.queriedAt,
@@ -79,7 +68,6 @@ class PluginAccount {
   /// Models the app explicitly listed outside this account's current plan.
   final List<Map<String, dynamic>> planRestrictedModels;
   final bool catalogObserved;
-  final bool canServeModels;
   final Map<String, dynamic>? usage;
 
   /// Time of the last successful official usage read, never a failed attempt.
@@ -328,9 +316,6 @@ class PluginAccounts extends ChangeNotifier {
           usesApiKey: _native[entry.key]?['type'] == 'api',
           active: _active(entry.key, entry.value),
           catalogObserved: _catalogs.containsKey(entry.key),
-          canServeModels: pluginAccountServesModels(
-            _providers[entry.value['provider']], _native[entry.key]?['type'],
-          ),
           models: _active(entry.key, entry.value)
               ? _catalogs[entry.key]?.eligible ?? const []
               : const [],
@@ -627,37 +612,32 @@ class PluginAccounts extends ChangeNotifier {
         await _readAccountProfile(key, expected);
       }
       List<Map<String, dynamic>>? models;
-      var catalogFailed = false;
-      if (!pluginAccountServesModels(provider, account['type'])) {
-        models = const [];
-      } else {
-        catalogFailed = account['fellBack'] == true;
-        Map? loaded;
-        try {
-          loaded = await runtime.call('load', {
-            'provider': provider['id'],
-            'account': key,
-          }) as Map;
-        } catch (_) {
-          catalogFailed = true;
-        }
-        await _live(key, expected);
-        final own = account['models'] as List?;
-        if (loaded != null &&
-            (account['fellBack'] != true || !_catalogs.containsKey(key))) {
-          models = List.unmodifiable([
-            for (final model in provider['models'] as List)
-              if (own == null || own.contains(model['id']))
-                Map<String, dynamic>.unmodifiable({
-                  ...Map<String, dynamic>.from(model),
-                  'url': loaded['baseURL'] != ''
-                      ? loaded['baseURL']
-                      : model['url'] != ''
-                      ? model['url']
-                      : provider['api'],
-                }),
-          ]);
-        }
+      var catalogFailed = account['fellBack'] == true;
+      Map? loaded;
+      try {
+        loaded = await runtime.call('load', {
+          'provider': provider['id'],
+          'account': key,
+        }) as Map;
+      } catch (_) {
+        catalogFailed = true;
+      }
+      await _live(key, expected);
+      final own = account['models'] as List?;
+      if (loaded != null &&
+          (account['fellBack'] != true || !_catalogs.containsKey(key))) {
+        models = List.unmodifiable([
+          for (final model in provider['models'] as List)
+            if (own == null || own.contains(model['id']))
+              Map<String, dynamic>.unmodifiable({
+                ...Map<String, dynamic>.from(model),
+                'url': loaded['baseURL'] != ''
+                    ? loaded['baseURL']
+                    : model['url'] != ''
+                    ? model['url']
+                    : provider['api'],
+              }),
+        ]);
       }
       ({Map<String, dynamic> value, DateTime at})? observedUsage;
       String? usageFailure;

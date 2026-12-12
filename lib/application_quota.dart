@@ -1,5 +1,5 @@
 import 'account_amount.dart';
-import 'account_table_entry.dart' show accountPoints;
+import 'credit_amount.dart';
 import 'credit_expiry_history.dart';
 import 'credit_timeline.dart';
 import 'managed_app.dart';
@@ -11,17 +11,6 @@ String quotaAmount(num amount, String unit) => groupAccountAmount(
   '${accountPoints(amount)} ${unit == 'credits' ? 'Credits' : unit}',
 );
 
-Map<String, num?> namedWallets(PluginAccount account, Iterable<String> names) {
-  final windows = (account.usage?['windows'] as List? ?? const [])
-      .whereType<Map>();
-  return {
-    for (final name in names)
-      name: pluginWindowRemaining(
-        windows.where((w) => w['name'] == name).singleOrNull ?? const {},
-      ),
-  };
-}
-
 /// Only add disjoint wallets, in their original unit. Model windows, percentages
 /// and key usage are not account balances.
 Map<String, num> applicationBalances(PluginAccount a, DateTime now) {
@@ -29,7 +18,6 @@ Map<String, num> applicationBalances(PluginAccount a, DateTime now) {
       a.error == 'authorization_required' ||
       a.usage?['signIn'] == 'expired')
     return {};
-  if (a.provider == 'qiniu') return {};
   if (a.provider == 'zcode') {
     final reward = a.facts['reward'];
     final current = a.usesZcodeRewardExpiry && reward is Map
@@ -69,32 +57,66 @@ Map<String, num> applicationBalances(PluginAccount a, DateTime now) {
     sums.removeWhere((unit, _) => unknown.contains(unit));
     return sums;
   }
-  if (a.provider == 'bailucode' || a.provider == 'astudio') {
-    final result = <String, num>{};
-    final windows = (a.usage?['windows'] as List? ?? const []).whereType<Map>();
-    if (a.provider == 'astudio') {
-      final both = namedWallets(a, ['通用积分', '星火积分']);
-      if (both.values.every((n) => n != null))
-        result['积分'] = both.values.whereType<num>().fold<num>(
-          0,
-          (s, n) => s + n,
-        );
-    } else {
-      for (final unit in ['编码 Credits', 'tokens']) {
-        final w = windows.where((w) => w['unit'] == unit).singleOrNull;
-        final n = w == null ? null : pluginWindowRemaining(w);
-        if (n != null) result[unit] = n;
-      }
-    }
-    return result;
-  }
   final balance = a.creditBalance;
   return balance == null ? {} : {balance.unit: balance.amount};
 }
 
-String quotaPercent(double? ratio) => ratio == null
-    ? '待核实'
-    : '${accountPoints(num.parse((ratio * 100).toStringAsFixed(2)))}%';
+String quotaPercent(double? ratio) =>
+    ratio == null ? '—' : '${accountPoints(ratio * 100)}%';
+
+/// Settlement and pre-expiry snapshots answer different questions. Keep the
+/// latter out of the expiry-loss ledger and label their coverage separately.
+class BatchUtilization {
+  const BatchUtilization._(this.group, this.count, this.issued, this.left);
+
+  factory BatchUtilization(CreditSourceTotals group) {
+    if (group.settled.isNotEmpty) {
+      return BatchUtilization._(
+        group,
+        group.settled.length,
+        group.issued,
+        group.unused,
+      );
+    }
+    num issued = 0, left = 0;
+    var count = 0;
+    for (final row in group.rows) {
+      final b = row.batch;
+      if (b.sourceId.isEmpty ||
+          b.observedAt?.isBefore(b.end) != true ||
+          b.issued == null ||
+          b.issued! <= 0 ||
+          b.remaining == null ||
+          b.remaining! < 0 ||
+          b.remaining! > b.issued!)
+        continue;
+      issued += b.issued!;
+      left += b.remaining!;
+      count++;
+    }
+    return BatchUtilization._(group, count, count == 0 ? null : issued, left);
+  }
+
+  final CreditSourceTotals group;
+  final num? issued;
+  final num left;
+  final int count;
+  bool get observed => count > 0 && group.settled.isEmpty;
+  double? get ratio =>
+      observed ? (issued! - left) / issued! : group.utilization;
+
+  String get coverage {
+    if (ratio == null) {
+      if (issued == 0) return '发放量为 0';
+      if (group.rows.every((r) => r.batch.issued == null)) return '缺少发放量';
+      return '缺少完整批次数据';
+    }
+    final n = count == group.rows.length
+        ? '$count'
+        : '$count / ${group.rows.length}';
+    return '${observed ? '到期前观测' : '已结算'} · $n 批';
+  }
+}
 
 class ApplicationQuota {
   ApplicationQuota(
@@ -141,10 +163,12 @@ class ApplicationQuota {
     }
     for (final group in byUnit.entries) {
       past.add(
-        CreditSourceTotals((
-          provider: group.value.first.provider,
-          unit: group.key,
-        ), group.value),
+        BatchUtilization(
+          CreditSourceTotals((
+            provider: group.value.first.provider,
+            unit: group.key,
+          ), group.value),
+        ),
       );
     }
   }
@@ -153,11 +177,8 @@ class ApplicationQuota {
   final balances = <PluginAccount, Map<String, num>>{};
   final future = <({PluginAccount account, PluginCreditExpiry batch})>[];
   final week = <({PluginAccount account, PluginCreditExpiry batch})>[];
-  final past = <CreditSourceTotals>[];
-  bool get show =>
-      balances.isNotEmpty &&
-      app != ManagedApp.codex &&
-      (app != ManagedApp.qiniu || future.isNotEmpty || past.isNotEmpty);
+  final past = <BatchUtilization>[];
+  bool get show => balances.isNotEmpty && app != ManagedApp.codex;
   Map<String, num> get totals {
     final result = <String, num>{};
     for (final wallet in balances.values) {
@@ -207,13 +228,14 @@ class ApplicationQuota {
       );
   String get balanceLabel =>
       '${partial ? '已知' : ''}${app == ManagedApp.zcode ? '赠额余额' : '可用余额'}';
-  int get settledCount => past.fold(0, (n, g) => n + g.settled.length);
+  String get rateNote =>
+      past.isEmpty ? '暂无到期记录' : past.map((b) => b.coverage).join(' · ');
   String get rates => past.isEmpty
-      ? '待核实'
+      ? '—'
       : past
             .map(
-              (group) =>
-                  '${past.length > 1 ? '${group.source.unit} ' : ''}${quotaPercent(group.utilization)}',
+              (b) =>
+                  '${past.length > 1 ? '${b.group.source.unit} ' : ''}${quotaPercent(b.ratio)}',
             )
             .join(' · ');
 }

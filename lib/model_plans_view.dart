@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
+import 'credit_amount.dart';
 import 'account_amount.dart';
 import 'managed_app.dart';
 import 'model_plan_quota.dart';
@@ -102,7 +103,7 @@ class ModelPlansView extends StatelessWidget {
                       if (quota.partial) '已知',
                       if (quota.amounts.length > 1) entry.key.name,
                       groupAccountAmount(
-                        '${entry.value} ${entry.key.unit == 'credits' ? '积分' : entry.key.unit}',
+                        '${accountPoints(entry.value)} ${entry.key.unit == 'credits' ? '积分' : entry.key.unit}',
                       ),
                       if (entry.key.reset.isNotEmpty)
                         '${DateTime.parse(entry.key.reset).toLocal().toString().substring(0, 16)} 重置',
