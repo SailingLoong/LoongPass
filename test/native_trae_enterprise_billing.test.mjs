@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, setSystemTime, test } from 'bun:test';
 import { TraeCNAuthPlugin } from '../runtime/vendor/plugins/trae/opencode.mjs';
 
 const enterprise = 'https://console.enterprise.trae.cn';
@@ -83,6 +83,55 @@ for (const [name, reject, status] of [
     expect(p.saves).toEqual([]);
   });
 }
+
+test('TRAE CN counts an enterprise seat\'s 4011s on the enterprise console: half an hour of them is no short limit', async () => {
+  // Upstream 0.2.72 times each account's run of Trae CN's 4011s (magpie-plugins#2409); here
+  // the request loop is LoongPass's, which keeps an enterprise seat on its console.
+  const said = 'We\'re sorry, your requests have exceeded the rate limit. Please wait and try again later.';
+  const refuse = () => events([['error', { code: 4011, message: said }]]);
+  let reply = refuse;
+  const p = await provider(() => reply());
+  const record = { ...auth, host: enterprise, api: enterprise };
+  const ask = async () => {
+    const response = await p.chat(record);
+    return { status: response.status, retryAfter: response.headers.get('retry-after'), body: await response.json() };
+  };
+  const minute = 60_000, t0 = Date.now();
+  try {
+    // The first refusal, and those within the half hour: Trae's words, a short rest.
+    for (const at of [0, 1, 29]) {
+      setSystemTime(new Date(t0 + at * minute));
+      const { status, retryAfter, body } = await ask();
+      expect(status).toBe(429);
+      expect(retryAfter).toBeNull();
+      expect(body.error.message).toBe(`Trae CN: ${said} (code 4011)`);
+    }
+    setSystemTime(new Date(t0 + 31 * minute));
+    const long = await ask();
+    expect(long.status).toBe(429);
+    expect(long.retryAfter).toBe('1800');
+    expect(long.body.error.message).toStartWith('Trae CN: every request from this account for 31 minutes was answered 4011');
+    expect(long.body.error.message).toContain("isn't a short rate limit");
+    // An answer starts the count again: the next refusal gets a short limit's answer.
+    reply = accepted; setSystemTime(new Date(t0 + 32 * minute));
+    expect((await ask()).status).toBe(200);
+    reply = refuse; setSystemTime(new Date(t0 + 33 * minute));
+    expect((await ask()).body.error.message).toBe(`Trae CN: ${said} (code 4011)`);
+    // The first refusal after half an hour with nothing asked says so at once.
+    reply = accepted; setSystemTime(new Date(t0 + 34 * minute));
+    expect((await ask()).status).toBe(200);
+    reply = refuse; setSystemTime(new Date(t0 + 79 * minute));
+    const idle = await ask();
+    expect(idle.retryAfter).toBe('1800');
+    expect(idle.body.error.message).toStartWith("Trae CN: this account's first request in 45 minutes, and every one since, was answered 4011");
+  } finally {
+    setSystemTime();
+  }
+  // Every request stayed on the enterprise console: no fallback to the personal gateway.
+  expect(p.chats).toEqual(Array(8).fill(enterprise));
+  expect(p.catalogs.every(origin => origin === enterprise)).toBe(true);
+  expect(p.saves).toEqual([]);
+});
 
 for (const [name, fields] of [
   ['stored console', { host: enterprise, api: enterprise }],

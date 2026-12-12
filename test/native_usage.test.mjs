@@ -61,6 +61,27 @@ test('MiniMax sums every remaining batch at the same earliest expiry', () => {
   expect(window.runsOutAt).toBe('2100-01-01T00:00:00.000Z');
 });
 
+test('MiniMax marks the Credits window free while a check-in batch still has credits left', () => {
+  // A check-in batch (credit_type 2) not yet expired with credits left was given
+  // for nothing, so a group spending free quota first spends this account first.
+  // The exact sums above are kept beside the flag.
+  const window = mini.creditsWindow([
+    batch('100.125', '90.0625'), batch('20.125', '10.125'),
+    batch('40', '8.5', future + 86400000), batch('9', '9', 1),
+  ], 2);
+  expect(window.free).toBe(true);
+  expect(window.runsOut).toBe(100.1875);
+  expect(window.amount).toBe(51.5625);
+  expect(window.limit).toBe(160.25);
+  // A purchased batch (credit_type 1), a spent check-in batch and one that ended say nothing.
+  const purchased = { ...batch('100', '50'), credit_type: 1 };
+  for (const batches of [[purchased], [batch('100.125', '0')], [batch('9', '9', 1), purchased]]) {
+    const w = mini.creditsWindow(batches, 2);
+    expect(w.free).toBeUndefined();
+    expect('free' in w).toBe(false);
+  }
+});
+
 test('MiniMax goes on to the credits from 98% of an M Plan window, and only while credits are left', () => {
   const plan = { name: '5 hours', used: 98, resetsAt: '2100-01-01T05:00:00.000Z' };
   const credits = { name: 'Credits', used: 25, amount: 25, limit: 100, unit: 'credits' };
@@ -122,6 +143,43 @@ test('TRAE CN public usage retains exact credits, not two-decimal amounts', asyn
   expect(calls).toBe(1);
   expect(usage.windows[0]).toMatchObject({ amount: 10.0625, limit: 100.125, unit: 'credits' });
   expect(usage.windows[0].limit - usage.windows[0].amount).toBe(90.0625);
+});
+
+// A credits pack as Trae CN's usage page lists it: the plan it belongs to
+// (product_type, 0 being Free) and what was charged for it (charge_amount).
+const pack = (productType, charge, end = future / 1000) => ({
+  entitlement_base_info: { entitlement_id: 'fixture', product_type: productType, charge_amount: charge, quota: { credits_limit: 100.125 }, end_time: end },
+  usage: { credits_amount: 10.0625 },
+});
+async function traeUsage(packs) {
+  globalThis.fetch = async (input, init) => {
+    expect(new URL(String(input)).pathname).toBe('/trae/api/v2/pay/ide_user_ent_usage');
+    expect(init.method).toBe('POST');
+    return Response.json({ user_entitlement_pack_list: packs });
+  };
+  const hooks = await TraeCNAuthPlugin({});
+  return hooks.auth.usage(async () => auth);
+}
+
+test('TRAE CN marks the Credits window free only while credits given for nothing are left', async () => {
+  // Trae charged nothing for the Free plan's pack: the monthly 每月登录赠送 pack and the
+  // reward of each assisted check-in are such (magpie-plugins#718).
+  const free = await traeUsage([pack(0, 0)]);
+  expect(free.windows[0]).toMatchObject({ free: true, amount: 10.0625, limit: 100.125 });
+  expect(free.windows[0].limit - free.windows[0].amount).toBe(90.0625);
+  // One such pack beside a paid plan's own still marks the window free, with exact sums.
+  const beside = await traeUsage([pack(0, '0'), pack(1, 0)]);
+  expect(beside.windows[0]).toMatchObject({ free: true, amount: 20.125, limit: 200.25 });
+  // A paid plan's own pack is never counted free, whatever its charge says; nor is a pack
+  // Trae charged for, one without a charge figure, one that ended or one that is used up.
+  for (const [packs, amount] of [
+    [[pack(1, 0)], 10.0625], [[pack(100, 0)], 10.0625], [[pack(0, 5)], 10.0625], [[pack(0, null)], 10.0625], [[pack(0)], 10.0625],
+    [[pack(0, 0, Date.UTC(2020, 0, 1) / 1000)], 10.0625], [[{ ...pack(0, 0), usage: { credits_amount: 100.125 } }], 100.125],
+  ]) {
+    const usage = await traeUsage(packs);
+    expect(usage.windows[0]).toMatchObject({ amount, limit: 100.125 });
+    expect('free' in usage.windows[0]).toBe(false);
+  }
 });
 
 const seatRow = (uid, cost) => ({ ...(uid ? { user_id: uid } : {}), in_seat_detail: { chat_usage_details: [{ total_cost_currency: cost }] } });
@@ -257,16 +315,11 @@ test('Loomy remaining-only daily reply does not require an unknown limit', async
   expect(usage.windows[0].used).toBeUndefined();
 });
 
-test('native host roundtrip preserves Loomy precise balance and percentage', async () => {
-  const directory = await mkdtemp(join(temporary, 'host-'));
+// A native host with a preloaded fetch stub, spoken to over its stdio RPC; its
+// entry, plugin-auth file and working directory stay in the given directory.
+async function startHost(directory, source) {
   const entry = join(directory, 'host.mjs');
-  await writeFile(entry, `
-    globalThis.fetch = async (input, init) => {
-      if (new URL(String(input)).pathname !== '/api/v2/points/records' || init.method !== 'GET') throw new Error('Network forbidden');
-      return Response.json({code:'000000', data:{dailyLimitPoints:50.125,dailyRemainingPoints:37.59375,balance:10.0625}});
-    };
-    await import(${JSON.stringify(pathToFileURL(join(runtime, 'vendor/magpie/host.js')).href)});
-  `);
+  await writeFile(entry, source);
   const child = spawn(process.execPath, [entry], { cwd: directory, env: { ...process.env, HOME: directory, USERPROFILE: directory }, stdio: ['pipe', 'pipe', 'pipe'] });
   const pending = new Map();
   let next = 0, errors = '';
@@ -286,7 +339,31 @@ test('native host roundtrip preserves Loomy precise balance and percentage', asy
     pending.set(id, { resolve, reject, timeout });
     child.stdin.write(JSON.stringify({ id, method, params }) + '\n');
   });
+  return {
+    rpc,
+    stop: async () => {
+      child.stdin.end();
+      const kill = setTimeout(() => child.kill(), 1500);
+      await exited;
+      clearTimeout(kill);
+      lines.close();
+      for (const p of pending.values()) clearTimeout(p.timeout);
+    },
+    errors: () => errors,
+  };
+}
+
+test('native host roundtrip preserves Loomy precise balance and percentage', async () => {
+  const directory = await mkdtemp(join(temporary, 'host-'));
+  const host = await startHost(directory, `
+    globalThis.fetch = async (input, init) => {
+      if (new URL(String(input)).pathname !== '/api/v2/points/records' || init.method !== 'GET') throw new Error('Network forbidden');
+      return Response.json({code:'000000', data:{dailyLimitPoints:50.125,dailyRemainingPoints:37.59375,balance:10.0625}});
+    };
+    await import(${JSON.stringify(pathToFileURL(join(runtime, 'vendor/magpie/host.js')).href)});
+  `);
   try {
+    const rpc = host.rpc;
     const initialized = await rpc('init', { directory, authPath: join(directory, 'plugin-auth.json'), plugins: [{ spec: 'synthetic-loomy', target: join(packages, 'loomy/index.mjs') }] });
     expect(initialized.plugins[0].error).toBeUndefined();
     await rpc('import', { provider: 'loomy', key: 'loomy#synthetic', auth });
@@ -296,12 +373,38 @@ test('native host roundtrip preserves Loomy precise balance and percentage', asy
     expect(byName['每日赠送积分']).toMatchObject({ amount: 12.53125, limit: 50.125, used: 25, balance: 37.59375, unit: 'credits' });
     expect(byName['永久积分']).toMatchObject({ balance: 10.0625, unit: 'credits', used: null });
   } finally {
-    child.stdin.end();
-    const kill = setTimeout(() => child.kill(), 1500);
-    await exited;
-    clearTimeout(kill);
-    lines.close();
-    for (const p of pending.values()) clearTimeout(p.timeout);
+    await host.stop();
   }
-  expect(errors).toBe('');
+  expect(host.errors()).toBe('');
+});
+
+test('native host keeps a window\'s free flag beside its exact credits', async () => {
+  const directory = await mkdtemp(join(temporary, 'host-'));
+  const plugin = join(directory, 'plugin.mjs');
+  await writeFile(plugin, `
+    export const Fixture = async (_, options) => ({
+      config: async c => { c.provider ??= {}; c.provider[options.id] = {name: options.id, models: {one: {name: 'One'}}}; },
+      auth: {provider: options.id, methods: [], usage: async () => ({plan: 'Free', windows: [
+        {name: 'Credits', used: 10, amount: 10.0625, limit: 100.125, unit: 'credits', free: true},
+        {name: 'Purchased', used: 10, amount: 10.0625, limit: 100.125, unit: 'credits'},
+      ]})},
+    });
+  `);
+  const host = await startHost(directory, `
+    globalThis.fetch = async () => { throw new Error('Network forbidden in native usage tests'); };
+    await import(${JSON.stringify(pathToFileURL(join(runtime, 'vendor/magpie/host.js')).href)});
+  `);
+  try {
+    const initialized = await host.rpc('init', { directory, authPath: join(directory, 'plugin-auth.json'), plugins: [{ spec: 'fixture', target: plugin, options: { id: 'fixture' } }] });
+    expect(initialized.plugins[0].error).toBeUndefined();
+    await host.rpc('import', { provider: 'fixture', key: 'fixture#synthetic', auth });
+    const usage = await host.rpc('usage', { provider: 'fixture', account: 'fixture#synthetic' });
+    // What the client and an external Magpie read: free as a flag, the amounts as they are.
+    expect(usage.windows.map(w => w.free)).toEqual([true, false]);
+    expect(usage.windows[0]).toMatchObject({ amount: 10.0625, limit: 100.125 });
+    expect(usage.windows[0].limit - usage.windows[0].amount).toBe(90.0625);
+  } finally {
+    await host.stop();
+  }
+  expect(host.errors()).toBe('');
 });

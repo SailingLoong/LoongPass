@@ -220,9 +220,9 @@ written whole through a rename; one that can't be read is started over.
 Each chat carries WorkBuddy's headers:
 - `Authorization`, `X-User-Id`, `X-Domain`, `X-Product: SaaS`, `X-IDE-Type: WorkBuddy`;
 - the desktop CLI's `User-Agent`, `WorkBuddy/<app> <appName>/<app> CLI/<cli>`:
-  `WorkBuddy/5.9.3 WorkBuddy/5.9.3 CLI/2.165.0` on the China build and
-  `WorkBuddy/5.9.3 workbuddy-ai/5.9.3 CLI/2.165.0` on WorkBuddy AI, each
-  build's current app on 2026-10-29; `X-IDE-Version` is the app's version.
+  `WorkBuddy/5.12.3 WorkBuddy/5.12.3 CLI/2.181.0` on the China build and
+  `WorkBuddy/5.12.4 workbuddy-ai/5.12.4 CLI/2.181.0` on WorkBuddy AI, each
+  build's current app on 2026-12-11; `X-IDE-Version` is the app's version.
   A User-Agent not starting `WorkBuddy/<version>` is answered error 10085;
 - the client's, which WorkBuddy's usage list shows as the client that asked
   (使用端): `X-Agent-Purpose: conversation`, `X-IDE-Name: WorkBuddy`,
@@ -246,12 +246,21 @@ Each chat carries WorkBuddy's headers:
 - what the CLI adds to a model request alone: `X-Agent-Type: main` on both
   builds, `X-Agent-Runtime: local-agent` (new in 5.9),
   `Accept: application/json`, and the `X-Stainless-*` headers of the OpenAI
-  SDK it sends through (openai 6.25.0 on Electron 37's Node v22.21.1, a
-  1200s timeout, no retries).
+  SDK it sends through (openai 7.39.0 on Electron 37's Node v22.21.1, a
+  1200s timeout, no retries);
+- `X-Private-Data: true`, which the CLI sets on every model request from
+  the user's "model optimization" setting: `true` says the user's data is
+  not used to optimize WorkBuddy's models (always so for an enterprise).
+  The plugin sends `true` whatever the agent sent. A chat to a custom
+  model (`custom:` or `custom-local:`) goes without it and without
+  `X-Agent-Intent`, as the CLI's does; the model list, usage and speech go
+  without `X-Private-Data` too.
 
 Not sent: `X-Device-Token`, which the desktop app gets from Tencent's
-native device SDK before each prompt, and a `traceparent`, which the CLI
-adds only while its server-side tracing is on.
+native device SDK before each prompt, a `traceparent`, which the CLI
+adds only while its server-side tracing is on, and `X-Wb-Uid`, which the
+client sends on its WebFetch and knowledge-search calls only, never on a
+chat.
 
 A WorkBuddy AI chat also carries, in its body, the `extra_vars` its own
 client sends (#691): `initiator: "user"` and `growthEvent`, a JSON string
@@ -394,6 +403,19 @@ copilot.tencent.com sends the line with a newline on each side
 space around it no longer lets it through. It also puts `"tool_calls": []` on
 every delta; since 0.2.6 only a list with a call in it lets the reply
 through as it came.
+
+DeepSeek's models may write a tool call in DeepSeek's own text markup
+(`<｜｜DSML｜｜ invoke name="…">`, one or two U+FF5C bars), and lose all but
+its closing tags: `deepseek-v4.1-flash-sg` answered a chat that offered tools
+with only `</｜｜DSML｜｜ invoke>` and `</｜｜DSML｜｜ calls>`, `finish_reason:
+"stop"` and no `tool_calls` (#2381), which the agent took as the answer.
+Since 0.2.69, in a chat that offered tools, a line that is nothing but such
+closing tags is dropped (a tag split across deltas is held until its line is
+whole), and a reply left with no visible text and no tool call ends as
+"the model's tool call, written as text, was cut short" (status 502; a JSON
+answer is a 502): magpie asks again or the group's next member, and rests
+nobody. Text that quotes a tag among other words goes as it came, and a chat
+that offered no tools is left alone.
 
 ## Models
 
