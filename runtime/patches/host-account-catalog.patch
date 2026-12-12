@@ -1,19 +1,19 @@
 # Account admission before native catalog/renewal hooks.
 # Source: https://github.com/yetone/magpie @ f534245f1c0893c5eaaa5b2a1c918ff27085a9c3
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 45439f7..cd8acc0 100644
+index abea4fe..fe3d7a2 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -3123,7 +3123,7 @@ function tiersOf(v) {
- // that gave up (signal) has every hook it would still have asked told, so
- // a timed-out listing stops its vendor reads instead of multiplying them
- // (#4678).
--async function providers({ proxies, off, only, with: also, ask, refresh } = {}, signal) {
-+async function providers({ proxies, off, offAccounts, account, only, with: also, ask, refresh } = {}, signal) {
+@@ -3213,7 +3213,7 @@ function tiersOf(v) {
+ // typed are the option values the editor's form holds for a provider whose
+ // list the user fetches (Fetch models), before a Save, by provider id:
+ // its models hooks read them in place of the saved ones (withTyped).
+-async function providers({ proxies, off, only, with: also, ask, refresh, typed } = {}, signal) {
++async function providers({ proxies, off, offAccounts, account, only, with: also, ask, refresh, typed } = {}, signal) {
    const stored = readAuth()
    // a provider switched off in magpie is asked nothing: its models hook
    // (and the sign-in renewal before it) would reach its vendor. It is
-@@ -3140,15 +3140,20 @@ async function providers({ proxies, off, only, with: also, ask, refresh } = {},
+@@ -3230,15 +3230,20 @@ async function providers({ proxies, off, only, with: also, ask, refresh, typed }
    // its list and asks its vendor again only when told (Antigravity's)
    // asks it now. A listing magpie begins itself tells none of them.
    const refreshing = new Set(Array.isArray(refresh) ? refresh : [])
@@ -36,17 +36,17 @@ index 45439f7..cd8acc0 100644
        const p = await info(id, undefined, false, listWait, true)
        return { ...rowOf(id, a, keys, stored, p, []), quiet: true }
      }
-@@ -3157,7 +3162,7 @@ async function providers({ proxies, off, only, with: also, ask, refresh } = {},
-     // listWaits back to back took one provider past refreshDeadline twice
-     // over (#4065)
-     const [p, own] = await Promise.all([
--      via.run(through(), () => info(id, undefined, false, listWait, false, signal, refreshing.has(id))).then((q) => (keepInfo(keys[0] ?? id, q, gens.get(keys[0] ?? id)), q)),
-+      via.run(through(), () => info(id, filtered ? keys[0] : undefined, false, listWait, false, signal, refreshing.has(id))).then((q) => (keepInfo(keys[0] ?? id, q, gens.get(keys[0] ?? id)), q)),
+@@ -3251,7 +3256,7 @@ async function providers({ proxies, off, only, with: also, ask, refresh, typed }
+     const values = refreshing.has(id) ? typedOf(typed?.[id]) : null
+     const keep = values ? () => {} : keepInfo
+     const [p, own] = await withTyped(id, values, () => Promise.all([
+-      via.run(through(), () => info(id, undefined, false, listWait, false, signal, refreshing.has(id))).then((q) => (keep(keys[0] ?? id, q, gens.get(keys[0] ?? id)), q)),
++      via.run(through(), () => info(id, filtered ? keys[0] : undefined, false, listWait, false, signal, refreshing.has(id))).then((q) => (keep(keys[0] ?? id, q, gens.get(keys[0] ?? id)), q)),
        // each account's own models, as the built-ins read each account's: a
        // plan may serve fewer, or others, than the first account's. One that
        // can't be read is taken to have them all, or the ones it was last
-@@ -3166,7 +3171,10 @@ async function providers({ proxies, off, only, with: also, ask, refresh } = {},
-     ])
+@@ -3260,7 +3265,10 @@ async function providers({ proxies, off, only, with: also, ask, refresh, typed }
+     ]))
      return rowOf(id, a, keys, stored, p, own)
    }
 -  return Promise.all([...auths()].map(row))
