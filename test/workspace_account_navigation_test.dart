@@ -12,6 +12,56 @@ import 'model_workspace_fixture.dart';
 
 void main() {
   testDesktopWidgets(
+    'Applications clears filters on explicit navigation while Back restores them',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1080, 748);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final app = ModelWorkspaceFixture();
+      addTearDown(app.dispose);
+      await tester.pumpWidget(AccountToolApp(application: app));
+      await tester.pumpAndSettle();
+      Future<void> click(Finder finder) async {
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      final applications = find.byKey(const Key('nav-accounts'));
+      final other = find.byKey(const Key('application-row-inkstone'));
+      final field = find.byType(EditableText);
+      await click(applications);
+      expect(other, findsOneWidget);
+      await click(find.textContaining('仅看已添加'));
+      await tester.enterText(field, 'MiniMax');
+      await tester.pumpAndSettle();
+      expect(other, findsNothing);
+      final detail = find.byKey(const Key('application-open-minimaxCn'));
+      await click(detail);
+      await click(find.byKey(const Key('workspace-back')));
+      expect(tester.widget<EditableText>(field).controller.text, 'MiniMax');
+      expect(other, findsNothing);
+      await click(detail);
+      await click(applications);
+      expect(tester.widget<EditableText>(field).controller.text, isEmpty);
+      expect(other, findsOneWidget);
+      await tester.enterText(field, '不存在');
+      await tester.pumpAndSettle();
+      expect(find.text('没有找到匹配的应用。'), findsOneWidget);
+      await click(applications);
+      expect(other, findsOneWidget);
+      tester.view.physicalSize = const Size(1080, 520);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(other);
+      await tester.pumpAndSettle();
+      expect(field.hitTestable(), findsNothing);
+      await click(applications);
+      expect(field.hitTestable(), findsOneWidget);
+      expect(app.accounts.refreshes, 0);
+    },
+  );
+
+  testDesktopWidgets(
     'saved accounts remain accessible while balances are loading',
     (tester) async {
       tester.view.devicePixelRatio = 1;

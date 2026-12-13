@@ -91,16 +91,6 @@ class AccountsNavigation extends StatelessWidget {
                           onSelect: onSelectApp,
                           onHide: onHideApp,
                         ),
-                        SliverToBoxAdapter(
-                          child: SidebarNavigationButton(
-                            label: '全部应用',
-                            icon: const Icon(FLucideIcons.layoutGrid, size: 16),
-                            compact: compact,
-                            selected: false,
-                            nested: true,
-                            onPressed: onOpen,
-                          ),
-                        ),
                       ],
                     ),
                   ),

@@ -19,12 +19,6 @@ Future<void> openInvitation(WidgetTester tester, String platform) async {
   await tester.tap(find.byKey(const Key('nav-accounts')));
   await tester.pumpAndSettle();
   final settings = find.byKey(ValueKey('application-settings-$platform'));
-  if (settings.evaluate().isEmpty) {
-    final all = find.textContaining('全部应用（');
-    await tester.ensureVisible(all);
-    await tester.tap(all);
-    await tester.pumpAndSettle();
-  }
   await tester.ensureVisible(settings);
   await tester.pumpAndSettle();
   await tester.tap(settings);

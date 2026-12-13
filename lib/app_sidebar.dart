@@ -49,12 +49,14 @@ class AppWorkspace extends StatefulWidget {
     this.modelIds = const [],
     this.selectedModelId,
     this.onSelectModel,
+    this.onOpenApplications,
     this.onSearch,
     this.onModelBack,
     this.accountChanges,
     this.sidebarApps,
   });
   final VoidCallback? onSearch;
+  final VoidCallback? onOpenApplications;
   final bool Function()? onModelBack;
   final Listenable? accountChanges;
   final Set<ManagedApp>? Function()? sidebarApps;
@@ -167,8 +169,10 @@ class AppWorkspaceState extends State<AppWorkspace> {
     }
     if (_section != section || section == WorkspaceSection.accounts && !_all)
       _remember();
-    if (section == WorkspaceSection.accounts)
+    if (section == WorkspaceSection.accounts) {
       _preferences.setAppsExpanded(true);
+      widget.onOpenApplications?.call();
+    }
     if (section == WorkspaceSection.models)
       _preferences.setModelsExpanded(true);
     _returnToSection();
@@ -583,13 +587,6 @@ class _CompactApplicationBar extends StatelessWidget {
             menuBuilder: (ctx, c, _) => [
               FItemGroup(
                 children: [
-                  FItem(
-                    title: const Text('全部应用'),
-                    onPress: () {
-                      c.hide();
-                      openSection(WorkspaceSection.accounts);
-                    },
-                  ),
                   for (final a in apps)
                     FItem(
                       prefix: Image.asset(a.iconAsset, width: 18, height: 18),

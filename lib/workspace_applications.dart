@@ -96,19 +96,32 @@ class WorkspaceApplications extends _ApplicationView {
   final ValueChanged<ManagedApp> addForApp;
   final ValueChanged<PluginAccount> openAccount;
   @override
-  State<WorkspaceApplications> createState() => _WorkspaceApplicationsState();
+  State<WorkspaceApplications> createState() => WorkspaceApplicationsState();
 }
 
-class _WorkspaceApplicationsState
+class WorkspaceApplicationsState
     extends _ApplicationState<WorkspaceApplications> {
+  final _scroll = ScrollController();
+  final _search = TextEditingController();
   final _query = ValueNotifier('');
+  bool _savedOnly = false;
+
+  // Explicit navigation opens the full directory. Back keeps the last view.
+  void showAll() {
+    if (_scroll.hasClients && _scroll.offset != 0) _scroll.jumpTo(0);
+    _search.clear();
+    _query.value = '';
+    if (_savedOnly) setState(() => _savedOnly = false);
+  }
+
   @override
   void dispose() {
+    _scroll.dispose();
+    _search.dispose();
     _query.dispose();
     super.dispose();
   }
 
-  int? tab;
   @override
   Widget build(BuildContext context) => WorkspaceBuilder(
     listenable: Listenable.merge([widget.registry, vm]),
@@ -122,28 +135,13 @@ class _WorkspaceApplicationsState
               : vm[app].members.length,
       };
       final saved = apps.where((a) => counts[a]! > 0).toList();
-      final selected = saved.isEmpty ? 1 : tab ?? 0;
+      final canFilter = saved.isNotEmpty && saved.length < apps.length;
       return WorkspacePage(
         title: '应用',
+        controller: _scroll,
         action: WorkspaceAction('添加账号', widget.add, primary: true),
         children: [
-          if (saved.isNotEmpty && saved.length < apps.length)
-            WorkspaceTabs(
-              ['已添加（${saved.length}）', '全部应用（${apps.length}）'],
-              selected,
-              (i) => setState(() => tab = i),
-            ),
-          Row(
-            children: [
-              Expanded(
-                child: WorkspaceSearchField(
-                  '搜索应用或地区',
-                  (v) => _query.value = v.trim().toLowerCase(),
-                ),
-              ),
-              WorkspaceAction('全部账号', widget.allAccounts, link: true),
-            ],
-          ),
+          _toolbar(canFilter ? saved.length : null),
           const SizedBox(height: 12),
           LayoutBuilder(
             builder: (context, box) {
@@ -157,10 +155,8 @@ class _WorkspaceApplicationsState
                 valueListenable: _query,
                 builder: (ctx, q, _) {
                   final visible = vm.filter(
-                    apps,
-                    saved: saved,
-                    all: selected == 1,
-                    query: q,
+                    canFilter && _savedOnly ? saved : apps,
+                    q,
                   );
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -182,6 +178,40 @@ class _WorkspaceApplicationsState
           ),
         ],
       );
+    },
+  );
+
+  Widget _toolbar(int? savedCount) => LayoutBuilder(
+    builder: (context, box) {
+      final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+      final stacked = savedCount != null && box.maxWidth < 480 * scale;
+      final search = WorkspaceSearchField(
+        '搜索应用或地区',
+        (v) => _query.value = v.trim().toLowerCase(),
+        controller: _search,
+      );
+      final controls = Row(
+        children: [
+          if (!stacked) Expanded(flex: 2, child: search),
+          if (savedCount != null) ...[
+            if (!stacked) const SizedBox(width: 16),
+            Expanded(
+              child: FCheckbox(
+                label: Text('仅看已添加（$savedCount）'),
+                value: _savedOnly,
+                onChange: (value) => setState(() => _savedOnly = value),
+              ),
+            ),
+          ],
+          WorkspaceAction('全部账号', widget.allAccounts, link: true),
+        ],
+      );
+      return stacked
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [search, const SizedBox(height: 8), controls],
+            )
+          : controls;
     },
   );
 

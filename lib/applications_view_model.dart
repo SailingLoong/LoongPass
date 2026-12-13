@@ -29,12 +29,7 @@ class ApplicationsViewModel extends ChangeNotifier {
   late Map<String, String> accountNames;
   late Map<AccountRegistration, AccountRowSnapshot> rows;
   ApplicationSnapshot operator [](ManagedApp app) => _apps[app]!;
-  Set<ManagedApp> filter(
-    List<ManagedApp> apps, {
-    required List<ManagedApp> saved,
-    required bool all,
-    required String query,
-  }) => (all || query.isNotEmpty ? apps : saved)
+  Set<ManagedApp> filter(List<ManagedApp> apps, String query) => apps
       .where((a) => '${a.label} ${a.region}'.toLowerCase().contains(query))
       .toSet();
 
