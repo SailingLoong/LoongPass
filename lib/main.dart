@@ -133,6 +133,7 @@ class _AccountPageState extends State<_AccountPage> {
   final _registry = AccountWorkspaceRegistry();
   final _codex = CodexAccounts();
   final _workspace = GlobalKey<AppWorkspaceState>();
+  final _applicationsPage = GlobalKey<WorkspaceApplicationsState>();
   final _modelPage = GlobalKey<PluginModelServicesPageState>();
   final _activityPage = GlobalKey<WorkspaceActivityPageState>();
   final _distribution = GlobalKey<WorkspaceDistributionState>();
@@ -637,6 +638,7 @@ class _AccountPageState extends State<_AccountPage> {
         serviceStatus: _accountStatus,
       ),
       WorkspaceSection.accounts: WorkspaceApplications(
+        key: _applicationsPage,
         viewModel: _directory,
         registry: _registry,
         open: _appDetail,
@@ -691,6 +693,7 @@ class _AccountPageState extends State<_AccountPage> {
           valueListenable: _selection,
           builder: (_, selected, _) => AppWorkspace(
             key: _workspace,
+            onOpenApplications: () => _applicationsPage.currentState?.showAll(),
             onSearch: _search,
             onModelBack: () =>
                 _modelPage.currentState?.backToPreviousModel() ?? false,

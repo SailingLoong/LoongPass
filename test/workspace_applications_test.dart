@@ -110,6 +110,10 @@ void main() {
     (tester) async {
       await render(tester, 900);
       expect(find.text('最近到期'), findsOneWidget);
+      final search = tester.getCenter(find.byType(EditableText));
+      for (final control in [find.textContaining('仅看已添加'), find.text('全部账号')]) {
+        expect(tester.getCenter(control).dy, closeTo(search.dy, 4));
+      }
       expect(
         tester.getRect(row('minimaxCn')).bottom,
         lessThanOrEqualTo(tester.getRect(row('minimax')).top),
@@ -165,8 +169,10 @@ void main() {
     tester,
   ) async {
     await render(tester, 830);
-    await tester.tap(find.text('全部应用（9）'));
-    await tester.pumpAndSettle();
+    expect(find.textContaining('全部应用'), findsNothing);
+    for (final app in ManagedApp.values) {
+      expect(row(app.name), findsOneWidget);
+    }
     for (final entry in {
       'cloudflare': 'Workers AI',
       'inkstone': '端砚',
@@ -194,8 +200,6 @@ void main() {
       expect(find.text('添加账号'), findsOneWidget);
       await tester.tap(find.byKey(const Key('application-add-minimaxCn')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('全部应用（9）'));
-      await tester.pumpAndSettle();
       await tester.tap(within('loomy', '添加首个账号'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(EditableText), '海外');
@@ -212,6 +216,30 @@ void main() {
       ]);
       expect(app.accounts.refreshes, 0);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testDesktopWidgets(
+    'the optional saved-app filter and region search work together',
+    (tester) async {
+      await render(tester, 830);
+      final filter = find.textContaining('仅看已添加');
+      await tester.tap(filter);
+      await tester.pumpAndSettle();
+      expect(row('minimaxCn'), findsOneWidget);
+      expect(row('codex'), findsOneWidget);
+      expect(row('loomy'), findsNothing);
+      await tester.enterText(find.byType(EditableText), '国内');
+      await tester.pumpAndSettle();
+      expect(row('minimaxCn'), findsOneWidget);
+      expect(row('minimax'), findsNothing);
+      expect(row('loomy'), findsNothing);
+      await tester.tap(filter);
+      await tester.pumpAndSettle();
+      expect(row('loomy'), findsOneWidget);
+      expect(row('minimax'), findsNothing);
+      expect(actions, isEmpty);
+      expect(app.accounts.refreshes, 0);
     },
   );
 

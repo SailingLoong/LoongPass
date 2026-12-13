@@ -135,6 +135,38 @@ void main() {
   }
 
   testDesktopWidgets(
+    'only the Applications heading opens the directory in either layout',
+    (tester) async {
+      await mount(tester, enabledApps: {ManagedApp.minimax});
+      expect(find.text('全部应用'), findsNothing);
+      final shortcut = find.byKey(const Key('app-minimax'));
+      await tester.tap(shortcut);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('disclose-应用')));
+      await tester.pumpAndSettle();
+      expect(shortcut, findsNothing);
+      expect(find.byKey(const Key('draft')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('nav-accounts')));
+      await tester.pumpAndSettle();
+      expect(find.text('All accounts'), findsOneWidget);
+      await tester.tap(shortcut);
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = const Size(480, 650);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('compact-app-menu')));
+      await tester.pumpAndSettle();
+      expect(find.text('全部应用'), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('compact-workspace-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('nav-accounts')));
+      await tester.pumpAndSettle();
+      expect(find.text('All accounts'), findsOneWidget);
+    },
+  );
+
+  testDesktopWidgets(
     'application navigation exposes buttons to the macOS accessibility bridge',
     (tester) async {
       final semantics = tester.ensureSemantics();
