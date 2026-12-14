@@ -1,9 +1,9 @@
 
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 42240ca..971eb14 100644
+index d24a947..b44af93 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -3295,6 +3295,7 @@ function rowOf(id, a, keys, stored, p, own) {
+@@ -3298,6 +3298,7 @@ function rowOf(id, a, keys, stored, p, own) {
      checkin: typeof a.auth.checkin === "function",
      calls: typeof a.auth.calls === "function",
      actions: typeof a.auth.action === "function",
@@ -11,9 +11,9 @@ index 42240ca..971eb14 100644
      // its sign-ins are renewed in the background as they come due, so
      // long before expires (keepSignedIn)
      renews: keepsAlive(a.auth),
-@@ -4305,13 +4306,47 @@ async function actionOf(provider, account, id, signal) {
- // again later that day after a failure, or at until; a hook that throws is
- // a failure.
+@@ -4318,13 +4319,47 @@ async function actionOf(provider, account, id, signal) {
+ // a failure. An action_required stands for the day, as a captcha does,
+ // until the user presses Check in now after acting.
  // Run in the account's scope, a token it renews is saved to that account.
 -async function checkin({ provider, account, proxy }) {
 -  return via.run(proxy ?? "", () => checkinOf(provider, account))
@@ -55,14 +55,14 @@ index 42240ca..971eb14 100644
 +  })
  }
  
- const checkinOutcomes = ["claimed", "done", "ineligible", "inactive", "captcha", "failed"]
+ const checkinOutcomes = ["claimed", "done", "ineligible", "inactive", "captcha", "action_required", "failed"]
  
 -async function checkinOf(provider, account) {
 +async function checkinOf(provider, account, expectedScope) {
    const a = auths().get(provider)?.auth
    if (typeof a?.checkin !== "function") throw new Error(`${provider}'s plugin doesn't check in`)
    const key = accountKey(provider, account)
-@@ -4320,13 +4355,15 @@ async function checkinOf(provider, account) {
+@@ -4333,13 +4368,15 @@ async function checkinOf(provider, account) {
    const p = await infoOf(provider, key)
    let r
    try {
@@ -79,7 +79,7 @@ index 42240ca..971eb14 100644
    // shown to the user as plain text beside the outcome (a captcha's says
    // where to answer it, plugins#2220), so held to an action's 300
    const message = typeof r.message === "string" ? r.message.slice(0, 300) : ""
-@@ -4335,9 +4372,9 @@ async function checkinOf(provider, account) {
+@@ -4348,9 +4385,9 @@ async function checkinOf(provider, account) {
    const until = Number.isFinite(t) && t > 0 ? new Date(t).toISOString() : ""
    if (!checkinOutcomes.includes(r.outcome)) {
      const said = r.outcome === undefined || r.outcome === null ? "no outcome" : JSON.stringify(r.outcome)
@@ -91,7 +91,7 @@ index 42240ca..971eb14 100644
  }
  
  // ---- calls made outside magpie -------------------------------------------------
-@@ -4627,6 +4664,7 @@ const handlers = {
+@@ -4640,6 +4677,7 @@ const handlers = {
    checkin,
    calls,
    action,
@@ -200,10 +200,10 @@ index 6f48ae8..35b41fc 100644
            {
              type: "oauth",
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index 6bbb005..ddf247e 100644
+index 10d0987..1a01d7e 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
-@@ -5070,15 +5070,18 @@ const makePlugin = (site) => async ({ client }) => {
+@@ -5095,15 +5095,18 @@ const makePlugin = (site) => async ({ client }) => {
      return { body }
    }
  
@@ -223,7 +223,7 @@ index 6bbb005..ddf247e 100644
      const read = async (res) => {
        const text = await res.text()
        let v
-@@ -5602,7 +5605,8 @@ const makePlugin = (site) => async ({ client }) => {
+@@ -5627,7 +5630,8 @@ const makePlugin = (site) => async ({ client }) => {
      auth: {
        provider: site.id,
        usage,
