@@ -53,6 +53,8 @@ class PluginModelBinding {
   bool get generatesImages =>
       native['outputs'] is List &&
       (native['outputs'] as List).contains('image');
+  bool get decides => native['decides'] == true;
+  bool get supportsChat => !imageOnly && !decides;
   bool get imageOnly =>
       generatesImages && !(native['outputs'] as List).contains('text');
   String get exportedId =>
@@ -260,6 +262,9 @@ class PluginModel {
   late final String groupId = groupIdFor(id);
   static String groupIdFor(String id) =>
       'loongpass-${sha256.convert(utf8.encode(id)).toString().substring(0, 20)}';
+  bool get decides => bindings.any((b) => b.decides);
+  bool get usesGroupId => generatesImages || decides;
+  String get clientModelId => usesGroupId ? publicId : 'loongpass/$id';
   bool get generatesImages => bindings.any((b) => b.generatesImages);
   String get publicId => 'group/$groupId';
   late final int availableAccounts = bindings
@@ -348,6 +353,7 @@ List<PluginModel> pluginModelCatalog(
   final names = <String, String>{};
   final personalHours = PersonalPlanSchedule.fromRouting(settings);
   final official = <String>{};
+  directory ??= OfficialModelDirectory.bundled;
   for (final grant in grants) {
     final usage = modelRoutingUsage(
       grant.account.provider,
@@ -356,6 +362,7 @@ List<PluginModel> pluginModelCatalog(
       now,
     );
     for (final native in grant.account.planRestrictedModels) {
+      if (!directory.permits(grant.account.provider, native)) continue;
       final id = officialModelId(
         grant.account.provider,
         native,
@@ -369,6 +376,7 @@ List<PluginModel> pluginModelCatalog(
     }
     for (final native in grant.account.models.where(supportedNativeModel)) {
       final provider = grant.account.provider;
+      if (!directory.permits(provider, native)) continue;
       final giftOnly =
           grant.account.zcodeGiftOnly || appUsesGiftOnly(settings, provider);
       final fundingAllowed =

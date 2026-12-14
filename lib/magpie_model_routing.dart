@@ -25,8 +25,8 @@ class MagpieModelRouting {
       if (members.isEmpty) continue;
       _publicModels[model.publicId] = model;
       groups[model.groupId] = (name: model.name, members: members);
-      if (!model.generatesImages) {
-        aliases['loongpass/${model.id}'] = model.publicId;
+      if (!model.usesGroupId) {
+        aliases[model.clientModelId] = model.publicId;
         for (final id in model.previousPublishedIds) {
           aliases['loongpass/$id'] = model.publicId;
           aliases['group/${PluginModel.groupIdFor(id)}'] = model.publicId;
@@ -70,7 +70,7 @@ class MagpieModelRouting {
   void usePublicOrder(Iterable<String> publicIds) {
     candidates = List.unmodifiable([
       for (final id in publicIds)
-        if (_publicModels[id] case final model?) model,
+        if (_publicModels[id] case final model? when !model.decides) model,
     ]);
     final routes = [
       for (final model in candidates)
@@ -82,7 +82,13 @@ class MagpieModelRouting {
     }
     availableAccounts
       ..clear()
-      ..addAll(routes.map((entry) => entry.binding.account.key));
+      ..addAll(routes.map((entry) => entry.binding.account.key))
+      // Magpie omits decision groups from the conversational model list.
+      ..addAll([
+        for (final model in _publicModels.values.where((m) => m.decides))
+          for (final binding in model.bindings)
+            if (binding.available) binding.account.key,
+      ]);
     preferred = routes.firstOrNull;
     if (routes.isEmpty) {
       groups.remove(autoGroupId);

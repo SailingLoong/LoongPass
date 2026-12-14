@@ -88,12 +88,13 @@ export function publicRowsOf(payload) {
 export function normalizeLive(row) {
   if (!row || typeof row !== "object") return null
   const id = text(row.id) ?? text(row.model_id)
+  const inputs = row.input_modalities ?? row.inputModalities
   if (!id) return null
   return {
     id,
     context: num(row.context_length ?? row.contextLength),
     output: num(row.max_output_length ?? row.maxOutputLength ?? row.max_output_tokens),
-    inputs: list(row.input_modalities ?? row.inputModalities),
+    inputs: Array.isArray(inputs) ? list(inputs.map(v => v?.type ?? v)) : undefined,
     features: list(row.supported_features ?? row.supportedFeatures) ?? [],
   }
 }
@@ -227,6 +228,10 @@ export function createCatalog({ fetchLive, fetchMeta, refreshMs = 6 * 3600_000, 
   }
 
   return {
+    // Inference reads the per-key snapshot only. No discovery on dispatch.
+    permitsChat(apiKey, id) {
+      return buckets.get(apiKey)?.rows?.some(r => r.id === id) === true
+    },
     /** 最近一次成功的公共元数据（没有则 null）；boot 兜底用。 */
     async meta() {
       return meta()
@@ -254,10 +259,15 @@ export function createCatalog({ fetchLive, fetchMeta, refreshMs = 6 * 3600_000, 
             b.rawAt = Date.now()
             b.emptyAt = 0
           } else {
+            b.rows = null
             b.emptyAt = Date.now()
           }
-          return rows.length ? rows : (b.rows ?? [])
+          return rows
         } catch (e) {
+          if (e?.refused || e?.status === 401 || e?.status === 403) {
+            buckets.delete(apiKey)
+            throw e
+          }
           if (b.rows) return b.rows
           throw e
         } finally {

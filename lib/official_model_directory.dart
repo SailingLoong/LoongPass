@@ -39,6 +39,7 @@ class OfficialModelDirectory {
     this._names,
     this._aliases,
     this._channelReleases,
+    this._verifiedModels,
   );
 
   static final bundled = parse(bundledModelDirectoryJson);
@@ -46,6 +47,22 @@ class OfficialModelDirectory {
   final Map<String, String> _names;
   final Map<String, Map<String, String>> _aliases;
   final Map<String, Map<String, String>> _channelReleases;
+
+  // An exact native ID is evidence for one provider only. A matching display
+  // name, a global alias or a different request ID cannot confer access.
+  final Map<String, Set<String>> _verifiedModels;
+
+  bool requiresVerification(String provider) =>
+      _verifiedModels.containsKey(provider);
+
+  bool permits(String provider, Map<String, dynamic> native) {
+    final verified = _verifiedModels[provider];
+    return verified == null ||
+        (native['apiId'] == native['id'] && verified.contains(native['id']));
+  }
+
+  bool preservesRestrictionsOf(OfficialModelDirectory previous) =>
+      previous._verifiedModels.keys.every(requiresVerification);
 
   String? channelRelease(String provider, String slot, String liveLabel) {
     final release = _channelReleases[provider]?[_key(slot)];
@@ -140,11 +157,32 @@ class OfficialModelDirectory {
       }
       releases[scope.key as String] = slots;
     }
+    final verified = <String, Set<String>>{};
+    final scopes = data['verifiedModels'];
+    if (scopes is! Map) throw const FormatException('Invalid verified models');
+    for (final scope in scopes.entries) {
+      final provider = scope.key, models = scope.value;
+      if (provider is! String || !_id.hasMatch(provider) || models is! List) {
+        throw const FormatException('Invalid verified provider');
+      }
+      final allowed = <String>{};
+      for (final id in models) {
+        if (id is! String ||
+            !allowed.add(id) ||
+            !(ids.contains(id) ||
+                (data['aliases'][provider] as Map?)?.containsKey(id) == true ||
+                (data['aliases']['*'] as Map?)?.containsKey(id) == true)) {
+          throw const FormatException('Invalid verified model');
+        }
+      }
+      verified[provider] = allowed;
+    }
     return OfficialModelDirectory._(
       data['revision'] as int,
       names,
       aliases,
       releases,
+      verified,
     );
   }
 }

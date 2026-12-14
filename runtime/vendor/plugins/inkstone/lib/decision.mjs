@@ -45,6 +45,7 @@ export function systemOneFetch(input, init = {}, apiKey) {
     headers.set("content-type", "application/json")
     return globalThis.fetch(url, {
       method: "POST",
+      redirect: "error",
       headers,
       body: systemOneBody(text),
       signal: init.signal ?? (isRequest ? input.signal : undefined),

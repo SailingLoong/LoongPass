@@ -16,9 +16,7 @@ Future<void> showModelUse(
   final connected =
       application.models.running &&
       application.connection.inspection?.gatewayReady == true;
-  final alias = model.generatesImages
-      ? model.publicId
-      : 'loongpass/${model.id}';
+  final alias = model.clientModelId;
   await showFDialog<void>(
     context: context,
     builder: (ctx, style, animation) => FDialog(
@@ -32,7 +30,9 @@ Future<void> showModelUse(
             Text('使用模型', style: ctx.theme.typography.display.md),
             Text(
               connected
-                  ? '在已连接的客户端选择这个 Magpie 模型。'
+                  ? model.decides
+                        ? '复制下方模型名，用于 Magpie 的 /v1/systemone 或 /v1/decisions。'
+                        : '在已连接的客户端选择这个 Magpie 模型。'
                   : '${model.name} 有 ${model.availableAccounts} 个可用来源。请核对客户端连接。',
             ),
             SelectableText(alias),

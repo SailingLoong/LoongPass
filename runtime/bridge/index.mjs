@@ -157,7 +157,7 @@ export const LoongPassPlugin = async () => ({
   },
   config(config) {
     config.provider ??= {}
-    config.provider[ID] = { ...config.provider[ID], name: 'LoongPass' }
+    config.provider[ID] = { ...config.provider[ID], name: 'LoongPass', decide: true }
   },
   'chat.headers'(input, output) {
     if (input.model?.providerID !== ID && input.provider?.info?.id !== ID) return
