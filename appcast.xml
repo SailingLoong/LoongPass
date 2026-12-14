@@ -5,25 +5,25 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>LoongPass</title>
         <item>
             <title>1.0.8</title>
-            <pubDate>Sun, 13 Dec 2026 09:22:26 +0000</pubDate>
-            <link>https://github.com/SailingLoong/LoongPass/releases/tag/v1.0.8-beta.87</link>
-            <sparkle:version>87</sparkle:version>
-            <sparkle:shortVersionString>1.0.8-beta.87</sparkle:shortVersionString>
+            <pubDate>Mon, 14 Dec 2026 04:26:32 +0000</pubDate>
+            <link>https://github.com/SailingLoong/LoongPass/releases/tag/v1.0.8-beta.88</link>
+            <sparkle:version>88</sparkle:version>
+            <sparkle:shortVersionString>1.0.8-beta.88</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>12.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown">LoongPass 1.0.8-beta.87
+            <description sparkle:format="markdown">LoongPass 1.0.8-beta.88
 
-- 点击「应用」直接查看所有应用和地区。侧栏和窄窗口菜单已移除重复的「全部应用」入口，侧栏箭头只负责展开或收起快捷列表。
-- 勾选「仅看已添加」可筛选已有账号的应用。搜索会在当前范围内按应用名或地区匹配。
-- 从详情页点「返回」会保留搜索和筛选。再次点击「应用」会清除筛选条件，回到完整列表顶部。
+- 书生·端砚开放 8 个已实测的对话模型，包括 DeepSeek Flash、GLM-5.3、Kimi K3.1 Pro 和 Qwen3.8-27B。实际可用范围取决于密钥权限和上游限流。保留已有授权和发布选择，同名已发布模型可使用新来源。各型号消耗的墨点不同。
+- 支持决策模型 `intern-decision-4b`。发布后在「使用模型」复制模型组 ID，供 Magpie 的 SystemOne 或 Decisions 接口调用。决策模型不参与聊天 Auto。
+- 修复端砚在部分网络环境下漏报识图能力的问题。端砚同协议型号的开放范围可随官网签名目录更新。
 
 **安装与升级**
 
 在「设置 → 版本与更新」开启「接收 Beta 版更新」，点击「检查更新」。macOS 通用包支持 Apple Silicon 和 Intel，Windows x64 提供安装版和便携 ZIP。Windows 包暂无 Authenticode 发布者签名。
 </description>
-            <enclosure url="https://loongpass.com/api/download/v1.0.8-beta.87/LoongPass-macOS-universal.zip" length="50633264" type="application/octet-stream" sparkle:edSignature="y6FhxQhSrqio5bcXe/tWMfzvJfzNQEK3Idjz8VUGqqcp87V86+JeM13tkrybzf5lEIkAJg7OdOpK9nlFsBylAA=="></enclosure>
+            <enclosure url="https://loongpass.com/api/download/v1.0.8-beta.88/LoongPass-macOS-universal.zip" length="50636126" type="application/octet-stream" sparkle:edSignature="xoD+P/YUTi745UOsfb9v29Kna6r/HhJg43/lGaQfoM4NpB8lONh/9wTUYj7dwOIoqVusTZRoZqkR6mltXQbmAg=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: EwG76jw3V+bFZQxEIz1azkJYiNHSjjdCHOOZw5gW/H5L9hSwV6zy5XTuZxuvA6T1lnUj8SdNz9wNumfgCsM7AA==
-length: 1944
+edSignature: y86Il6LMKwrEnRqhP0s/XfPChuUoF5TfvvTg9ZM+0bPMFPJAUczEelNFHU/d6Bj3vtREkva57YoQbs29y6gHCQ==
+length: 2128
 -->
