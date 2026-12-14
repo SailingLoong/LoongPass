@@ -1,5 +1,6 @@
 import { afterEach, expect, setSystemTime, test } from 'bun:test';
 import { TraeCNAuthPlugin } from '../runtime/vendor/plugins/trae/opencode.mjs';
+import { _internal as trae } from '../runtime/vendor/plugins/trae/index.mjs';
 
 const enterprise = 'https://console.enterprise.trae.cn';
 const personal = 'https://trae-api-cn.mchost.guru';
@@ -33,7 +34,7 @@ function completion(text) {
 }
 
 async function provider(enterpriseReply, { models, endpointReply } = {}) {
-  const chats = [], catalogs = [], saves = [], endpoints = [], endpointHeaders = [];
+  const chats = [], catalogs = [], saves = [], endpoints = [], endpointHeaders = [], devices = [];
   globalThis.fetch = async (input, init) => {
     const { origin, pathname } = new URL(input);
     if (String(input) === ownEndpoint) {
@@ -49,7 +50,8 @@ async function provider(enterpriseReply, { models, endpointReply } = {}) {
     }
     if (pathname !== '/api/agent/v3/llm_utils_chat') throw new Error(`Unexpected request ${pathname}`);
     chats.push(origin);
-    if (origin === enterprise) return enterpriseReply();
+    devices.push(new Headers(init.headers).get('x-device-id'));
+    if (origin === enterprise) return enterpriseReply(devices.at(-1));
     if (origin === personal) return accepted();
     throw new Error(`Unexpected chat origin ${origin}`);
   };
@@ -62,7 +64,7 @@ async function provider(enterpriseReply, { models, endpointReply } = {}) {
       body: JSON.stringify({ model, messages: [{ role: 'user', content: 'hello' }] }),
     });
   }
-  return { hooks, chat, chats, catalogs, saves, endpoints, endpointHeaders };
+  return { hooks, chat, chats, devices, catalogs, saves, endpoints, endpointHeaders };
 }
 
 for (const [name, reject, status] of [
@@ -132,6 +134,79 @@ test('TRAE CN counts an enterprise seat\'s 4011s on the enterprise console: half
   expect(p.catalogs.every(origin => origin === enterprise)).toBe(true);
   expect(p.saves).toEqual([]);
 });
+
+// A seat signed in before 0.2.71 keeps its 16-digit device id and 32-hex machine id. Upstream 0.2.73 asks
+// such a seat's chat once more as the stable 15/64 device made from them once a 4011 answers the stored
+// one, and stays on that device when it answers (magpie-plugins#2437). The retry is LoongPass's loop's,
+// so it has to stay on the seat's console too.
+const stored = { ...auth, host: enterprise, api: enterprise, deviceId: '1234567890123456', machineId: 'ab'.repeat(16) };
+// resolved inside each case: on a runtime without the switch every case names its own failure
+const derivedDevice = () => trae.chatDevice(stored, trae.SITES['trae-cn']);
+const limited = { code: 4011, message: 'limited' };
+
+for (const [name, refuse] of [
+  ['HTTP error', () => Response.json(limited, { status: 400 })],
+  ['business error', () => Response.json(limited)],
+  ['stream error', () => events([['error', limited]])],
+]) {
+  test(`TRAE CN asks an old-shape seat's 4011 ${name} once more as its derived device, on the seat's console`, async () => {
+    const derived = derivedDevice();
+    let refusing = true;
+    const p = await provider((device) => (refusing && device === stored.deviceId ? refuse() : accepted()));
+    expect(derived.deviceId).toMatch(/^[1-9]\d{14}$/);
+    expect(derived.machineId).toMatch(/^[0-9a-f]{64}$/);
+    const first = await p.chat(stored);
+    expect(first.status).toBe(200);
+    expect((await first.json()).choices[0].message.content).toBe('accepted');
+    refusing = false;
+    expect((await p.chat(stored)).status).toBe(200);
+    expect(p.devices).toEqual([stored.deviceId, derived.deviceId, derived.deviceId]);
+    expect(p.chats).toEqual([enterprise, enterprise, enterprise]);
+    expect(p.catalogs.every(origin => origin === enterprise)).toBe(true);
+    expect(p.saves).toEqual([]);
+    // the retry never rewrites the sign-in
+    expect(stored.deviceId).toBe('1234567890123456');
+    expect(stored.machineId).toBe('ab'.repeat(16));
+  });
+}
+
+test('TRAE CN answers a 1001 on the derived device as the stored 4011, and stops asking that device', async () => {
+  const derived = derivedDevice();
+  const p = await provider((device) => events([['error', device === stored.deviceId ? limited : { code: 1001, message: 'not signed in' }]]));
+  const refusal = await p.chat(stored);
+  expect(refusal.status).toBe(429);
+  expect(refusal.headers.get('X-Magpie-Sign-In')).toBe('kept');
+  expect((await refusal.json()).error.message).toBe('Trae CN: limited (code 4011)');
+  expect(p.devices).toEqual([stored.deviceId, derived.deviceId]);
+  // The next chat asks the stored device first and takes its 4011 at once.
+  const again = await p.chat(stored);
+  expect(again.status).toBe(429);
+  expect(again.headers.get('X-Magpie-Sign-In')).toBe('kept');
+  expect((await again.json()).error.message).toBe('Trae CN: limited (code 4011)');
+  expect(p.devices).toEqual([stored.deviceId, derived.deviceId, stored.deviceId]);
+  expect(p.chats).toEqual([enterprise, enterprise, enterprise]);
+  expect(p.saves).toEqual([]);
+});
+
+// Only a 4011 switches device, and only for the old shape.
+const current = { ...auth, host: enterprise, api: enterprise, deviceId: '123456789012345', machineId: 'cd'.repeat(32) };
+test('TRAE CN\'s derived device leaves a current-shape seat\'s sign-in as it is', () => {
+  expect(trae.chatDevice(current, trae.SITES['trae-cn'])).toBe(current);
+  expect(trae.chatDevice(current, trae.SITES['trae-global'])).toBe(current);
+});
+for (const [name, record, refuse] of [
+  ['a current-shape seat after a 4011', current, () => events([['error', limited]])],
+  ['an old-shape seat after a 4008', stored, () => events([['error', { code: 4008, message: 'quota exhausted' }]])],
+  ['an old-shape seat after a server error', stored, () => new Response('down', { status: 500 })],
+]) {
+  test(`TRAE CN keeps ${name} on the device it signed in with`, async () => {
+    const p = await provider(refuse);
+    for (let i = 0; i < 2; i++) expect((await p.chat(record)).status).not.toBe(200);
+    expect(p.devices).toEqual([record.deviceId, record.deviceId]);
+    expect(p.chats).toEqual([enterprise, enterprise]);
+    expect(p.saves).toEqual([]);
+  });
+}
 
 for (const [name, fields] of [
   ['stored console', { host: enterprise, api: enterprise }],

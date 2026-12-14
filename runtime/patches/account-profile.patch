@@ -1,9 +1,9 @@
 # Signed-in account profile hooks for the pinned native host and providers.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 89bca4f..569c366 100644
+index d65b589..e27270a 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -3322,6 +3322,7 @@ function rowOf(id, a, keys, stored, p, own) {
+@@ -3325,6 +3325,7 @@ function rowOf(id, a, keys, stored, p, own) {
      calls: typeof a.auth.calls === "function",
      actions: typeof a.auth.action === "function",
      reauthorize: typeof a.auth.reauthorize === "function",
@@ -11,7 +11,7 @@ index 89bca4f..569c366 100644
      rewardContext: typeof a.auth.rewardContext === "function",
      checkinStatus: typeof a.auth.checkinStatus === "function",
      // its sign-ins are renewed in the background as they come due, so
-@@ -4339,6 +4340,26 @@ async function actionOf(provider, account, id, signal) {
+@@ -4347,6 +4348,26 @@ async function actionOf(provider, account, id, signal) {
  
  // ---- check-in ----------------------------------------------------------------
  
@@ -38,7 +38,7 @@ index 89bca4f..569c366 100644
  // checkin presses the vendor's daily check-in (签到) for the account at key,
  // as the plugin's auth.checkin does it (magpie's own hook, which OpenCode
  // ignores; Lemon on Discord: 签到 belongs in the plugins):
-@@ -4744,6 +4765,7 @@ const handlers = {
+@@ -4757,6 +4778,7 @@ const handlers = {
    calls,
    action,
    checkinStatus,
@@ -71,10 +71,10 @@ index aacfd6a..f66b23f 100644
          // account, before its requests, models and usage ask for it; the
          // check before each request below stays for OpenCode, which
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index 9a53a4d..b0301db 100644
+index f4eba59..2dcfcf0 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
-@@ -5587,6 +5587,18 @@ const makePlugin = (site) => async ({ client }) => {
+@@ -5612,6 +5612,18 @@ const makePlugin = (site) => async ({ client }) => {
      },
      auth: {
        provider: site.id,
