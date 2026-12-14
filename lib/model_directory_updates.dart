@@ -67,8 +67,9 @@ class ModelDirectoryUpdates extends ValueNotifier<OfficialModelDirectory> {
   }
 
   bool _accepts(OfficialModelDirectory next, String digest) =>
-      next.revision > value.revision ||
-      (next.revision == value.revision && digest == _digest);
+      next.preservesRestrictionsOf(value) &&
+      (next.revision > value.revision ||
+          (next.revision == value.revision && digest == _digest));
 
   Future<bool> refresh() {
     if (_closed) return Future.value(false);

@@ -27,7 +27,7 @@ import {
   usersValidate,
   freeGrant,
 } from "./lib/protocol.mjs"
-import { DECISION_MODEL_ID, bootModels, createCatalog, decisionModel, liveRowsOf, publicRowsOf } from "./lib/models.mjs"
+import { DECISION_MODEL_ID, createCatalog, decisionModel, liveRowsOf, publicRowsOf } from "./lib/models.mjs"
 import { systemOneFetch } from "./lib/decision.mjs"
 import { cardOf } from "./lib/quota.mjs"
 import { ensureKey, pruneKeys } from "./lib/keys.mjs"
@@ -55,19 +55,19 @@ const RENEW_BACKOFF_MS = 15 * 60_000
 const RENEW_BACKOFF_MAX_MS = 4 * 60 * 60_000
 
 const apiBase = () => ENDPOINTS.api
-const VERIFIED_MODEL = "intern-s2"
 
 /**
  * 模型请求的 fetch 包装：预检（超限本地拒、宿主可切换）→ 改写（补 detail、
  * 剥无效参数）→ 真发 → 错误翻译（端砚的图片错误宿主读不对，见 preflight.mjs）。
- * LoongPass exposes only the verified chat model. No direct passthrough.
+ * LoongPass checks the signed directory and the account grant before dispatch.
  */
-function chatFetch(log = () => {}) {
+function chatFetch(log, apiKey, catalog) {
   const upstream = (...args) => globalThis.fetch(...args)
   return async (input, init = {}) => {
     const url = typeof input === "string" ? input : input?.url ?? ""
     const method = (init.method ?? input?.method ?? "GET").toUpperCase()
-    if (url !== apiBase() + "/chat/completions" || method !== "POST") throw new Error("Unsupported InkStone endpoint")
+    const decision = url === apiBase() + "/systemone"
+    if (method !== "POST" || (!decision && url !== apiBase() + "/chat/completions")) throw new Error("Unsupported InkStone endpoint")
     init = { ...init, redirect: "error" }
     // N2: a Request whose body is not JSON is read (its stream is consumed by
     // text()) and must be handed back, or upstream(input, init) sends a spent
@@ -96,7 +96,12 @@ function chatFetch(log = () => {}) {
       } catch {
         body = null
       }
-      if (body?.model !== VERIFIED_MODEL) throw new Error("Unsupported InkStone model")
+      if (typeof body?.model !== "string" || !body.model.trim()) throw new Error("Expected an InkStone model")
+      if (decision) {
+        if (body.model.split("/").pop() !== DECISION_MODEL_ID) throw new Error("Unsupported decision model")
+        return systemOneFetch(url, { ...init, body: text }, apiKey)
+      }
+      if (!catalog.permitsChat(apiKey, body.model)) throw new Error("Unsupported InkStone chat model")
       if (body) {
         // ①预检：超限不发请求，直接给宿主认得的"换下家"形状。
         const refusal = precheckImages(body)
@@ -505,10 +510,6 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {}) 
     return value
   }
 
-  const declareModels = () => {
-    return { [VERIFIED_MODEL]: bootModels()[VERIFIED_MODEL] }
-  }
-
   // This distribution only accepts an existing key. No browser discovery.
   const browserPrompt = []
 
@@ -599,28 +600,29 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {}) 
       p.name ??= NAME
       p.npm ??= NPM
       p.api ??= apiBase()
-      p.models = declareModels()
+      p.decide = true
+      // The boot list is not an account entitlement.
+      p.models = {}
     },
 
     provider: {
       id: PROVIDER_ID,
 
       async models(provider, { auth } = {}) {
-        const declared = declareModels()
-        if (!auth) return declared
+        if (!auth) return {}
         const key = apiKeyOf(auth)
         if (!key) return {}
         try {
           const rows = await catalog.forKey(key)
-          const match = rows.find(r => r.id === VERIFIED_MODEL)
-          return match ? { [VERIFIED_MODEL]: match.model } : {}
+          if (!rows.length) return {}
+          return { ...Object.fromEntries(rows.map((r) => [r.id, r.model])), [DECISION_MODEL_ID]: decisionModel() }
         } catch (e) {
           // A refused key calls nothing; a failed read keeps the known set.
           if (e?.refused || e?.status === 401 || e?.status === 403) return {}
-          log("warn", `inkstone: keeping the declared models (${e?.message ?? e})`)
+          log("warn", `inkstone: could not refresh the account models (${e?.message ?? e})`)
           // not the account's list: magpie keeps the one it had, and the
           // models picked from it, over these (Symbol.for("magpie.fellBack"))
-          return Object.defineProperty({ ...declared }, Symbol.for("magpie.fellBack"), { value: true })
+          return Object.defineProperty({}, Symbol.for("magpie.fellBack"), { value: true })
         }
       },
     },
@@ -751,7 +753,7 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {}) 
             if (!key) return { type: "failed", error: "API key is required" }
             try {
               const rows = await catalog.forKey(key)
-              if (!rows.some(r => r.id === VERIFIED_MODEL)) return { type: "failed", error: "未开放 intern-s2。" }
+              if (!rows.length) return { type: "failed", error: "此密钥没有可用的端砚对话模型。" }
             } catch {
               return { type: "failed", error: "无法读取端砚模型，请检查 API Key 或稍后重试。" }
             }
@@ -839,7 +841,7 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {}) 
         const auth = await getAuth()
         const key = apiKeyOf(auth)
         if (!key) return {}
-        return { baseURL: apiBase(), apiKey: key, fetch: chatFetch(log) }
+        return { baseURL: apiBase(), apiKey: key, fetch: chatFetch(log, key, catalog) }
       },
 
       /**

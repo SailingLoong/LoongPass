@@ -393,7 +393,7 @@
       "source": "plugins",
       "path": "packages/inkstone/index.mjs",
       "target": "vendor/plugins/inkstone/index.mjs",
-      "sha256": "555fa6b4c1dd3007973be946ac66d1f5563cc1e27989f60cfe7026dac1e68b41",
+      "sha256": "fa8325501e32198fd8ab49511978c70885fc91c94ac27e797c0867f45042caa0",
       "upstreamSha256": "8fbc82fed6d05c6d8ec37e5866332422cb10fafe6d0c64969be4b699c470b9d3"
     },
     {
@@ -424,7 +424,8 @@
       "source": "plugins",
       "path": "packages/inkstone/lib/decision.mjs",
       "target": "vendor/plugins/inkstone/lib/decision.mjs",
-      "sha256": "64d5a02a74ce173eb46494f349e9438a41e9d59b52d836c95d681899c3675d48"
+      "sha256": "ebeb4fac1adbf855049df6c23023a36ff4ce1ab8b5a67e9c0f66a449bc9bb00d",
+      "upstreamSha256": "64d5a02a74ce173eb46494f349e9438a41e9d59b52d836c95d681899c3675d48"
     },
     {
       "source": "plugins",
@@ -436,7 +437,8 @@
       "source": "plugins",
       "path": "packages/inkstone/lib/models.mjs",
       "target": "vendor/plugins/inkstone/lib/models.mjs",
-      "sha256": "406bea0c581cbc556affb2d5fcc96eeaefe69723ad2474eacccb64c5e6785ac1"
+      "sha256": "91c9d73e836977eb92e96886a83bb0dcaa090b866daa80389bbba0d3a8982aa8",
+      "upstreamSha256": "406bea0c581cbc556affb2d5fcc96eeaefe69723ad2474eacccb64c5e6785ac1"
     },
     {
       "source": "plugins",

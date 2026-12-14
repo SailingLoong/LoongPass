@@ -36,6 +36,114 @@ PluginModelGrant grant(
 );
 
 void main() {
+  test('InkStone verification checks exact wire IDs and changes without a plugin update', () {
+    const provider = 'intern-inkstone';
+    final account = grant('ink', provider, [
+      for (final id in [
+        'glm-5.3',
+        'deepseek-v4.1-flash-1017',
+        'glm-5.4',
+        'Sage-A1.5-Taiyi',
+        'GLM-5.3',
+        'intern-decision-4b',
+      ])
+        {
+          'id': id,
+          'apiId': id,
+          'name': 'glm-5.3',
+          'decides': id == 'intern-decision-4b',
+        },
+      {'id': 'intern-s2', 'apiId': 'unapproved'},
+    ]);
+    final settings = {
+      'version': modelRoutingVersion,
+      'published': {
+        'glm-5.3': true,
+        'glm-5.4': true,
+        'intern-decision-4b': true,
+      },
+      'applications': {
+        provider: {
+          'models': {'glm-5.3': false},
+        },
+      },
+    };
+    final initial = pluginModelCatalog([account], settings, now);
+    expect(initial.map((m) => m.id), [
+      'glm-5.3',
+      'deepseek-flash',
+      'intern-decision-4b',
+    ]);
+    expect(initial.first.bindings.length, 1);
+    expect(initial.first.availableAccounts, 0);
+    expect(initial[1].published, isFalse);
+    expect(initial[1].bindings.single.nativeId, 'deepseek-v4.1-flash-1017');
+    final decision = initial.last;
+    expect(decision.bindings.single.supportsChat, isFalse);
+    expect(decision.clientModelId, decision.publicId);
+    for (final priority in AutoRoutingPriority.values) {
+      final routing = MagpieModelRouting(initial, priority: priority);
+      expect(routing.availableAccounts, {'ink'});
+      expect(routing.groups.keys, [decision.groupId]);
+      expect(routing.aliases, isEmpty);
+      expect(routing.candidates, isEmpty);
+      expect(routing.preferred, isNull);
+    }
+
+    final data = jsonDecode(bundledModelDirectoryJson);
+    final models = data['verifiedModels'][provider] as List;
+    models.add('glm-5.4');
+    final updated = pluginModelCatalog(
+      [account],
+      settings,
+      now,
+      directory: OfficialModelDirectory.parse(jsonEncode(data)),
+    );
+    expect(updated.first.availableAccounts, 0);
+    final routes = MagpieModelRouting(updated);
+    expect(routes.candidates.single.id, 'glm-5.4');
+    expect(routes.groups[MagpieModelRouting.autoGroupId]!.members, [
+      routes.candidates.single.publicId,
+    ]);
+    models.clear();
+    final closed = OfficialModelDirectory.parse(jsonEncode(data));
+    expect(
+      pluginModelCatalog([account], settings, now, directory: closed),
+      isEmpty,
+    );
+    expect(
+      closed.preservesRestrictionsOf(OfficialModelDirectory.bundled),
+      isTrue,
+    );
+    data['verifiedModels'].remove(provider);
+    expect(
+      OfficialModelDirectory.parse(jsonEncode(data))
+          .preservesRestrictionsOf(OfficialModelDirectory.bundled),
+      isFalse,
+    );
+  });
+
+  test(
+    'verification data rejects unknown, malformed and duplicate native IDs',
+    () {
+      final data = jsonDecode(bundledModelDirectoryJson);
+      for (final invalid in [
+        null,
+        '*',
+        ['absent'],
+        ['GLM_53'],
+        [42],
+        ['glm-5.3', 'glm-5.3'],
+      ]) {
+        data['verifiedModels']['intern-inkstone'] = invalid;
+        expect(
+          () => OfficialModelDirectory.parse(jsonEncode(data)),
+          throwsFormatException,
+        );
+      }
+    },
+  );
+
   test(
     'reported plan restrictions add app sources without granting a route',
     () {

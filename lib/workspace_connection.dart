@@ -11,7 +11,7 @@ class _ConnectionSteps extends StatelessWidget {
       for (final m in vm.service.catalog.where((m) => m.published))
         for (final key
             in m.bindings
-                .where((b) => b.available && !b.imageOnly)
+                .where((b) => b.available && b.supportsChat)
                 .map((b) => b.account.key)
                 .toSet())
           (
@@ -207,7 +207,7 @@ class _ConnectionSteps extends StatelessWidget {
                             (m) =>
                                 m.published &&
                                 m.bindings.any(
-                                  (b) => b.available && !b.imageOnly,
+                                  (b) => b.available && b.supportsChat,
                                 ),
                           )
                       ? WorkspaceAction(

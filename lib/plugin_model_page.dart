@@ -116,7 +116,9 @@ class PluginModelServicesPageState extends State<PluginModelServicesPage> {
         !await confirmWorkspaceChange(
           context,
           '停止发布 ${model.name}',
-          '所有客户端和 LoongPass Auto 将不再使用此模型。',
+          model.decides
+              ? '客户端将无法再调用此决策模型。'
+              : '所有客户端和 LoongPass Auto 将不再使用此模型。',
           '停止发布',
         ))
       return;
@@ -187,9 +189,7 @@ class PluginModelServicesPageState extends State<PluginModelServicesPage> {
                         '复制客户端模型名',
                         () => Clipboard.setData(
                           ClipboardData(
-                            text: selected.generatesImages
-                                ? selected.publicId
-                                : 'loongpass/${selected.id}',
+                            text: selected.clientModelId,
                           ),
                         ),
                       ),
@@ -245,7 +245,10 @@ class PluginModelServicesPageState extends State<PluginModelServicesPage> {
                   '${selected.availableAccounts} / ${selected.listedAccounts.length}',
                 ),
                 ('近 7 天实际调用', app.usage.modelCallCountLabel(selected.id)),
-                ('Magpie / Auto', selected.published ? '已发布' : '未发布'),
+                (
+                  selected.decides ? 'Magpie 决策' : 'Magpie / Auto',
+                  selected.published ? '已发布' : '未发布',
+                ),
               ]),
               const WorkspaceSectionTitle('按应用看来源'),
               WorkspaceList([

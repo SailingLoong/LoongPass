@@ -1,6 +1,6 @@
 name: loongpass
 description: A desktop tool for AI accounts, reward collection and credit expiry.
-version: 1.0.8-beta.87+87
+version: 1.0.8-beta.88+88
 publish_to: none
 environment:
   sdk: '>=3.14.0 <4.0.0'

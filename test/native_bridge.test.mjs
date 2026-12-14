@@ -39,7 +39,7 @@ test('public factory declares one API account method and leaves protocol and sch
   const hooks = await LoongPassPlugin({})
   const config = { provider: { other: { name: 'Other' }, loongpass: { options: { user: true } } } }
   await hooks.config(config)
-  expect(config.provider.loongpass).toEqual({ name: 'LoongPass', options: { user: true } })
+  expect(config.provider.loongpass).toEqual({ name: 'LoongPass', decide: true, options: { user: true } })
   expect(config.provider.other).toEqual({ name: 'Other' })
   expect(hooks.auth.provider).toBe('loongpass')
   expect(hooks.provider.id).toBe('loongpass')

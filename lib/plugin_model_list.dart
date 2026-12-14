@@ -30,7 +30,9 @@ class PluginModelList extends StatelessWidget {
         open: () => onSelect(m.id),
         openKey: ValueKey('open-model-${m.id}'),
         marker: const WorkspaceMarker(FLucideIcons.layers),
-        subtitle: '${m.sourceProviders.length} 个应用来源',
+        subtitle: m.decides
+            ? '决策模型 · SystemOne'
+            : '${m.sourceProviders.length} 个应用来源',
         end: Wrap(
           spacing: 6,
           crossAxisAlignment: WrapCrossAlignment.center,

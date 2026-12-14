@@ -253,7 +253,7 @@ class ModelConnection extends ChangeNotifier {
           (b) =>
               b.account.registration == registration &&
               b.available &&
-              !b.imageOnly,
+              b.supportsChat,
         )
         .firstOrNull;
     if (source == null || !synced) {

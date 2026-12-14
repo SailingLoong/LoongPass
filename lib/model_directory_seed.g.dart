@@ -1,7 +1,7 @@
 // Generated from the signed website directory by tool/import_model_directory.dart.
 const bundledModelDirectoryJson = r'''{
   "schemaVersion": 1,
-  "revision": 10,
+  "revision": 12,
   "publishers": {
     "deepseek": {
       "source": "https://api-docs.deepseek.com/quick_start/pricing/",
@@ -145,6 +145,7 @@ const bundledModelDirectoryJson = r'''{
         "qwen3.7-flash",
         "qwen3.7-max",
         "qwen3.7-plus",
+        "qwen3.8-27b",
         "qwen3.8-flash",
         "qwen3.8-max",
         "qwen4-35b-a3b",
@@ -201,9 +202,14 @@ const bundledModelDirectoryJson = r'''{
       ]
     },
     "intern-ai": {
-      "source": "https://discovery.intern-ai.org.cn/token-plan/home?dockey=04-model-limits-and-pricing.md&tabIndex=3",
+      "source": "https://discovery.intern-ai.org.cn/api/tokenplan/v1/public/models?page=1&page_size=50",
       "models": [
-        "intern-s2"
+        "intern-s2",
+        "Agents-A1",
+        "Atria-Dawn",
+        "Sage-A1.5",
+        "Sage-S2.1-Flash",
+        "intern-decision-4b"
       ]
     }
   },
@@ -252,6 +258,19 @@ const bundledModelDirectoryJson = r'''{
         "source": "https://forum.trae.cn/t/topic/607031"
       }
     }
+  },
+  "verifiedModels": {
+    "intern-inkstone": [
+      "glm-5.3",
+      "kimi-k3.1-pro",
+      "qwen3.8-27b",
+      "deepseek-v4.1-flash-1017",
+      "intern-s2",
+      "Agents-A1",
+      "Atria-Dawn",
+      "Sage-S2.1-Flash",
+      "intern-decision-4b"
+    ]
   }
 }
 ''';

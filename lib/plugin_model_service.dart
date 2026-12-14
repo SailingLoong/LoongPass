@@ -20,7 +20,7 @@ import 'plugin_model_quota.dart';
 export 'plugin_model_catalog.dart' show PluginModelGrant;
 
 // Parse and validate the opaque payload before consulting live permissions.
-// Only ZCode's spending policy needs a field inside the request.
+// Spend limits and provider verification must also cover the actual request body.
 typedef _Envelope = ({Map body, String? messageModel, bool malformed});
 _Envelope _decodeEnvelope(Uint8List bytes, bool inspectModel) {
   final body = jsonDecode(utf8.decode(bytes));
@@ -478,7 +478,12 @@ class PluginModelService extends ChangeNotifier {
           throw const FormatException('Request too large');
         bytes.add(chunk);
       }
-      final envelope = await _parseEnvelope(bytes.takeBytes(), account.provider == 'zcode');
+      final verified = (directory?.value ?? OfficialModelDirectory.bundled)
+          .requiresVerification(account.provider);
+      final envelope = await _parseEnvelope(
+        bytes.takeBytes(),
+        verified || account.provider == 'zcode',
+      );
       final body = envelope.body;
       // Native Magpie sends api.id; other clients may retain the catalog ID.
       // Several bindings can share a wire ID on the same account and SDK.
@@ -566,6 +571,16 @@ class PluginModelService extends ChangeNotifier {
           'error': 'model_quota_unavailable',
         });
         return;
+      }
+      // Magpie may qualify SystemOne's model by its provider and account.
+      // Chat requests must carry the exact wire ID, even for shared aliases.
+      if (verified) {
+        final requested = envelope.messageModel;
+        final id = binding.decides ? requested?.split('/').last : requested;
+        if (id == null || id != binding.native['apiId']) {
+          await _json(request.response, 403, {'error': 'model_mismatch'});
+          return;
+        }
       }
       // The native ZCode plugin chooses the debit path from the Messages
       // body. A cached bridge marker alone cannot enforce a spending choice.
