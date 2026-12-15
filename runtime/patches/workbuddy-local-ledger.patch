@@ -1,5 +1,5 @@
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index ec26d71..b67f3b6 100644
+index f8e9735..3ce1a4d 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
 @@ -12,7 +12,7 @@
@@ -11,7 +11,7 @@ index ec26d71..b67f3b6 100644
  import { createGunzip, gzipSync } from "node:zlib"
  
  // SIGN_IN is how a browser sign-in waits for WorkBuddy to confirm it:
-@@ -4459,21 +4459,11 @@ const ledgerReads = { count: 0, appended: 0 }
+@@ -5006,21 +5006,11 @@ const ledgerReads = { count: 0, appended: 0 }
  const routingParsed = new Map()
  const routingReads = { count: 0 }
  

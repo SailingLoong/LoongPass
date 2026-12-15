@@ -17,12 +17,19 @@ HTTP proxy endpoint; this bridge does not implement either mechanism.
 
 The pinned WorkBuddy plugin keeps what a run learned for the next in a
 state file: the salt of its conversation ids and, as digests, the system
-prompts and models WorkBuddy answered in a moved shape; and, per site, the
+prompts and models WorkBuddy answered in a moved shape; per site, the
 models WorkBuddy said are offline and when it said so, which stay out of that
-site's model lists for a week or until one is answered again. It names that
-state file `OPENCODE_WORKBUDDY_STATE`. LoongPass points it into the private
-runtime directory, beside `plugin-auth.json`, so an OpenCode or magpie run of
-the same plugin neither reads nor writes it. The file holds no credential.
+site's model lists for a week or until one is answered again; and, since
+plugin `0.2.72`, per site at most 64 marks of sign-ins WorkBuddy said are
+gone, each the time, WorkBuddy's reason and two SHA-256 digests, of the
+account's uid and enterprise id and of its access and refresh tokens
+together. A marked sign-in's requests are answered signed out unsent until
+it is signed in again, after a restart too; a sign-in saved since has other
+tokens, so the digest no longer matches and the mark is dropped. It names
+that state file `OPENCODE_WORKBUDDY_STATE`. LoongPass points it into the
+private runtime directory, beside `plugin-auth.json`, so an OpenCode or
+magpie run of the same plugin neither reads nor writes it. The file holds
+no credential: the tokens themselves are never written there.
 
 A native model hook can report plan-restricted IDs and display names alongside its callable list. The TRAE adapter derives both from the same authenticated catalog and plan read. The host sends the restrictions to the desktop account snapshot separately, so only eligible models enter native routing or client discovery.
 

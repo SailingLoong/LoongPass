@@ -7,35 +7,43 @@ import { fileURLToPath } from 'node:url'
 // Run against the pinned package, or a private replay of the source patch.
 const runtime = process.env.LOONGPASS_CHECKIN_RUNTIME || fileURLToPath(new URL('../runtime', import.meta.url))
 
-async function native(provider, answer, { claim = false, failure = false } = {}) {
+// `status` is the HTTP status of the status reply (500 with code 1406011050 is MiniMax Global's
+// subscribers-only refusal); `plan` answers the plan read that refusal leads to.
+async function native(provider, answer, { claim = false, failure = false, status, plan } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'loongpass-status-plugin-'))
   try {
     await mkdir(join(directory, 'home'))
     const runner = join(directory, 'fixture.mjs')
     await writeFile(runner, `
       import { pathToFileURL } from 'node:url';
-      const input = ${JSON.stringify({ provider, answer, claim, failure })};
+      const input = ${JSON.stringify({ provider, answer, claim, failure, status, plan })};
       const calls = [];
       const endpoints = {
         workbuddy: ['/v2/billing/meter/checkin-activity-status', '/v2/billing/meter/daily-checkin'],
+        'workbuddy-ai': ['/v2/billing/meter/checkin-activity-status', '/v2/billing/meter/daily-checkin'],
         minimax: ['/minimax-cloud/api/v1/signin/status', '/minimax-cloud/api/v1/signin/claim'],
+        'minimax-code-global': ['/minimax-cloud/api/v1/signin/status', '/minimax-cloud/api/v1/signin/claim', '/v1/api/openplatform/coding_plan/remains'],
         trae: ['/trae/api/v2/ug/checkin_credits/status', '/trae/api/v2/ug/checkin_credits/claim'],
       };
       globalThis.fetch = async (inputURL, init = {}) => {
         const u = new URL(String(inputURL));
         const index = endpoints[input.provider].indexOf(u.pathname);
         if (index < 0) throw Error('Unexpected fixture request: ' + u.pathname);
-        calls.push({path: u.pathname, method: init.method || 'GET'});
+        calls.push({path: u.pathname, host: u.host, method: init.method || 'GET'});
         if (input.failure) throw Error('synthetic read failed');
+        if (index === 2) return Response.json(input.plan);
         const answer = index === 0 ? (input.provider === 'trae' && calls.some(c => c.path.endsWith('/claim'))
           ? {checked_in: true, enable: true, credits: 12.5} : input.answer) : ({
           workbuddy: {code: 0, data: {credit: 12.5, streak_days: 3}},
+          'workbuddy-ai': {code: 0, data: {credit: 12.5, streak_days: 3}},
           minimax: {data: {claim_result: 1, points: 12.5}},
+          'minimax-code-global': {data: {claim_result: 1, points: 12.5}},
           trae: {credits: 12.5},
         })[input.provider];
-        return Response.json(answer);
+        return Response.json(answer, input.status ? {status: input.status} : undefined);
       };
-      const names = {workbuddy: 'WorkBuddyAuthPlugin', minimax: 'MiniMaxCodeAuthPlugin', trae: 'TraeCNAuthPlugin'};
+      const names = {workbuddy: 'WorkBuddyAuthPlugin', 'workbuddy-ai': 'WorkBuddyAIAuthPlugin', minimax: 'MiniMaxCodeAuthPlugin',
+        'minimax-code-global': 'MiniMaxCodeGlobalAuthPlugin', trae: 'TraeCNAuthPlugin'};
       const module = await import(pathToFileURL(process.argv[2]).href);
       const hooks = await module[names[input.provider]]({client: {auth: {set: async () => {}}}});
       const auth = {type: 'oauth', uid: 'synthetic-account', realUserID: 'synthetic-account', accountId: 'synthetic-account', access: 'fake', refresh: '', expires: 4102444800000, patAuth: true};
@@ -44,7 +52,7 @@ async function native(provider, answer, { claim = false, failure = false } = {})
       catch (e) { error = e.message; }
       process.stdout.write(JSON.stringify({result, error, calls}));
     `)
-    const child = Bun.spawn([process.execPath, runner, join(runtime, 'vendor/plugins', provider, 'index.mjs')], {
+    const child = Bun.spawn([process.execPath, runner, join(runtime, 'vendor/plugins', dirs[provider], 'index.mjs')], {
       cwd: directory, env: { ...process.env, HOME: join(directory, 'home') },
       stdout: 'pipe', stderr: 'pipe',
     })
@@ -54,9 +62,12 @@ async function native(provider, answer, { claim = false, failure = false } = {})
   } finally { await rm(directory, { recursive: true, force: true }) }
 }
 
+// WorkBuddy AI has had the China build's check-in since its 5.12.5 (plugin 0.2.71, 2026-12-15).
+const dirs = {workbuddy: 'workbuddy', 'workbuddy-ai': 'workbuddy', minimax: 'minimax', 'minimax-code-global': 'minimax', trae: 'trae'}
 const days = status => Array.from({ length: 7 }, (_, i) => ({ day_no: i + 1, is_today: i === 2, status: i === 2 ? status : 1, points: 12.5 }))
 const eligible = {
   workbuddy: { code: 0, data: { active: true, today_checked_in: false } },
+  'workbuddy-ai': { code: 0, data: { active: true, today_checked_in: false } },
   minimax: { data: { days: days(2) } },
   trae: { checked_in: false, enable: true },
 }
@@ -69,7 +80,7 @@ for (const provider of Object.keys(eligible)) {
     expect(read.calls).toHaveLength(1)
     // The native status transport includes POST on WB/TRAE; HTTP verbs cannot
     // identify reward mutations. The owner declares the read boundary.
-    expect(read.calls[0].method).toBe(['workbuddy', 'trae'].includes(provider) ? 'POST' : 'GET')
+    expect(read.calls[0].method).toBe(['workbuddy', 'workbuddy-ai', 'trae'].includes(provider) ? 'POST' : 'GET')
     expect(read.result.scope).toBeUndefined()
   })
   test(`${provider}: normal public checkin still follows the same read with a claim`, async () => {
@@ -111,7 +122,65 @@ for (const [provider, answer, outcome] of [
   })
 }
 
+// WorkBuddy AI has had the China build's check-in since its 5.12.5 (plugin 0.2.71): the same
+// reads and claims, each build on its own site.
+for (const [provider, site] of [['workbuddy', 'copilot.tencent.com'], ['workbuddy-ai', 'www.workbuddy.ai']]) {
+  test(`${provider}: the check-in and its status read stay on the build's own site`, async () => {
+    const read = await native(provider, eligible[provider])
+    expect(read.result.outcome).toBe('claimable')
+    const claimed = await native(provider, eligible[provider], { claim: true })
+    expect(claimed.result.outcome).toBe('claimed')
+    expect(claimed.result.credit).toBe(12.5)
+    for (const call of [...read.calls, ...claimed.calls]) expect(call.host).toBe(site)
+  })
+}
+
+// MiniMax 0.2.21 (plugins#2450): the Global site made its daily check-in subscribers-only and
+// answers a free account's status with HTTP 500 and code 1406011050. That is no day to claim.
+const STATUS = '/minimax-cloud/api/v1/signin/status', CLAIM = '/minimax-cloud/api/v1/signin/claim'
+const PLAN = '/v1/api/openplatform/coding_plan/remains'
+const subscribersOnly = { message: 'Something went wrong. Please try again later.', code: 1406011050 }
+const freeAccount = { base_resp: { status_code: 2062, status_msg: 'no active token plan subscription' } }
+const paidAccount = { base_resp: { status_code: 0 }, model_remains: [{ model_name: 'general', current_interval_status: 1 }] }
+
+for (const claim of [false, true]) {
+  test(`minimax-code-global: a free account's 500/1406011050 is ineligible with the reason, and claims nothing (${claim ? 'checkin' : 'status'})`, async () => {
+    const read = await native('minimax-code-global', subscribersOnly, { claim, status: 500, plan: freeAccount })
+    expect(read.result).toEqual({
+      outcome: 'ineligible', message: 'MiniMax Code (Global) daily check-in requires an active paid plan (code 1406011050)',
+    })
+    expect(read.calls.map(c => c.host)).toEqual(['agent.minimax.io', 'platform.minimax.io'])
+  })
+}
+
+test('minimax-code-global: the plan read that cannot say leaves it ineligible', async () => {
+  const read = await native('minimax-code-global', subscribersOnly, { status: 500 })
+  expect(read.result.outcome).toBe('ineligible')
+  expect(read.result.message).toContain('1406011050')
+  expect(read.calls.map(c => c.path)).toEqual([STATUS, PLAN])
+})
+
+test(`minimax-code-global: a paid account's 500 stays failed, so a later assisted check-in can ask again`, async () => {
+  const read = await native('minimax-code-global', subscribersOnly, { claim: true, status: 500, plan: paidAccount })
+  expect(read.result.outcome).toBe('failed')
+  expect(read.result.message).toContain('1406011050')
+  expect(read.calls.map(c => c.path)).toEqual([STATUS, PLAN])
+})
+
+test('minimax-code-global: another 500 reads no plan; the China site never reads one', async () => {
+  const other = await native('minimax-code-global', { error: 'internal error', code: 50001 }, { claim: true, status: 500 })
+  expect(other.result.outcome).toBe('failed')
+  expect(other.calls.map(c => c.path)).toEqual([STATUS])
+  const china = await native('minimax', subscribersOnly, { claim: true, status: 500 })
+  expect(china.result.outcome).toBe('failed')
+  expect(china.result.message).toContain('1406011050')
+  expect(china.calls.map(c => c.path)).toEqual([STATUS])
+  expect(china.calls.map(c => c.host)).toEqual(['agent.minimaxi.com'])
+})
+
 test('native host advertises only declared status hooks, isolates accounts and sanitizes failures', async () => {
+  // Magpie 0c95e8e0 (#7868, #10291): a plugin's unawaited failure while it loads is reported under
+  // that plugin's name instead of taking the host, and every provider on it, down. `late-*` fail so.
   const directory = await mkdtemp(join(tmpdir(), 'loongpass-status-host-'))
   let child, pump
   const pending = new Map(), events = []
@@ -120,8 +189,10 @@ test('native host advertises only declared status hooks, isolates accounts and s
     await writeFile(preload, `globalThis.fetch = async () => { throw Error('No network in status host test'); };`)
     await writeFile(plugin, `
       import {appendFileSync} from 'node:fs';
-      export const Fixture = async (_, options) => ({
-        config: async c => { c.provider ??= {}; c.provider[options.id] = {name: options.id, models: {one: {name: 'One'}}}; },
+      export const Fixture = async (_, options) => {
+        if (options.late === 'rejection') Promise.reject(new Error('late from the fixture'));
+        if (options.late === 'throw') setTimeout(() => { throw new Error('late from the fixture') }, 0);
+        return { config: async c => { c.provider ??= {}; c.provider[options.id] = {name: options.id, models: {one: {name: 'One'}}}; },
         auth: {provider: options.id, methods: [],
           checkin: async (getAuth, _provider, context) => {
             appendFileSync('claims', JSON.stringify(context));
@@ -135,8 +206,8 @@ test('native host advertises only declared status hooks, isolates accounts and s
             if (a.uid === 'throws') throw Error('private-secret-not-a-message');
             return a.result ?? {outcome: 'claimable', scope: a.uid, until: 1794153600000};
           }} : {}),
-        },
-      });
+        } };
+      };
     `)
     child = Bun.spawn([process.execPath, '--preload', preload, resolve(runtime, 'vendor/magpie/host.js')],
       { cwd: directory, env: { ...process.env, HOME: directory }, stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' })
@@ -166,8 +237,21 @@ test('native host advertises only declared status hooks, isolates accounts and s
     const initialized = await rpc('init', { directory, authPath: join(directory, 'auth.json'), plugins: [
       { spec: 'fixture', target: plugin, options: { id: 'fixture', supported: true } },
       { spec: 'no-status', target: plugin, options: { id: 'no-status', supported: false } },
+      { spec: 'late-rejection', target: plugin, options: { id: 'late-rejection', supported: false, late: 'rejection' } },
+      { spec: 'late-throw', target: plugin, options: { id: 'late-throw', supported: false, late: 'throw' } },
     ] })
     expect(initialized.plugins.every(p => !p.error)).toBe(true)
+    // Both load, the host answers on, and each failure is logged under its plugin's name.
+    expect((await rpc('providers', {})).map(p => p.id)).toEqual(['fixture', 'no-status', 'late-rejection', 'late-throw'])
+    await Bun.sleep(100)
+    const unawaited = events.filter(e => e.event === 'log' && e.level === 'error' && e.message.includes('late from the fixture'))
+      .map(e => e.message.split('\n')[0]).sort()
+    // Bun 1.4.5 reports a rejection once the load's own context is gone, so it is the host's;
+    // a throw inside the load's callback keeps the plugin's name.
+    expect(unawaited).toEqual([
+      'late-throw: uncaughtException: Error: late from the fixture',
+      'plugin host: unhandledRejection: Error: late from the fixture'])
+    expect((await rpc('providers', {})).length).toBe(4)
     const fixtures = [{ uid: 'slow' }, { uid: 'fast' }, { uid: 'throws' },
       { uid: 'missing', result: {} }, { uid: 'failed', result: { outcome: 'failed', message: 'private-secret-not-a-message' } },
       { uid: 'done', result: { outcome: 'done', credit: 12.5, scope: 'official-cycle', until: '2026-11-09T00:00:00Z' } },

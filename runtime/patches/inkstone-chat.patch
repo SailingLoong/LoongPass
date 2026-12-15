@@ -1,5 +1,5 @@
 diff --git a/runtime/vendor/plugins/inkstone/index.mjs b/runtime/vendor/plugins/inkstone/index.mjs
-index a11e89b..65d3096 100644
+index bff9c6a..ffa829a 100644
 --- a/runtime/vendor/plugins/inkstone/index.mjs
 +++ b/runtime/vendor/plugins/inkstone/index.mjs
 @@ -27,7 +27,7 @@ import {
@@ -11,7 +11,7 @@ index a11e89b..65d3096 100644
  import { systemOneFetch } from "./lib/decision.mjs"
  import { cardOf } from "./lib/quota.mjs"
  import { ensureKey, pruneKeys } from "./lib/keys.mjs"
-@@ -59,17 +59,16 @@ const apiBase = () => ENDPOINTS.api
+@@ -61,17 +61,16 @@ const apiBase = () => ENDPOINTS.api
  /**
   * 模型请求的 fetch 包装：预检（超限本地拒、宿主可切换）→ 改写（补 detail、
   * 剥无效参数）→ 真发 → 错误翻译（端砚的图片错误宿主读不对，见 preflight.mjs）。
@@ -35,7 +35,7 @@ index a11e89b..65d3096 100644
      // N2: a Request whose body is not JSON is read (its stream is consumed by
      // text()) and must be handed back, or upstream(input, init) sends a spent
      // body. A plain string/ArrayBuffer body needs no such thing.
-@@ -88,6 +87,7 @@ function chatFetch(log = () => {}, apiKey = "") {
+@@ -90,6 +89,7 @@ function chatFetch(log = () => {}, apiKey = "") {
        // ...init 在后：调用方显式给的设置仍然优先。
        init = { method: input.method, headers: input.headers, signal: input.signal, ...init }
      }
@@ -43,7 +43,7 @@ index a11e89b..65d3096 100644
      if (text) {
        // 解析一次，预检与改写共用同一个对象（近 40MB 的 body 解析两遍是浪费）
        let body
-@@ -96,6 +96,12 @@ function chatFetch(log = () => {}, apiKey = "") {
+@@ -98,6 +98,12 @@ function chatFetch(log = () => {}, apiKey = "") {
        } catch {
          body = null
        }
@@ -56,7 +56,7 @@ index a11e89b..65d3096 100644
        if (body) {
          // ①预检：超限不发请求，直接给宿主认得的"换下家"形状。
          const refusal = precheckImages(body)
-@@ -504,36 +510,8 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {})
+@@ -502,36 +508,8 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {})
      return value
    }
  
@@ -71,7 +71,7 @@ index a11e89b..65d3096 100644
 -   * 浏览器选择 prompt 的 options：本机真实存在的浏览器（Edge 优先），
 -   * 测试注入的 browserList 优先；一个都没有就退回机器默认查找。
 -   */
--  const browserSelectOptions = (() => {
+-  const browserSelectOptions = endpoint ? undefined : (() => {
 -    try {
 -      const list = browserList ? browserList() : browserCandidates()
 -      if (Array.isArray(list) && list.length) {
@@ -95,7 +95,7 @@ index a11e89b..65d3096 100644
  
    /**
     * 两个浏览器登录方式共用的 authorize：display 与候选浏览器的预检、
-@@ -615,7 +593,7 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {})
+@@ -620,7 +598,7 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {})
  
  
  
@@ -104,7 +104,7 @@ index a11e89b..65d3096 100644
      config: async (cfg) => {
        cfg.provider ??= {}
        const p = (cfg.provider[PROVIDER_ID] ??= {})
-@@ -623,16 +601,15 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {})
+@@ -628,16 +606,15 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {})
        p.npm ??= NPM
        p.api ??= apiBase()
        p.decide = true
@@ -124,7 +124,7 @@ index a11e89b..65d3096 100644
          const key = apiKeyOf(auth)
          if (!key) return {}
          try {
-@@ -642,10 +619,10 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {})
+@@ -647,10 +624,10 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {})
          } catch (e) {
            // A refused key calls nothing; a failed read keeps the known set.
            if (e?.refused || e?.status === 401 || e?.status === 403) return {}
@@ -137,7 +137,7 @@ index a11e89b..65d3096 100644
          }
        },
      },
-@@ -761,12 +738,12 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {})
+@@ -766,12 +743,12 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {})
          },
          {
            type: "api",
@@ -152,7 +152,7 @@ index a11e89b..65d3096 100644
                placeholder: "sk-...",
                validate: (v) => (normalizeApiKey(v) ? undefined : "API key is required"),
              },
-@@ -775,10 +752,10 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {})
+@@ -780,10 +757,10 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {})
              const key = normalizeApiKey(inputs?.apiKey)
              if (!key) return { type: "failed", error: "API key is required" }
              try {
@@ -167,7 +167,7 @@ index a11e89b..65d3096 100644
              }
              return {
                type: "success",
-@@ -864,7 +841,7 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {})
+@@ -869,7 +846,7 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {})
          const auth = await getAuth()
          const key = apiKeyOf(auth)
          if (!key) return {}
@@ -176,7 +176,7 @@ index a11e89b..65d3096 100644
        },
  
        /**
-@@ -902,10 +879,18 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {})
+@@ -907,10 +884,18 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {})
        async usage(getAuth) {
          const auth = await getAuth()
          if (!auth) return { error: "not signed in" }
@@ -195,7 +195,7 @@ index a11e89b..65d3096 100644
  }
  
  /** Tests point ENDPOINTS at a local fake and replace the browser. */
-@@ -915,4 +900,3 @@ export const _internal = {
+@@ -920,4 +905,3 @@ export const _internal = {
    NPM,
    browserName,
  }
