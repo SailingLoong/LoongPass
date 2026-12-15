@@ -34,7 +34,7 @@ function completion(text) {
 }
 
 async function provider(enterpriseReply, { models, endpointReply } = {}) {
-  const chats = [], catalogs = [], saves = [], endpoints = [], endpointHeaders = [], devices = [];
+  const chats = [], catalogs = [], saves = [], endpoints = [], endpointHeaders = [], devices = [], asks = [];
   globalThis.fetch = async (input, init) => {
     const { origin, pathname } = new URL(input);
     if (String(input) === ownEndpoint) {
@@ -51,6 +51,7 @@ async function provider(enterpriseReply, { models, endpointReply } = {}) {
     if (pathname !== '/api/agent/v3/llm_utils_chat') throw new Error(`Unexpected request ${pathname}`);
     chats.push(origin);
     devices.push(new Headers(init.headers).get('x-device-id'));
+    asks.push({ origin, device: devices.at(-1), body: init.body });
     if (origin === enterprise) return enterpriseReply(devices.at(-1));
     if (origin === personal) return accepted();
     throw new Error(`Unexpected chat origin ${origin}`);
@@ -64,7 +65,7 @@ async function provider(enterpriseReply, { models, endpointReply } = {}) {
       body: JSON.stringify({ model, messages: [{ role: 'user', content: 'hello' }] }),
     });
   }
-  return { hooks, chat, chats, devices, catalogs, saves, endpoints, endpointHeaders };
+  return { hooks, chat, chats, devices, asks, catalogs, saves, endpoints, endpointHeaders };
 }
 
 for (const [name, reject, status] of [
@@ -362,3 +363,48 @@ test('TRAE CN keeps the last list and its plan restrictions when a later list re
     Date.now = realNow;
   }
 });
+
+// Upstream 0.2.74 asks an ask again, up to three asks, when it never became an answer: the request
+// did not reach Trae, Trae's own edge answered 502/503/504, or the stream stayed quiet before its
+// first event. The retried ask is the same request, so Trae reads the attempts as one conversation.
+// Here the request loop is LoongPass's: every ask of an enterprise seat stays on the enterprise
+// console, as the same device.
+const seatRecord = { ...auth, access: 'seat-access-token', host: enterprise, api: enterprise };
+for (const [name, fail] of [
+  ["Trae's edge answering 503", () => new Response('service unavailable', { status: 503 })],
+  ['the way to Trae failing', () => { throw new TypeError('fetch failed'); }],
+]) {
+  test(`TRAE CN asks an enterprise seat's unanswered ask again when ${name}`, async () => {
+    let left = 2;
+    const p = await provider(() => (left-- > 0 ? fail() : accepted()));
+    const response = await p.chat(seatRecord);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain('accepted');
+    expect(p.asks).toHaveLength(3);
+    for (const ask of p.asks) {
+      expect(ask.origin).toBe(enterprise);
+      expect(ask.device).toBe(p.asks[0].device);
+      expect(ask.body).toBe(p.asks[0].body);
+    }
+    expect(p.catalogs.every(origin => origin === enterprise)).toBe(true);
+    expect(p.saves).toEqual([]);
+  }, 10_000);
+}
+
+test('TRAE CN asks an enterprise seat\'s 429 no further: it is the account\'s own rate limit', async () => {
+  const p = await provider(() => events([['error', { code: 4011, message: 'slow down' }]]));
+  const response = await p.chat(seatRecord);
+  expect(response.status).toBe(429);
+  expect(p.asks).toHaveLength(1);
+  expect(p.saves).toEqual([]);
+});
+
+test('TRAE CN stops asking after three unanswered asks and passes Trae\'s last answer on', async () => {
+  const p = await provider(() => new Response('service unavailable', { status: 503 }));
+  const response = await p.chat(seatRecord);
+  expect(p.asks).toHaveLength(3);
+  expect(response.status).toBeGreaterThanOrEqual(500);
+  expect(await response.text()).toBeTruthy();
+  expect(p.asks.every(ask => ask.origin === enterprise)).toBe(true);
+  expect(p.saves).toEqual([]);
+}, 10_000);

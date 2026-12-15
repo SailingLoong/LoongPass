@@ -161,6 +161,18 @@ failed renewal for another reason, or a bare 401 without `invalid_token`,
 leaves the account as it is; a desktop sign-in is never marked. A 401
 after a renewal takes a mark off (`renewed`).
 
+Since 0.2.72 a refresh WorkBuddy says is gone — 12153, `refresh token
+revoked` on a 401, or `invalid_grant` — marks the account and keeps the mark
+in `state.json`: its requests are answered 401 unsent, its usage card and
+check-in say so, and a restart doesn't try it again. The mark is dropped
+when the account is signed in again (other tokens); a network error, a
+timeout, a 429 or a 5xx marks nothing.
+
+Since 0.2.74 an unsent answer says so: it keeps WorkBuddy's words from the
+first refusal and adds `first at <time>; not sent to WorkBuddy`, so in
+magpie's routing records a repeat reads apart from a new refusal. The first
+refusal's answer has no such words.
+
 ## Requests
 
 Chats are chat completions (`@ai-sdk/openai-compatible`) at `<API>/chat/completions`.
@@ -243,10 +255,17 @@ written whole through a rename; one that can't be read is started over.
 Each chat carries WorkBuddy's headers:
 - `Authorization`, `X-User-Id`, `X-Domain`, `X-Product: SaaS`, `X-IDE-Type: WorkBuddy`;
 - the desktop CLI's `User-Agent`, `WorkBuddy/<app> <appName>/<app> CLI/<cli>`:
-  `WorkBuddy/5.12.3 WorkBuddy/5.12.3 CLI/2.181.0` on the China build and
+  `WorkBuddy/5.13.1 WorkBuddy/5.13.1 CLI/2.185.0` on the China build and
   `WorkBuddy/5.12.4 workbuddy-ai/5.12.4 CLI/2.181.0` on WorkBuddy AI, each
-  build's current app on 2026-12-11; `X-IDE-Version` is the app's version.
-  A User-Agent not starting `WorkBuddy/<version>` is answered error 10085;
+  build's current app (the China build read from this Mac's WorkBuddy.app on
+  2026-12-15, the AI build's from its update feed on 2026-12-11);
+  `X-IDE-Version` is the app's version. A User-Agent not starting
+  `WorkBuddy/<version>` is answered error 10085. On a Mac, the China build's
+  requests ask as the WorkBuddy in `/Applications/WorkBuddy.app` when one is
+  there, else as the version above. `WORKBUDDY_APP_VERSION` and
+  `WORKBUDDY_CLI_VERSION` name the versions explicitly (they win over both),
+  and `WORKBUDDY_AI_APP_VERSION` / `WORKBUDDY_AI_CLI_VERSION` do for
+  WorkBuddy AI; a value that isn't a version is ignored;
 - the client's, which WorkBuddy's usage list shows as the client that asked
   (使用端): `X-Agent-Purpose: conversation`, `X-IDE-Name: WorkBuddy`,
   `X-IDE-Version`, `X-Agent-Intent: craft`, `X-Requested-With`. Both builds
@@ -831,8 +850,9 @@ that WorkBuddy answers 1001, 1002 or 1003 is `done`, `ineligible` or
 `inactive`. A claim turned away 401 while the account's credits still read
 is `ineligible`: that check-in takes WorkBuddy's own app. A transient
 billing failure is retried twice before the card shows the failure.
-Only WorkBuddy (China) checks in: the AI build has no claim endpoint, and
-its plugin carries no check-in hook.
+Both builds check in. WorkBuddy AI added the same check-in in its 5.12.5
+(2026-12-15): its desktop asks the same `/v2` paths on www.workbuddy.ai,
+and the plugin does too (#2538).
 A request that gets no answer at all leaves the hook as a thrown error, so
 magpie retries it on its 1-minute offline backoff rather than the 30-minute
 one it gives a failed answer (#149).

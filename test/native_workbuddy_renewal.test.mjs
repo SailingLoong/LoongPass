@@ -301,6 +301,7 @@ test('WorkBuddy spends a refused refresh token once and leaves a slot replaced a
   }
   const other = { ...mine, uid: 'uid-other', access: 'other-access', refresh: 'other-refresh' }
   let stored = mine
+  const getAuth = async () => structuredClone(stored)
   const spent = []
   let saves = 0, locks = 0
   globalThis.fetch = async (input, init = {}) => {
@@ -316,18 +317,21 @@ test('WorkBuddy spends a refused refresh token once and leaves a slot replaced a
     app: { log: async () => {} },
   }
   try {
-    // the renewal ahead of a request spends the token once and keeps the live access token
-    const first = await _internal.fresh(site, client, structuredClone(mine))
-    expect(first).toMatchObject({ uid: 'uid-revoked', access: mine.access, refresh: 'revoked-refresh' })
+    // The renewal ahead of a request spends the token once. WorkBuddy's word
+    // that the sign-in is gone (plugin 0.2.72) holds the account signed out at
+    // once: its still-valid access token is not gone on with.
+    const first = _internal.fresh(site, client, structuredClone(mine), getAuth)
+    await expect(first).rejects.toMatchObject({ signIn: 'expired', known: true })
     expect(locks).toBe(1)
-    // the slot now holds another account. Once the failed renewal's hold has
-    // elapsed, the refused token is neither spent again nor taken into the
-    // lock, so the other account's tokens can't be taken or saved over
+    expect(_internal.refusedRefresh.get('workbuddy\nrevoked-refresh')).toMatchObject({ access: mine.access })
+    // Held, the account is neither asked to renew again nor taken into the lock.
+    const held = _internal.fresh(site, client, structuredClone(mine), getAuth)
+    await expect(held).rejects.toMatchObject({ signIn: 'expired', known: true })
+    expect(locks).toBe(1)
+    // The slot now holds another account: its tokens are neither taken nor saved over.
     stored = other
-    expect(_internal.aheadHeld.has('workbuddy\nrevoked-refresh')).toBe(true)
-    _internal.aheadHeld.delete('workbuddy\nrevoked-refresh')
-    const second = await _internal.fresh(site, client, structuredClone(mine))
-    expect(second).toMatchObject({ uid: 'uid-revoked', access: mine.access, refresh: 'revoked-refresh' })
+    const replaced = _internal.fresh(site, client, structuredClone(mine), getAuth)
+    await expect(replaced).rejects.toThrow('WorkBuddy account changed; sign in again for this account')
     expect(locks).toBe(1)
     expect(spent).toEqual(['revoked-refresh'])
     expect(saves).toBe(0)
