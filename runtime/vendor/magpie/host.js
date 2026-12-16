@@ -1621,6 +1621,11 @@ function whoOf(a) {
   return a?.accountId ?? a?.metadata?.email ?? a?.email ?? ""
 }
 
+function planOf(a) {
+  const p = a?.metadata?.plan ?? a?.plan
+  return typeof p === "string" ? p.trim() : ""
+}
+
 // hintOf tells an account with no id from another: the end of its key.
 function hintOf(a) {
   return a?.type === "api" && typeof a.key === "string" && a.key.length >= 12 ? a.key.slice(-4) : ""
@@ -2970,12 +2975,13 @@ const shown = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "")
 // first of a key kept; at most MAX_OPTIONS; one without a key or a label is
 // left out. labels, descriptions and confirms are the same words in the
 // window's other languages ({"zh": "…", "zh-TW": "…", "ja": "…", "de":
-// "…"}), as a page's titles are (plugins#590): label stays a string beside
-// them, so an older magpie still reads the option. filtersModels says the
-// plugin's model list leaves models out while the switch is on, which the
-// editor says by the models. placement "top" draws the switch under the
-// accounts, above Routing, for one about the whole plugin (#5269); anything
-// else, or none, keeps it under the models, where an older magpie draws it.
+// "…", "ko": "…"}), as a page's titles are (plugins#590): label stays a
+// string beside them, so an older magpie still reads the option.
+// filtersModels says the plugin's model list leaves models out while the
+// switch is on, which the editor says by the models. placement "top" draws
+// the switch under the accounts, above Routing, for one about the whole
+// plugin (#5269); anything else, or none, keeps it under the models, where
+// an older magpie draws it.
 const MAX_OPTIONS = 16
 const OPTION_KEY = /^[a-z0-9_-]{1,40}$/
 // inLanguages are words by language, each capped at n, at most 16, without
@@ -3349,7 +3355,13 @@ async function providers({ proxies, off, offAccounts, account, only, with: also,
       // told to have, as a built-in account whose fetch failed keeps its own.
       Promise.all(keys.slice(1).map((k) => via.run(through(k), () => info(id, k, true, listWait, false, signal, refreshing.has(id))).then((q) => (keep(k, q, gens.get(k)), q)).catch((e) => ({ failed: true, listError: e?.message ?? String(e) })))),
     ]))
-    return rowOf(id, a, keys, stored, p, own)
+    // models hooks may backfill account metadata (email, plan) via
+    // client.auth.set during listing: read fresh auth so the returned
+    // account rows carry what the hook just saved.
+    const fresh = readAuth()
+    const current = { ...stored }
+    for (const k of keys) if (fresh[k]) current[k] = fresh[k]
+    return rowOf(id, a, keys, current, p, own)
   }
   const sources = auths()
   if (account === undefined) return Promise.all([...sources].map(row))
@@ -3421,6 +3433,7 @@ function rowOf(id, a, keys, stored, p, own) {
       key: k,
       type: stored[k]?.type ?? "",
       accountId: whoOf(stored[k]),
+      plan: planOf(stored[k]),
       hint: hintOf(stored[k]),
       models: own.length === 0 ? undefined : i === 0 ? ids(p) : own[i - 1]?.models ? ids(own[i - 1]) : undefined,
       planRestrictedModels: (i === 0 ? p : own[i - 1])?.planRestrictedModels,
@@ -4361,7 +4374,7 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
 // which OpenCode ignores):
 //   actions: [{ id ([a-z0-9_-]{1,40}), label, confirm? (asked before it runs),
 //     labels?, confirms? (the same words in the window's other languages,
-//     {"zh": "…", "zh-TW": "…", "ja": "…", "de": "…"}) }]
+//     {"zh": "…", "zh-TW": "…", "ja": "…", "de": "…", "ko": "…"}) }]
 // and the plugin runs one when the user clicks it, never on its own:
 //   auth.action(getAuth, provider, { id, signal }) → {
 //     message? (what came of it, shown on the card), messages? (by language),

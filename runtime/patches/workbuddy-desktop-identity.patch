@@ -1,6 +1,6 @@
 
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index c2b3eee..ef759f4 100644
+index 5e18d2b..da5bd26 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
 @@ -569,6 +569,11 @@ function renew(site, a, save, client) {

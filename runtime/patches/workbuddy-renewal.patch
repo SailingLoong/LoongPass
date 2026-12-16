@@ -1,10 +1,10 @@
 # WorkBuddy CN browser OAuth uses the native host renewal lock and scheduling.
 # Protocol reference: iJetLi/dsh-providers-hub @ 77a0e87a368124c4b926c74d9060459efa7804d5
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 74b342f..e719edb 100644
+index 656d306..7d88b8e 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -3734,6 +3734,7 @@ async function apiKey({ provider, method, inputs, key, account, accountId, again
+@@ -3747,6 +3747,7 @@ async function apiKey({ provider, method, inputs, key, account, accountId, again
  //     for good, and the account is marked.
  //   auth.refreshLead: how long (ms) before expires a token is renewed,
  //     5 minutes when not said.
@@ -12,7 +12,7 @@ index 74b342f..e719edb 100644
  //   auth.keepAlive: false leaves an account nothing uses to lapse; any
  //     other value has the magpie serving the gateway renew it in the
  //     background as it comes due too (keepSignedIn, #5080).
-@@ -3780,7 +3781,10 @@ function leadOf(a) {
+@@ -3793,7 +3794,10 @@ function leadOf(a) {
  function renewAt(a, stored) {
    if (typeof a?.refresh !== "function" || stored?.type !== "oauth") return 0
    const exp = Number(stored.expires)
@@ -25,7 +25,7 @@ index 74b342f..e719edb 100644
  
  // renewal is the renewal of the sign-in at key under way, started now if
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index 9c81885..339aa26 100644
+index 2ebcf02..37193dc 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
 @@ -376,9 +376,10 @@ function moved(site, a, url) {
@@ -100,7 +100,7 @@ index 9c81885..339aa26 100644
      ...(a.tokenType ? { tokenType: a.tokenType } : {}),
    }
  }
-@@ -7154,6 +7174,7 @@ function makePlugin(site) {
+@@ -7176,6 +7196,7 @@ function makePlugin(site) {
        // doesn't call this. Desktop's sign-in has no expiry stored and is
        // renewed as before.
        refreshLead: LEAD_MS,
