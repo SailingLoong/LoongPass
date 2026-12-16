@@ -1,9 +1,9 @@
 # Signed-in account profile hooks for the pinned native host and providers.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 5d87a55..19a4c01 100644
+index 80e7df9..9fe8c26 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -3350,6 +3350,7 @@ function rowOf(id, a, keys, stored, p, own) {
+@@ -3362,6 +3362,7 @@ function rowOf(id, a, keys, stored, p, own) {
      calls: typeof a.auth.calls === "function",
      actions: typeof a.auth.action === "function",
      reauthorize: typeof a.auth.reauthorize === "function",
@@ -11,7 +11,7 @@ index 5d87a55..19a4c01 100644
      rewardContext: typeof a.auth.rewardContext === "function",
      checkinStatus: typeof a.auth.checkinStatus === "function",
      // its sign-ins are renewed in the background as they come due, so
-@@ -4372,6 +4373,26 @@ async function actionOf(provider, account, id, signal) {
+@@ -4385,6 +4386,26 @@ async function actionOf(provider, account, id, signal) {
  
  // ---- check-in ----------------------------------------------------------------
  
@@ -38,7 +38,7 @@ index 5d87a55..19a4c01 100644
  // checkin presses the vendor's daily check-in (签到) for the account at key,
  // as the plugin's auth.checkin does it (magpie's own hook, which OpenCode
  // ignores; Lemon on Discord: 签到 belongs in the plugins):
-@@ -4782,6 +4803,7 @@ const handlers = {
+@@ -4795,6 +4816,7 @@ const handlers = {
    calls,
    action,
    checkinStatus,
@@ -94,10 +94,10 @@ index 05343ca..c0a816e 100644
        checkin: (getAuth) => checkin(getAuth),
        ...(site.checkin ? { checkinStatus: (getAuth) => checkin(getAuth, true) } : {}),
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index 01d9836..0630dbc 100644
+index 86378c5..1ea0c44 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -7188,6 +7188,16 @@ function makePlugin(site) {
+@@ -7210,6 +7210,16 @@ function makePlugin(site) {
        // its new name, beside its own row (Yanzhongixuy on X: "31" beside
        // 17100571056, which still said to sign in again).
        same: sameAccount,

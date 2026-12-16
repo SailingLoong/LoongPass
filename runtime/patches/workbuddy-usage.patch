@@ -1,7 +1,7 @@
 # Use the admitted account identity for native routing-refusal rows.
 # Source: https://github.com/magpie-community/plugins @ 836f2e4e4cd899318c422d67cc1b2b30baaf1e06
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index ef759f4..9c81885 100644
+index da5bd26..2ebcf02 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
 @@ -5212,7 +5212,7 @@ async function routingRefusalRows(path, compressed, now, account, win = FREE_WIN

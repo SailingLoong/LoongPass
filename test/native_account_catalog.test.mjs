@@ -16,7 +16,9 @@ const rpc = (method, params) => new Promise((resolve, reject) => {
   pending.set(id, { resolve, reject, timer, events: [] });
   child.stdin.write(JSON.stringify({ id, method, params }) + '\n');
 });
-async function start() {
+// `backfill` makes the fixture's models hook save into the credential store while it lists, as a
+// plugin may (Magpie 624aa0ab reads the store again after the models hooks).
+async function start({ backfill = false } = {}) {
   child = spawn(process.execPath, [join(directory, 'entry.mjs')], { cwd: directory, env: { ...process.env, HOME: directory, USERPROFILE: directory }, stdio: ['pipe', 'pipe', 'pipe'] });
   errors = ''; next = 0;
   child.stderr.on('data', chunk => { errors += chunk; });
@@ -30,7 +32,7 @@ async function start() {
     else call.resolve({ result: message.result, events: call.events });
   });
   exited = new Promise(resolve => child.once('exit', resolve));
-  const initialized = await rpc('init', { directory, authPath: join(directory, 'plugin-auth.json'), plugins: [{ spec: 'catalog-fixture', target: join(directory, 'fixture.mjs') }] });
+  const initialized = await rpc('init', { directory, authPath: join(directory, 'plugin-auth.json'), plugins: [{ spec: 'catalog-fixture', target: join(directory, 'fixture.mjs'), options: { backfill } }] });
   expect(initialized.result.plugins[0].error).toBeUndefined();
 }
 async function stop() {
@@ -52,14 +54,21 @@ beforeEach(async () => {
   await writeFile(join(directory, 'fixture.mjs'), `
     import {readFileSync,writeFileSync,existsSync} from 'node:fs';
     const note = (hook,uid) => {const rows=existsSync('calls.json')?JSON.parse(readFileSync('calls.json','utf8')):[];rows.push({hook,uid});writeFileSync('calls.json',JSON.stringify(rows));};
-    export const Fixture = async () => ({
+    export const Fixture = async (input, options = {}) => ({
       config: async cfg => { cfg.provider = { fixture: {name:'Fixture',api:'https://fixture.invalid/v1',models:{static:{name:'Static'}}} }; },
       auth: { provider:'fixture', methods:[], refreshLead:0,
         refresh:async a => {note('refresh',a.uid);return {...a,access:'renewed-'+a.uid,expires:Date.now()+3600000};},
         loader:async getAuth => {const a=await getAuth();note('loader',a.uid);return {baseURL:'https://fixture.invalid/v1',apiKey:a.access,
           fetch:async () => {const a=await getAuth();note('fetch',a.uid);return Response.json({uid:a.uid,access:a.access});}};},
       },
-      provider:{id:'fixture',models:async (given,{auth}) => {note('models',auth?.uid ?? 'none');return Object.assign({[auth.uid]:{name:auth.uid,api:{id:'native-model',url:'https://fixture.invalid/v1',npm:'@ai-sdk/openai-compatible'}}}, {[Symbol.for('loongpass.planRestrictedModels')]:[{id:'premium',name:'Premium'}]});}},
+      provider:{id:'fixture',models:async (given,{auth}) => {note('models',auth?.uid ?? 'none');
+        // while it lists: the account's plan is kept beside its sign-in, and a sign-in that lands
+        // meanwhile is saved into a slot of its own
+        if (options.backfill && auth?.uid === 'healthy-uid') {
+          await input.client.auth.set({path:{id:'fixture'},body:{...auth,metadata:{plan:'pro'}}});
+          await input.client.auth.set({path:{id:'fixture#late'},body:{type:'oauth',uid:'late-uid',accountId:'138****5678',access:'fake-late-uid',refresh:'fake-refresh-late-uid',expires:1}});
+        }
+        return Object.assign({[auth.uid]:{name:auth.uid,api:{id:'native-model',url:'https://fixture.invalid/v1',npm:'@ai-sdk/openai-compatible'}}}, {[Symbol.for('loongpass.planRestrictedModels')]:[{id:'premium',name:'Premium'}]});}},
     });
   `);
   await start();
@@ -127,4 +136,24 @@ test('account model listings carry plan restrictions separately from native rout
   const [provider] = (await rpc('providers', {account:'fixture#good'})).result;
   expect(provider.accounts[0].planRestrictedModels).toEqual([{id:'premium',name:'Premium'}]);
   expect(provider.models.map(m => m.id)).not.toContain('premium');
+});
+
+test('what a models hook saves while it lists is in the row it returns; a slot saved meanwhile waits for the next listing', async () => {
+  await seed(); await stop(); await start({backfill:true});
+  const [row] = (await rpc('providers', {account:'fixture#good'})).result;
+  // Magpie 624aa0ab: the row carries the plan the hook just saved beside the account's sign-in.
+  expect(row.accounts).toEqual([expect.objectContaining({key:'fixture#good', type:'oauth', plan:'pro', accountId:'138****1234'})]);
+  // The sign-in that landed while the listing ran is in the store, not in that row: the accounts a
+  // listing covers were fixed when it began, so none of the new slot's hooks ran (the healthy
+  // account's own renewal runs before its models hook, as for any listing).
+  expect((await calls()).map(c => c.hook + ':' + c.uid)).toEqual(['refresh:healthy-uid', 'models:healthy-uid']);
+  const saved = JSON.parse(await readFile(join(directory,'plugin-auth.json'),'utf8'));
+  expect(Object.keys(saved).sort()).toEqual(['fixture','fixture#good','fixture#late']);
+  expect(saved['fixture#good'].metadata).toEqual({plan:'pro'});
+  expect(saved['fixture#late'].uid).toBe('late-uid');
+  // The next listings show it, each by its own admission: unfiltered it is listed, a scheduled
+  // account lists itself alone, and an excluded slot stays out.
+  expect((await rpc('providers', {})).result[0].accounts.map(a => a.key)).toEqual(['fixture','fixture#good','fixture#late']);
+  expect((await rpc('providers', {account:'fixture#good'})).result[0].accounts.map(a => a.key)).toEqual(['fixture#good']);
+  expect((await rpc('providers', {offAccounts:['fixture','fixture#late']})).result[0].accounts.map(a => a.key)).toEqual(['fixture#good']);
 });
