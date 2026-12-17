@@ -1,9 +1,9 @@
 # Carry observed plan names and wallet scope from native usage into LoongPass.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 76dd9a5..bcbe2f6 100644
+index ab46caf..cf24a76 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -4285,6 +4285,8 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
+@@ -4290,6 +4290,8 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
          : null,
      windows: (Array.isArray(u.windows) ? u.windows : []).map((w) => ({
        name: text(w?.name),

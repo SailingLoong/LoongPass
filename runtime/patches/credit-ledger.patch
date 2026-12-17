@@ -1,9 +1,9 @@
 # Carry native provider batch evidence and dated debit totals into the local usage snapshot.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index bcbe2f6..80e7df9 100644
+index cf24a76..f1efdf2 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -4261,8 +4261,17 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
+@@ -4266,8 +4266,17 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
    const num = (v) => (typeof v === "number" && isFinite(v) ? v : 0)
    const quantity = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null) // null: unknown, not zero
    const ids = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : [])
@@ -21,7 +21,7 @@ index bcbe2f6..80e7df9 100644
      plan: text(u.plan),
      until: when(u.until),
      renew: u.renew === "auto" || u.renew === "off" ? u.renew : "",
-@@ -4301,7 +4310,7 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
+@@ -4306,7 +4315,7 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
        family: text(w?.family),
        pool: text(w?.pool),
        aside: !!w?.aside,

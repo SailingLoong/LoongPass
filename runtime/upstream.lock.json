@@ -38,11 +38,11 @@
   "sources": {
     "magpie": {
       "url": "https://github.com/yetone/magpie",
-      "commit": "624aa0ab091ae633de87efd618caf3a9db27092c"
+      "commit": "0428f48ff56a9c2bf288bf24a99cfd18f94d4291"
     },
     "plugins": {
       "url": "https://github.com/magpie-community/plugins",
-      "commit": "5d60dc564bf39b25922740ff3d625301d2a249d9"
+      "commit": "020ecc61a5e47439c06957cbaba7ebad77ab86c6"
     }
   },
   "bun": {
@@ -96,8 +96,8 @@
       "source": "magpie",
       "path": "internal/plugin/host.js",
       "target": "vendor/magpie/host.js",
-      "sha256": "5f57e4e88f4cf3bd7c56664eaf5aebfe82a93b860ef6e246a6ed0ae92400d97a",
-      "upstreamSha256": "6f9ea2ac6cbed6d5f91d7dc945d0c7fcbe10bb6bfa1cb433c73d6c6a3a62f4e9"
+      "sha256": "1103bedd9968275829bc002e6ab8767c8a92f181dbb6d681a6f36e40f1195330",
+      "upstreamSha256": "48283e7a01bc29c60162686bce675baf8bb58959976b83abcc15e1ee31189b13"
     },
     {
       "source": "magpie",
