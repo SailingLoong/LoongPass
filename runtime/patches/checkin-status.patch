@@ -1,9 +1,9 @@
 
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 287d0d3..a94547b 100644
+index ced513f..76041b7 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -3337,6 +3337,7 @@ function rowOf(id, a, keys, stored, p, own) {
+@@ -3393,6 +3393,7 @@ function rowOf(id, a, keys, stored, p, own) {
      checkin: typeof a.auth.checkin === "function",
      calls: typeof a.auth.calls === "function",
      actions: typeof a.auth.action === "function",
@@ -11,7 +11,7 @@ index 287d0d3..a94547b 100644
      // its sign-ins are renewed in the background as they come due, so
      // long before expires (keepSignedIn)
      renews: keepsAlive(a.auth),
-@@ -4361,13 +4362,47 @@ async function actionOf(provider, account, id, signal) {
+@@ -4417,13 +4418,47 @@ async function actionOf(provider, account, id, signal) {
  // a failure. An action_required stands for the day, as a captcha does,
  // until the user presses Check in now after acting.
  // Run in the account's scope, a token it renews is saved to that account.
@@ -62,7 +62,7 @@ index 287d0d3..a94547b 100644
    const a = auths().get(provider)?.auth
    if (typeof a?.checkin !== "function") throw new Error(`${provider}'s plugin doesn't check in`)
    const key = accountKey(provider, account)
-@@ -4376,13 +4411,15 @@ async function checkinOf(provider, account) {
+@@ -4432,13 +4467,15 @@ async function checkinOf(provider, account) {
    const p = await infoOf(provider, key)
    let r
    try {
@@ -79,7 +79,7 @@ index 287d0d3..a94547b 100644
    // shown to the user as plain text beside the outcome (a captcha's says
    // where to answer it, plugins#2220), so held to an action's 300
    const message = typeof r.message === "string" ? r.message.slice(0, 300) : ""
-@@ -4391,9 +4428,9 @@ async function checkinOf(provider, account) {
+@@ -4447,9 +4484,9 @@ async function checkinOf(provider, account) {
    const until = Number.isFinite(t) && t > 0 ? new Date(t).toISOString() : ""
    if (!checkinOutcomes.includes(r.outcome)) {
      const said = r.outcome === undefined || r.outcome === null ? "no outcome" : JSON.stringify(r.outcome)
@@ -91,7 +91,7 @@ index 287d0d3..a94547b 100644
  }
  
  // ---- calls made outside magpie -------------------------------------------------
-@@ -4683,6 +4720,7 @@ const handlers = {
+@@ -4739,6 +4776,7 @@ const handlers = {
    checkin,
    calls,
    action,
@@ -200,10 +200,10 @@ index 04fa146..c790f36 100644
            {
              type: "oauth",
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index 0e1f37e..cb94970 100644
+index c89e1bb..d8e5276 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
-@@ -5354,15 +5354,18 @@ const makePlugin = (site) => async ({ client }) => {
+@@ -5424,15 +5424,18 @@ const makePlugin = (site) => async ({ client }) => {
      return { body }
    }
  
@@ -223,7 +223,7 @@ index 0e1f37e..cb94970 100644
      const read = async (res) => {
        const text = await res.text()
        let v
-@@ -5886,7 +5889,8 @@ const makePlugin = (site) => async ({ client }) => {
+@@ -5956,7 +5959,8 @@ const makePlugin = (site) => async ({ client }) => {
      auth: {
        provider: site.id,
        usage,

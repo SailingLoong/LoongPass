@@ -183,7 +183,10 @@ const SITES = {
       // an enterprise (SaaS) account bills in yuan on Trae's console, not on
       // the consumer credits page: its allowance is the seat pool the
       // console names, and what it spent is the models' own cost — two of
-      // the console's pages, not one. A personal account is read as before.
+      // the console's pages, not one. A paygo_currency_quota below the
+      // no-limit sentinel is a further window: the core page's
+      // PayAsYouGoTotal does not carry that allowance (#2659). A personal
+      // account is read as before.
       //
       // The consumer page answers such an account too, with a credits
       // allowance that real calls have been measured not to touch (two calls
@@ -212,6 +215,10 @@ const SITES = {
           if (tokens?.unlimited || q.unlimited) out.balance = "unlimited"
           else if (tokens) windows.push(tokens.window)
           else if (q.limit >= 0) windows.push(seatUsageWindow(q, seatSpentOf(spent, quota?.user_model_quota?.user_id), entResetOf(core), yuan, "CNY"))
+          // beside the seat, not instead of it: a sentinel or a missing
+          // paygo_currency_quota adds nothing (#2659)
+          const over = paygoWindow(quota, core, yuan, "CNY")
+          if (over) windows.push(over)
           const c = page ? credits(page) : null
           if (page) out.creditBatches = datedEntitlements(page)
           if (c && !c.unlimited && c.limit > 0) {
@@ -370,13 +377,20 @@ const SITES = {
         core: { path: "/trae/gtm/tob/api/v1/config/get_personal_core_data" },
         user: { path: "/cloudide/api/v3/trae/GetUserInfo" },
         read: ({ quota, spent, core, user }, a, signIn) => {
+          const over = paygoWindow(quota, core, DOLLARS, "usd")
           const tokens = tokenSeatOf(quota, spent, core, user)
-          if (tokens) return { plan: "Enterprise", user: a.name || a.uid, signIn, ...(tokens.unlimited ? { balance: "unlimited" } : { windows: [tokens.window] }) }
+          if (tokens) {
+            const windows = [...(tokens.unlimited ? [] : [tokens.window]), ...(over ? [over] : [])]
+            return { plan: "Enterprise", user: a.name || a.uid, signIn, ...(tokens.unlimited ? { balance: "unlimited" } : {}), ...(windows.length ? { windows } : {}) }
+          }
           const q = seatPoolOf(quota)
           if (!q) return { error: "Trae Global usage: the console named no seat pool", signIn, user: a.name }
           const out = { plan: "Enterprise", user: a.name || a.uid, signIn }
+          const windows = []
           if (q.unlimited) out.balance = "unlimited"
-          else if (q.limit >= 0) out.windows = [seatUsageWindow(q, seatSpentOf(spent, quota?.user_model_quota?.user_id), entResetOf(core), DOLLARS, "usd")]
+          else if (q.limit >= 0) windows.push(seatUsageWindow(q, seatSpentOf(spent, quota?.user_model_quota?.user_id), entResetOf(core), DOLLARS, "usd"))
+          if (over) windows.push(over)
+          if (windows.length) out.windows = windows
           return out
         },
       },
@@ -728,6 +742,21 @@ function errorOf(v) {
   const code = e?.code ?? e?.Code ?? v?.code ?? ""
   const message = e?.message ?? e?.msg ?? e?.Message ?? (typeof v?.error === "string" ? v.error : "") ?? ""
   return { code, message: String(message || "") }
+}
+
+// chatError is errorOf for a chat's refusal: one with no words of its own
+// (#1127's {"code":4245,"message":"","extra":null}, #2701's 4227) names
+// what Trae put in its extra, which is all a reader of the error has to
+// tell an unknown code apart by. Nothing in extra leaves the message empty.
+const EXTRA_SHOWN = 300
+function chatError(v) {
+  const e = errorOf(v)
+  if (e.message) return e
+  const d = parseJSON(v)
+  const x = d?.extra ?? d?.error?.extra
+  if (x == null || x === "" || (typeof x === "object" && !Object.keys(x).length)) return e
+  const s = typeof x === "string" ? x : JSON.stringify(x)
+  return { ...e, message: `no message, extra: ${s.length > EXTRA_SHOWN ? s.slice(0, EXTRA_SHOWN) + "…" : s}` }
 }
 
 // lapsed: Trae turned the token away. 1001 is its "not signed in".
@@ -4059,7 +4088,7 @@ async function* parts(events, tools = []) {
         }
       }
       if (name === "error" || (name !== "output" && d.code && d.message && !d.response && !d.content)) {
-        const e = errorOf(d)
+        const e = chatError(d)
         // the realm answering is named by the caller, which knows it; a bare
         // word here reads as neither realm's
         yield { error: e.message || "Trae returned an error", code: e.code, extra: d.extra ?? null, plan: planOf(d) }
@@ -4695,9 +4724,10 @@ const yuan = (n) => "¥" + Number(n).toLocaleString("en-US", { minimumFractionDi
 // byteplus $), so each realm's console is asked with its own.
 const DOLLARS = (n) => "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-// seatUsageWindow is the seat pool's window, which both realms' consoles
-// name the same way: the pool as the limit and the models' own cost as what
-// was spent, in the realm's money, resetting when the console's period does.
+// seatUsageWindow is one pool's window, which both realms' consoles name
+// the same way: the pool as the limit and what was spent of it, in the
+// realm's money, resetting when the console's period does. The seat pool
+// is "Seat Usage"; a pay-as-you-go allowance passes its own name.
 // The count rides on the window (amount of limit), as the consumer window's
 // does, so magpie says it in the window's row; display carries the currency
 // the card's own row can't name (yetone/magpie#694).
@@ -4706,9 +4736,9 @@ const DOLLARS = (n) => "$" + Number(n).toLocaleString("en-US", { minimumFraction
 // nothing: the window says no percent and no amount, and its display names
 // the pool with a question mark, so magpie reads the account as unknown
 // rather than as one that has spent none of its allowance.
-function seatUsageWindow(pool, used, until, money, unit) {
+function seatUsageWindow(pool, used, until, money, unit, name = "Seat Usage") {
   const w = {
-    name: "Seat Usage",
+    name,
     display: used === null ? `? / ${money(pool.limit)}` : `${money(used)} / ${money(pool.limit)}`,
     limit: pool.limit,
     unit,
@@ -4724,7 +4754,8 @@ function seatUsageWindow(pool, used, until, money, unit) {
 
 // PAYGO_UNLIMITED is the console's "no limit": a pay-as-you-go pool is
 // handed this instead of a real one (9999999999), which is not a limit a
-// card should show. The seat pool is the limit that matters.
+// card should show. A finite paygo_currency_quota strictly below it is a
+// real overage allowance and is its own window (#2659).
 const PAYGO_UNLIMITED = 1e9
 
 // seatPoolOf reads an enterprise account's allowance as its console has it:
@@ -4793,6 +4824,45 @@ function seatSpentOf(v, uid, field = "total_cost_currency") {
 function entResetOf(v) {
   const t = whenOf(v?.Data?.ResetTime)
   return t > 0 ? new Date(t).toISOString() : null
+}
+
+// paygoPoolOf is a pay-as-you-go currency allowance the console named as a
+// real one (paygo_currency_quota). PAYGO_UNLIMITED is no limit, as a seat
+// pool's sentinel is, and is not a card. null, missing, "" and a non-number
+// are no allowance either: Number() would read null and "" as 0, which
+// would draw an allowance of nothing. 0 and below are no allowance. A
+// finite quota strictly below the sentinel — ¥400 beside a ¥100 seat — is
+// the overage the console shows (#2659).
+function paygoPoolOf(v) {
+  const raw = v?.user_model_quota?.paygo_currency_quota
+  if (raw === null || raw === undefined || raw === "") return null
+  const limit = Number(raw)
+  if (!Number.isFinite(limit) || limit <= 0 || limit >= PAYGO_UNLIMITED) return null
+  return { limit }
+}
+
+// paygoSpentOf is what that allowance has been spent. The core page names
+// it PayAsYouGoUsed. PayAsYouGoTotal on the same page stays 0 even when the
+// quota names a real allowance, so it is neither the limit nor the spend,
+// and the models' seat cost is not this pool's either. A used figure that
+// is a finite number is the spend (a negative is not one). One that is
+// missing, null, "" or not a number — or a core page that failed — is
+// unknown (null): Number(null) and Number("") are 0, which would read as
+// nothing spent, so the window says "? / ¥400" instead.
+function paygoSpentOf(core) {
+  const raw = core?.Data?.PayAsYouGoUsed
+  if (raw === null || raw === undefined || raw === "") return null
+  const n = Number(raw)
+  return Number.isFinite(n) ? Math.max(0, n) : null
+}
+
+// paygoWindow is that allowance in the seat window's shape, so the card
+// reads it as pay-as-you-go currency beside Seat Usage. null when there is
+// no real quota to show.
+function paygoWindow(quota, core, money, unit) {
+  const p = paygoPoolOf(quota)
+  if (!p) return null
+  return seatUsageWindow(p, paygoSpentOf(core), entResetOf(core), money, unit, "Pay-as-you-go")
 }
 
 // TOKEN_PRODUCTS are the tenant products whose seat pool the console counts
@@ -6069,7 +6139,7 @@ const makePlugin = (site) => async ({ client }) => {
               if (!ct.includes("event-stream") && ct.includes("json")) {
                 // an answer that isn't a stream is an error in a 200
                 const body = await res.text()
-                const e = errorOf(body)
+                const e = chatError(body)
                 if (traeDebug()) console.error(`trae debug: request ${rid} function ${fn} refused code=${e.code} message=${JSON.stringify(e.message)}`)
                 why = keptRefusal(why, { status: 502, code: e.code, message: e.message, host, plan: planOfText(body) })
                 last = failure(site, why.status, why.code, why.message)
@@ -6202,4 +6272,4 @@ export const TraeGlobalAuthPlugin = makePlugin(SITES["trae-global"])
 // refused token after them (plugins#1909).
 const SETTLE_MS = [250, 500, 750]
 
-export const _internal = { settleMs: SETTLE_MS, chatModel, cutFinish, ending, TRAE_CUT, continued, addUsage, GO_ON, THINK_ON, reasoned, CUT_ROUNDS, THOUGHT_ROUNDS, tune, ownClient, clientStoragePaths, clientDevice, clientProfiles, deviceNote, clientDecode, thisMachine, traeHost, accountOf, HOSTS: SITES["trae-cn"].hosts, MODELS: SITES["trae-cn"].models, TextTools, NativeCalls, looseJSON, glmCall, nameCall, toolNamed, unwrapped, traeMessages, chatBody, nativeTools, moonshotSchema, credits, dollarUsageOf, seatPoolOf, seatSpentOf, seatTokenPoolOf, tokenBilled, tokenSeatOf, entResetOf, isEnterprise, yuan, whenOf, newDevice, ugDevice, chatDevice, proofOf, SITES, SESSION, conversationID, LEVELS, levelsOf, variantsOf, effortOf, offered, traeRateOf, directOf, directBody, directParts, directRefused, turnBilling, BILLING_WAIT, twinId, identityOf, identitiesOf, askTrae, askTries, askWait, gatewayFailed, pause, readWithin, until, streamHead, streamIdle, Quiet }
+export const _internal = { settleMs: SETTLE_MS, chatModel, cutFinish, ending, TRAE_CUT, continued, addUsage, GO_ON, THINK_ON, reasoned, CUT_ROUNDS, THOUGHT_ROUNDS, tune, ownClient, clientStoragePaths, clientDevice, clientProfiles, deviceNote, clientDecode, thisMachine, traeHost, accountOf, HOSTS: SITES["trae-cn"].hosts, MODELS: SITES["trae-cn"].models, TextTools, NativeCalls, looseJSON, glmCall, nameCall, toolNamed, unwrapped, traeMessages, chatBody, nativeTools, moonshotSchema, credits, dollarUsageOf, seatPoolOf, seatSpentOf, paygoSpentOf, seatTokenPoolOf, tokenBilled, tokenSeatOf, entResetOf, isEnterprise, yuan, whenOf, newDevice, ugDevice, chatDevice, proofOf, SITES, SESSION, conversationID, LEVELS, levelsOf, variantsOf, effortOf, offered, traeRateOf, directOf, directBody, directParts, directRefused, turnBilling, BILLING_WAIT, twinId, identityOf, identitiesOf, askTrae, askTries, askWait, gatewayFailed, pause, readWithin, until, streamHead, streamIdle, Quiet }

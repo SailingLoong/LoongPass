@@ -222,3 +222,28 @@ test('Loomy video and image models reach the host with what they make, and an un
     await rm(directory,{recursive:true,force:true});
   }
 });
+
+test('Loomy does not report a response it could not read as an empty one', async () => {
+  // Loomy 0.1.20 (magpie-plugins#2342): a read that threw is not a body that arrived empty
+  let status = 200;
+  globalThis.fetch = async (endpoint, init) => {
+    expect(String(endpoint)).toBe('https://loomyad.xunfei.cn/api/workspace/points');
+    expect(new Headers(init.headers).get('token')).toBe('synthetic-session');
+    return { status, ok: status < 400, text: async () => { throw new Error('stream reset'); } };
+  };
+  const read = () => _internal.tokenRequest('GET', '/api/workspace/points', 'synthetic-session').then(() => null, error => error);
+  for (const [code, said] of [
+    [200, 'Loomy 接口返回 HTTP 200，响应读不出来：stream reset'],
+    [500, 'Loomy 接口返回 HTTP 500，响应读不出来：stream reset'],
+    [403, 'Loomy 网关返回 HTTP 403，不是登录失效（Loomy 的登录失效是 HTTP 200 加业务码 100002），多半是代理或网络拦截了这次请求：响应读不出来：stream reset'],
+  ]) {
+    status = code;
+    const error = await read();
+    expect(error?.message).toBe(said);
+    // a refusal that could not be read says nothing about the sign-in: it is not a lapsed one
+    expect(error?.signIn).toBeUndefined();
+  }
+  // a body that arrived empty is still the vendor saying nothing
+  globalThis.fetch = async () => new Response('', { status: 200 });
+  expect((await read())?.message).toBe('Loomy 接口返回了无法解析的内容');
+});

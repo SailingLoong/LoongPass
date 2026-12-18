@@ -646,7 +646,7 @@ IDE may therefore ask you to sign in again after magpie renews.
 | code 4008 / 1005 / 4011 (quota, plan, rate limit; both) | 429 |
 | Trae CN's 4011, on every request of an account for 30 minutes with nothing answered between, or on its first request after 30 minutes with none asked (0.2.72) | 429 saying how long, that it isn't a short rate limit, and what others found (the app works, a new sign-in doesn't help; plugins#2409), with `Retry-After: 1800`; before that, Trae's words and `(code 4011)` |
 | code 1005 naming a plan (`extra` `{"plan":2}`), from any function | 403 "the model … is not available to this account's plan", naming the account's plan, the plans the model is on, up to six models the plan has, the code, the model and the functions tried; the model is left out of that account's list |
-| Anything else | Trae's message and code, as a 502 or Trae's own status |
+| Anything else | Trae's message and code, as a 502 or Trae's own status. A chat's refusal with no message but an `extra` names the `extra` instead (its first 300 characters, 0.2.77, #2701): a code the plugin doesn't know (Trae CN enterprise's 4227) is an error, not a reason to move the seat onto the gateway |
 
 ### Seeing what is sent
 
@@ -700,18 +700,24 @@ as its console's with no new sign-in (plugins#1516):
 - **Source:** `console.enterprise.trae.cn/trae/gtm/tob/api/v1/config/get_personal_quota`
   for the allowance and `…/get_user_model_usage` for the spend, both POST
   with an empty body; `…/get_personal_core_data` for the period's
-  `ResetTime`; and the consumer credits page above for the second row.
+  `ResetTime` and, when the pay-as-you-go quota is a real one,
+  `PayAsYouGoUsed`; and the consumer credits page above for the credits row.
 - **What it adds up:** the seat pool in yuan (`seat_pool_currency_quota`;
   the console's pay-as-you-go sentinel is no limit), and the models' own
-  `total_cost_currency` summed — the console gives no total of its own. The
-  console answers an empty body with the current period's spend, which is
-  what the pool resets on; a real account's sum matches its usage page. Only
-  the account's own seat is counted: an administrator's answer carries every
-  seat in the tenant.
+  `total_cost_currency` summed — the console gives no total of its own. A
+  `paygo_currency_quota` below that sentinel is a second allowance (the
+  core page's `PayAsYouGoTotal` stays 0 and is not the limit); what was
+  spent of it is `PayAsYouGoUsed`. The console answers an empty body with
+  the current period's spend, which is what the pool resets on; a real
+  account's sum matches its usage page. Only the account's own seat is
+  counted: an administrator's answer carries every seat in the tenant.
 - **What it shows:** a Seat Usage window, `¥used / ¥total` and the share,
-  resetting when the console says the period does, then a Credits window of
-  the consumer page's allowance, marked `aside`. A spend page that fails
-  leaves the row saying `? / ¥total` rather than reading as nothing spent.
+  resetting when the console says the period does, then a Pay-as-you-go
+  window when that quota is a real one, then a Credits window of the
+  consumer page's allowance, marked `aside`. A spend page that fails
+  leaves the seat row saying `? / ¥total` rather than reading as nothing
+  spent; a pay-as-you-go figure the core page does not give says
+  `? / ¥total` the same way.
 - **Which accounts:** the sign-in named `console.enterprise.trae.cn` as the
   account's host. A personal account, and any account whose usage pages
   answer nothing, is read as before.
@@ -745,8 +751,9 @@ deployment's own enterprise console, which bills in dollars:
   console's pay-as-you-go sentinel is no limit) and the models' own
   `total_cost_currency` summed.
 - **What it shows:** one Seat Usage window, `$used / $total` and the share,
-  resetting when the console says the period does. The international realm
-  has no consumer credits page, so there is no second row.
+  resetting when the console says the period does, and a Pay-as-you-go
+  window when that quota is a real one, as on Trae CN. The international
+  realm has no consumer credits page, so there is no credits row.
 - **Which accounts:** the sign-in named `console.enterprise.trae.ai` as the
   account's host. Any other account is read as before.
 
