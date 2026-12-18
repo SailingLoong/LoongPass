@@ -87,6 +87,32 @@ for (const [name, reject, status] of [
   });
 }
 
+test('TRAE CN names what Trae put in its extra when an enterprise chat refuses with no message', async () => {
+  // TRAE 0.2.77 reads a chat's refusal with chatError (magpie-plugins#2701): one with no words of
+  // its own names Trae's extra. Here the request loop is LoongPass's, and reads it the same way.
+  const extra = { title: 'Model is busy', reason: 'seat quota' };
+  const record = { ...auth, host: enterprise, api: enterprise };
+  for (const [reply, said] of [
+    [() => Response.json({ code: 4227, message: '', extra }), 'no message, extra: {"title":"Model is busy","reason":"seat quota"}'],
+    [() => Response.json({ code: 4227, message: '', extra: 'busy' }), 'no message, extra: busy'],
+    [() => events([['error', { code: 4227, message: '', extra }]]), 'no message, extra: {"title":"Model is busy","reason":"seat quota"}'],
+    // nothing in extra leaves the message as it was
+    [() => Response.json({ code: 4227, message: '', extra: null }), null],
+    [() => Response.json({ code: 4227, message: '', extra: {} }), null],
+    // a refusal with words of its own keeps them
+    [() => Response.json({ code: 4227, message: 'seat says no', extra }), 'seat says no'],
+  ]) {
+    const p = await provider(reply);
+    const response = await p.chat(record);
+    expect(response.status).toBe(502);
+    const { error } = await response.json();
+    expect(error.message).toContain('4227');
+    if (said) expect(error.message).toContain(said);
+    else expect(error.message).not.toContain('no message');
+    expect(p.chats).toEqual([enterprise]);
+  }
+});
+
 test('TRAE CN counts an enterprise seat\'s 4011s on the enterprise console: half an hour of them is no short limit', async () => {
   // Upstream 0.2.72 times each account's run of Trae CN's 4011s (magpie-plugins#2409); here
   // the request loop is LoongPass's, which keeps an enterprise seat on its console.

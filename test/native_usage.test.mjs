@@ -261,6 +261,77 @@ test('TRAE enterprise seats billed in tokens are counted in tokens, exactly, and
   }
 });
 
+// A pay-as-you-go allowance beside the seat pool (TRAE 0.2.78, magpie-plugins#2659): the console's
+// paygo_currency_quota below its no-limit sentinel is its own window, in the realm's money, spent
+// as the core page's PayAsYouGoUsed says. Its figures stay exact, as the seat's do.
+const ABSENT = Symbol('the console gave no such field');
+function paygoUsage(site, { quota = 400.5, spent = 12.25, seat = 100, core = {} } = {}) {
+  return trae.SITES[site].usage.ent.read({
+    quota: { user_model_quota: { user_id: 'seat-a', seat_pool_currency_quota: seat, ...(quota === ABSENT ? {} : { paygo_currency_quota: quota }) } },
+    spent: { user_usage_list: [seatRow('seat-a', 30)] },
+    core: { Data: { ResetTime: future, ...(spent === ABSENT ? {} : { PayAsYouGoUsed: spent }), ...core } },
+    credits: creditsPage(),
+  }, { uid: 'official-a', name: 'Synthetic' }, 'kept', usageArgs());
+}
+const paygo = { name: 'Pay-as-you-go', limit: 400.5, resetsAt: '2100-01-01T00:00:00.000Z' };
+
+test('TRAE enterprise pay-as-you-go allowance is a window beside the seat, in exact money', () => {
+  for (const [site, unit, money] of [['trae-cn', 'CNY', '¥'], ['trae-global', 'usd', '$']]) {
+    // PayAsYouGoTotal stays 0 on the core page and is neither the limit nor the spend
+    const { windows } = paygoUsage(site, { core: { PayAsYouGoTotal: 9999 } });
+    expect(windows[0]).toMatchObject({ name: 'Seat Usage', amount: 30, limit: 100, unit });
+    expect(windows[1]).toEqual({ ...paygo, display: `${money}12.25 / ${money}400.50`, unit, used: 3.06, amount: 12.25 });
+    expect(windows[1].limit - windows[1].amount).toBe(388.25);
+    if (site === 'trae-cn') expect(windows[2]).toMatchObject({ unit: 'credits', aside: true });
+    else expect(windows).toHaveLength(2);
+  }
+});
+
+test('TRAE enterprise pay-as-you-go window is drawn only for a real quota below the no-limit sentinel', () => {
+  for (const quota of [9999999999, 1e9, 0, -5, null, '', 'abc', ABSENT]) {
+    for (const site of ['trae-cn', 'trae-global']) {
+      expect(paygoUsage(site, { quota, core: { PayAsYouGoTotal: 9999 } }).windows.some(w => w.name === 'Pay-as-you-go')).toBe(false);
+      expect(paygoUsage(site, { quota }).windows[0]).toMatchObject({ name: 'Seat Usage', limit: 100 });
+    }
+  }
+  // a quota given as a string is the console's figure too
+  expect(paygoUsage('trae-cn', { quota: '400.5' }).windows[1]).toMatchObject({ limit: 400.5 });
+});
+
+test('TRAE enterprise pay-as-you-go spend is the core page\'s figure, unknown when it gives none', () => {
+  for (const spent of [ABSENT, null, '']) {
+    expect(paygoUsage('trae-cn', { spent }).windows[1]).toEqual({ ...paygo, display: '? / ¥400.50', unit: 'CNY', used: null });
+  }
+  expect(paygoUsage('trae-cn', { spent: -3 }).windows[1]).toEqual({ ...paygo, display: '¥0.00 / ¥400.50', unit: 'CNY', used: 0, amount: 0 });
+  expect(paygoUsage('trae-global', { spent: '7.125' }).windows[1]).toEqual({ ...paygo, display: '$7.13 / $400.50', unit: 'usd', used: 1.78, amount: 7.125 });
+});
+
+test('TRAE enterprise pay-as-you-go allowance stands beside a seat billed in tokens, and beside a pool of nothing', () => {
+  const billed = (site, tokenLimit) => trae.SITES[site].usage.ent.read({
+    quota: { user_model_quota: { user_id: 'seat-a', seat_pool_currency_quota: 800.125, seat_pool_token_quota: tokenLimit, paygo_currency_quota: '400.5' } },
+    spent: { user_usage_list: [tokenSeat('seat-a', 1234567, 0.0002), tokenSeat('seat-b', 9000000, 500)] },
+    core: { Data: { ResetTime: future, PayAsYouGoUsed: 0 } },
+    user: { Data: { TenantInfoBase: { ProductType: 210 } } },
+    credits: creditsPage(),
+  }, { uid: 'official-a', name: 'Synthetic' }, 'kept', usageArgs());
+  for (const [site, unit, money] of [['trae-cn', 'CNY', '¥'], ['trae-global', 'usd', '$']]) {
+    expect(billed(site, 5000).windows.map(w => w.name).slice(0, 2)).toEqual(['Seat Usage', 'Pay-as-you-go']);
+    // an unlimited token seat draws no seat window; the allowance is still a window
+    const unlimited = billed(site, 9999999999);
+    expect(unlimited.balance).toBe('unlimited');
+    expect(unlimited.windows.some(w => w.name === 'Seat Usage')).toBe(false);
+    expect(unlimited.windows[0]).toEqual({ ...paygo, display: `${money}0.00 / ${money}400.50`, unit, used: 0, amount: 0 });
+  }
+  // a seat pool of nothing is a window of nothing in LoongPass, not an error: with the allowance
+  // beside it, and without one
+  const withOver = paygoUsage('trae-global', { seat: 0 }).windows;
+  expect(withOver.map(w => w.name)).toEqual(['Seat Usage', 'Pay-as-you-go']);
+  expect(withOver[0]).toMatchObject({ limit: 0, used: 0 });
+  const alone = paygoUsage('trae-global', { seat: 0, quota: ABSENT });
+  expect(alone.error).toBeUndefined();
+  expect(alone.windows.map(w => w.name)).toEqual(['Seat Usage']);
+});
+
 async function loomyUsage(data) {
   let calls = 0;
   globalThis.fetch = async (input, init) => {
