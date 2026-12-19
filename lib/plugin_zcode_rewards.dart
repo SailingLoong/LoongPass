@@ -236,8 +236,13 @@ class PluginZcodeRewards {
       }
     } on ZcodeFailure catch (e) {
       if (_cancelled(e) || e.code == 'storage_unavailable') rethrow;
-      if (e.httpStatus == 429 || e.serviceCode == 3002)
+      // ZCode suspended this account: its hold is kept like a limit the vendor
+      // set, and nothing is asked of ZCode until it ends
+      if (e.code == 'suspended' ||
+          e.httpStatus == 429 ||
+          e.serviceCode == 3002) {
         s.rateLimit(e.retryAfterMs);
+      }
       s.setStatus(switch (e.code) {
         'authorization_required' => 'authorization_required',
         'invalid_response' => 'discoveryIncomplete',

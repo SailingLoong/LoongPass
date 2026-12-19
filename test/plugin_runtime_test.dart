@@ -264,6 +264,18 @@ export { MiniMaxCodeGlobalAuthPlugin }
   );
 
   test(
+    'the host keeps the ZCode plugin state inside its private directory',
+    () async {
+      runtime = await open();
+      await importAccount('a');
+      final answer = await runtime!.fetch(request('environment')).response;
+      final body =
+          jsonDecode(await utf8.decoder.bind(answer.body).join()) as Map;
+      expect(body['stateHome'], directory.path);
+    },
+  );
+
+  test(
     'slow consumer drains beyond the native credit window without truncation',
     () async {
       runtime = await open();

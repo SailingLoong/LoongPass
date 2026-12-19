@@ -69,7 +69,7 @@ index 7ead19f..f50475c 100644
            // A request draws the daily credits first and the permanent ones
            // after, so the account stops only when both are gone (gocccy0 on
 diff --git a/runtime/vendor/plugins/minimax/index.mjs b/runtime/vendor/plugins/minimax/index.mjs
-index 2dc6150..04fa146 100644
+index 5127928..c0798c6 100644
 --- a/runtime/vendor/plugins/minimax/index.mjs
 +++ b/runtime/vendor/plugins/minimax/index.mjs
 @@ -1023,7 +1023,10 @@ function creditsWindow(batches, now = Date.now()) {
@@ -99,7 +99,7 @@ index 2dc6150..04fa146 100644
    }
  }
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index 42f4999..c89e1bb 100644
+index 93f09b0..2e3c83b 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
 @@ -223,7 +223,7 @@ const SITES = {

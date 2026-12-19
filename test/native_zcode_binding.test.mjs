@@ -2,6 +2,7 @@
 // copies. No installed client, user's home, credentials or network is read.
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -161,6 +162,51 @@ test('a grant keeping where its key is, without the key, stays bound to its acco
   const hooks = await ZCodeAuthPlugin();
   expect(await hooks.auth.deviceBinding(located)).toEqual({ owner: 'bigmodel:official-a', device });
   expect((await hooks.auth.rewardContext(async () => located)).deviceMid).toBe(device);
+});
+
+test('reward context names the hold ZCode put on a suspended account, and only its own', async () => {
+  // ZCode 0.1.85 keeps an account it suspended for misusing the Start Plan off zcode.z.ai for a
+  // day, by the regional UID LoongPass keys a Start Plan slot with. The plugin's own check-in asks
+  // nothing meanwhile; LoongPass's activity requests take their context here instead.
+  const previous = process.env.XDG_STATE_HOME;
+  process.env.XDG_STATE_HOME = join(temporary, 'state');
+  const { _internal: native } = await import(pathToFileURL(join(temporary, 'zcode/index.mjs')).href);
+  native.suspension.map.clear();
+  native.suspension.loaded = true;
+  try {
+    const hooks = await ZCodeAuthPlugin();
+    const context = (g = grant()) => hooks.auth.rewardContext(async () => g);
+    const sessionMark = createHash('sha256').update(jwt).digest('hex').slice(0, 16);
+    const until = Date.now() + 3_600_000, said = 'Your account has been suspended for misusing the Start Plan';
+    const hold = { jwt: sessionMark, until, said };
+    // another account, or the same UID in the other realm, holds nothing of this one
+    for (const key of ['bigmodel:official-b', 'zai:official-a']) native.suspension.map.set(key, hold);
+    expect(await context()).toMatchObject({ deviceMid: device });
+    // this account, personal or team, is held: the hold stands in for the context
+    native.suspension.map.clear();
+    native.suspension.map.set('bigmodel:official-a', hold);
+    for (const g of [grant(), grant(true)]) {
+      expect(await context(g)).toEqual({ suspended: { until: new Date(until).toISOString(), said } });
+    }
+    // the same UID in the other realm is another account, which this hold does not name
+    const zai = { ...grant(), accountId: 'zai:official-a', refresh: JSON.stringify({ site: 'zai', jwt, device }) };
+    expect(await context(zai)).toMatchObject({ deviceMid: device });
+    // the hold over, the context is given again and the entry is dropped
+    native.suspension.map.set('bigmodel:official-a', { ...hold, until: Date.now() - 1 });
+    expect(await context()).toMatchObject({ deviceMid: device });
+    expect(native.suspension.map.size).toBe(0);
+    // signed in again with another session: the way back after an appeal
+    const again = 'e30.' + Buffer.from(JSON.stringify({ exp: 4102444800 })).toString('base64url') + '.again';
+    native.suspension.map.set('bigmodel:official-a', hold);
+    expect(await context({ ...grant(), access: again, refresh: JSON.stringify({ site: 'bigmodel', jwt: again, device }) })).toMatchObject({ deviceMid: device });
+    expect(native.suspension.map.size).toBe(0);
+    // what the plugin keeps of a hold is written where LoongPass names, never in the user's home
+    expect(JSON.parse(await readFile(join(temporary, 'state', 'opencode-zcode-auth', 'suspended.json'), 'utf8'))).toEqual({});
+  } finally {
+    native.suspension.map.clear();
+    if (previous === undefined) delete process.env.XDG_STATE_HOME;
+    else process.env.XDG_STATE_HOME = previous;
+  }
 });
 
 async function host(run, provider = 'synthetic') {

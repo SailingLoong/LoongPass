@@ -1,6 +1,6 @@
 # Validate official device ownership inside the native credential transaction.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index f02e2af..8a9e5b1 100644
+index c6fb303..5060a8c 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
 @@ -1434,10 +1434,23 @@ function changeAuth(change) {
@@ -210,7 +210,7 @@ index f02e2af..8a9e5b1 100644
  }
  
  // ---- the client plugins are given --------------------------------------------
-@@ -3547,20 +3564,21 @@ function validate(provider, index, key, value) {
+@@ -3627,20 +3644,21 @@ function validate(provider, index, key, value) {
  // save keeps a successful sign-in as OpenCode's CLI does, at key (or, for
  // a sign-in the plugin says is another provider's, a new account of
  // that one). It gives the provider and where the account is kept. again is
@@ -239,7 +239,7 @@ index f02e2af..8a9e5b1 100644
  }
  
  // plainAnswers are the answers to an "api" method's questions that the
-@@ -3608,8 +3626,7 @@ let nextSession = 1
+@@ -3688,8 +3706,7 @@ let nextSession = 1
  //
  // again is the account a sign-in is started for from its row ("Sign in
  // again", `magpie plugin login --account`): the sign-in still goes to a new
@@ -249,7 +249,7 @@ index f02e2af..8a9e5b1 100644
  async function authorize({ provider, method, inputs, account, again, proxy, context }, signal) {
    const auth = authOf(provider)
    const targeted = account && account !== "new" && typeof auth.reauthorize === "function"
-@@ -3637,7 +3654,7 @@ async function authorize({ provider, method, inputs, account, again, proxy, cont
+@@ -3717,7 +3734,7 @@ async function authorize({ provider, method, inputs, account, again, proxy, cont
    if (a?.type === "failed") return failed(a)
    if (typeof a?.callback !== "function") return { ok: false, error: `${provider}'s sign-in gave nothing to finish it with` }
    const session = String(nextSession++)
@@ -258,7 +258,7 @@ index f02e2af..8a9e5b1 100644
    // opened (not OpenCode's) is a page the plugin's own CLI opened already:
    // Grok Build's `grok login` opens it on macOS and Windows, and magpie's
    // opening it too showed it twice (andyfmyth on X)
-@@ -3671,7 +3688,7 @@ async function callback({ session, code }, signal) {
+@@ -3751,7 +3768,7 @@ async function callback({ session, code }, signal) {
    if (!r || r.type !== "success") return failed(r)
    const kept = keptAs(r)
    if (!kept) return { ok: false, error: `${s.provider}'s sign-in gave nothing to keep` }
@@ -267,7 +267,7 @@ index f02e2af..8a9e5b1 100644
  }
  
  // keptAs is an OAuth callback's success r as save keeps it. save keeps an
-@@ -3786,15 +3803,15 @@ async function apiKey({ provider, method, inputs, key, account, accountId, again
+@@ -3866,15 +3883,15 @@ async function apiKey({ provider, method, inputs, key, account, accountId, again
    const to = againOf(provider, again)
    if (typeof m.authorize !== "function") {
      const md = inputs && Object.keys(inputs).length ? { metadata: inputs } : {}
@@ -286,7 +286,7 @@ index f02e2af..8a9e5b1 100644
  }
  
  // ---- renewing a sign-in ------------------------------------------------------
-@@ -4488,6 +4505,11 @@ async function checkinOf(provider, account, expectedScope) {
+@@ -4568,6 +4585,11 @@ async function checkinOf(provider, account, expectedScope) {
    if (!readAuth()[key]) throw new Error("not signed in")
    await fresh(provider, key)
    const p = await infoOf(provider, key)
@@ -298,7 +298,7 @@ index f02e2af..8a9e5b1 100644
    let r
    try {
      r = (await inScope(provider, key, () => a.checkin(async () => authCopy(key), JSON.parse(JSON.stringify(p)), { expectedScope }))) ?? {}
-@@ -4860,9 +4882,7 @@ const handlers = {
+@@ -4940,9 +4962,7 @@ const handlers = {
        await setAuth(p.key, p.auth)
        return { account: p.key }
      }
@@ -310,10 +310,10 @@ index f02e2af..8a9e5b1 100644
    // take gives the accounts named (else every account of the provider) and
    // forgets them in one step: nothing renews a token between the two
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
-index 6544424..7169f53 100644
+index 4a7b0f0..c4699f2 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
-@@ -1875,7 +1875,8 @@ async function authorize(login, log, onTeam = false, context = {}) {
+@@ -1880,7 +1880,8 @@ async function authorize(login, log, onTeam = false, context = {}) {
    login = loginOf(login)
    const { site, name } = LOGINS[login]
    const poll = "Bearer " + Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex")
@@ -323,7 +323,7 @@ index 6544424..7169f53 100644
    const expectedUid = context.expectedUid
    if (!deviceID(device) || context.expectedRealm !== undefined && context.expectedRealm !== site) throw new Error("ZCode sign-in: invalid target binding")
    let flow
-@@ -2636,7 +2637,9 @@ function asZCode() {
+@@ -2641,7 +2642,9 @@ function asZCode() {
        if (own.teamSignIn) return { type: "failed", error: TEAM_SIGN_IN }
        const { user, uid, ...s } = own
        if (!uid) return { type: "failed", error: "ZCode's selected account has no official user ID; sign in to Z.ai or BigModel here" }
@@ -334,7 +334,7 @@ index 6544424..7169f53 100644
        return { type: "success", refresh: JSON.stringify(state), access: s.key || s.jwt || "", expires: 0, accountId: accountIdOf(s.site, uid), uid, name: user }
      },
    }
-@@ -3924,11 +3927,20 @@ export async function ZCodeAuthPlugin({ client, magpie } = {}, options = {}) {
+@@ -4075,11 +4078,20 @@ export async function ZCodeAuthPlugin({ client, magpie } = {}, options = {}) {
      },
      auth: {
        provider: PROVIDER,
@@ -355,4 +355,4 @@ index 6544424..7169f53 100644
 +        return authorize(s.site, log, isTeam(s), { device: device.toLowerCase(), expectedUid: s.uid, expectedRealm: s.site })
        },
        async rewardContext(getAuth) {
-         const s = savedGrant(await getAuth())
+         const auth = await getAuth()

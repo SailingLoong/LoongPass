@@ -1,9 +1,9 @@
 # Carry native provider batch evidence and dated debit totals into the local usage snapshot.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 23bfc37..c84af4d 100644
+index 9727d76..4b534f2 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -4322,8 +4322,17 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
+@@ -4402,8 +4402,17 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
    const num = (v) => (typeof v === "number" && isFinite(v) ? v : 0)
    const quantity = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null) // null: unknown, not zero
    const ids = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : [])
@@ -21,7 +21,7 @@ index 23bfc37..c84af4d 100644
      plan: text(u.plan),
      until: when(u.until),
      renew: u.renew === "auto" || u.renew === "off" ? u.renew : "",
-@@ -4362,7 +4371,7 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
+@@ -4442,7 +4451,7 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
        family: text(w?.family),
        pool: text(w?.pool),
        aside: !!w?.aside,
@@ -185,7 +185,7 @@ index 9fc4645..93a8dc7 100644
    bodyCapRefusal,
    vendorSaid,
 diff --git a/runtime/vendor/plugins/minimax/index.mjs b/runtime/vendor/plugins/minimax/index.mjs
-index c790f36..a0e846d 100644
+index b40789f..8006118 100644
 --- a/runtime/vendor/plugins/minimax/index.mjs
 +++ b/runtime/vendor/plugins/minimax/index.mjs
 @@ -992,8 +992,7 @@ function amountOf(v, clampNegative = false) {
@@ -250,14 +250,14 @@ index c790f36..a0e846d 100644
                ...(resets ? { resets } : {}),
                // magpie shows the button and runs it on the user's click (action)
                ...(resets && magpie?.cardActions ? { actions: [RESET_ACTION] } : {}),
-@@ -1969,4 +1994,4 @@ export const MiniMaxCodeAuthPlugin = makePlugin(SITES["minimax-code"])
+@@ -1978,4 +2003,4 @@ export const MiniMaxCodeAuthPlugin = makePlugin(SITES["minimax-code"])
  export const MiniMaxCodeGlobalAuthPlugin = makePlugin(SITES["minimax-code-global"])
  
  // for tests
 -export const _internal = { settleMs: SETTLE_MS, saidIn, SITES, MODELS, createToolRequest, postTool, makeTokenRequest, parseToolEnvelope, toolHttpError, signed, md5, parseModels, planWindows, membershipOf, usageOf, resetCards, resetsOf, useReset, RESET_ACTION, credits, creditsWindow, onCredits, requestModel, namingModel, ledgerBatches, variants, renewing, renewed, startDevice, pollDevice, checkinOf }
 +export const _internal = { settleMs: SETTLE_MS, saidIn, SITES, MODELS, createToolRequest, postTool, makeTokenRequest, parseToolEnvelope, toolHttpError, signed, md5, parseModels, planWindows, membershipOf, usageOf, resetCards, resetsOf, useReset, RESET_ACTION, credits, creditsWindow, onCredits, requestModel, namingModel, ledgerBatches, expiryLedger, variants, renewing, renewed, startDevice, pollDevice, checkinOf }
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index badcd65..d0cacc4 100644
+index 2d8300a..8bfd22d 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
 @@ -220,6 +220,7 @@ const SITES = {
@@ -317,10 +317,10 @@ index badcd65..d0cacc4 100644
  // free is whether a pack that still has credits left and has not ended was
  // given for nothing: Trae charged nothing for it (charge_amount 0, as the
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index c21178b..86378c5 100644
+index 931d277..bdb37c6 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -6100,6 +6100,30 @@ function endOf(p) {
+@@ -6174,6 +6174,30 @@ function endOf(p) {
    return 0
  }
  
@@ -351,7 +351,7 @@ index c21178b..86378c5 100644
  // runsOutOf is the soonest moment credits left in one of the account's
  // packages are lost, and how many (cdredfox on X): smart routing spends
  // the account whose credits expire first. Only packages the summary
-@@ -7595,6 +7619,7 @@ function makePlugin(site) {
+@@ -7669,6 +7693,7 @@ function makePlugin(site) {
            if (credits) {
              try {
                const packages = await packagesOf(site, a)

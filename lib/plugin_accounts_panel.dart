@@ -140,12 +140,11 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
     try {
       await action();
     } on ZcodeFailure catch (e) {
-      _message(
-        accountKey,
-        e.code == 'device_required'
-            ? '未找到可用于绑定的本机设备。'
-            : '操作未完成，请核对授权与网络。待核验的领取记录会保留。',
-      );
+      _message(accountKey, switch (e.code) {
+        'device_required' => '未找到可用于绑定的本机设备。',
+        'suspended' => '官方已暂停这个账号的请求，暂停期间不会向官方发起领取，请稍后再试。',
+        _ => '操作未完成，请核对授权与网络。待核验的领取记录会保留。',
+      });
     } catch (_) {
       _message(accountKey, '操作未完成，请核对授权与网络。待核验的领取记录会保留。');
     } finally {

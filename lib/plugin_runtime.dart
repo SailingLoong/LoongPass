@@ -104,6 +104,11 @@ class PluginRuntime {
         // file. Named here, it stays beside LoongPass's private runtime files
         // instead of the user's data directory, which other hosts also use.
         'OPENCODE_WORKBUDDY_STATE': '$directory/workbuddy-state.json',
+        // The ZCode plugin keeps the hold ZCode put on a suspended Start Plan in
+        // a state file under XDG_STATE_HOME. Named here, the file lands beside
+        // LoongPass's private runtime files, apart from the state directory
+        // other hosts on this computer also use.
+        'XDG_STATE_HOME': directory,
         'LOONGPASS_BROWSER_LOGIN_TIMEOUT_MS': browserAuthorizationTimeout
             .inMilliseconds
             .toString(),

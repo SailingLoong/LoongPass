@@ -217,12 +217,14 @@ class _Rewards extends PluginRewards {
   bool failRefresh = false, refreshedUsage = false;
   Completer<void>? refreshGate;
   String? refreshedKey;
+  ZcodeFailure? claimFailure;
   @override
   Future<void> claim(
     String key, {
     Future<String?> Function(ZcodeCaptchaConfig)? verify,
   }) async {
     claims++;
+    if (claimFailure != null) throw claimFailure!;
   }
 
   @override
@@ -1732,6 +1734,40 @@ void main() {
       await tester.pumpAndSettle();
       expect(rewards.claims, 1);
       expect(rewards.refreshes, 0);
+    },
+  );
+
+  testDesktopWidgets(
+    'a suspended ZCode account says nothing is asked of ZCode for now',
+    (tester) async {
+      final rewards = await mountAccount(
+        tester,
+        PluginAccount(
+          key: 'zcode#one',
+          active: true,
+          models: const [],
+          facts: {
+            ...observed().facts,
+            'provider': 'zcode',
+            'reward': {
+              'status': 'claimable',
+              'planId': 'weekend',
+              'claims': <String, dynamic>{},
+            },
+          },
+        ),
+      );
+      rewards.claimFailure = const ZcodeFailure('suspended');
+      await tester.tap(find.byKey(const ValueKey('account-zcode#one')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('辅助签到'));
+      await tester.tap(find.text('辅助签到'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('官方已暂停这个账号的请求，暂停期间不会向官方发起领取'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('操作未完成'), findsNothing);
     },
   );
 

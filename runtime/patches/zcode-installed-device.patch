@@ -1,18 +1,18 @@
 # Prefer the installed desktop identity for a new browser authorization.
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
-index ba9d526..6544424 100644
+index 4654ae9..4a7b0f0 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
 @@ -19,7 +19,7 @@
  
  import { createDecipheriv, createHash } from "node:crypto"
  import { execFileSync, execSync } from "node:child_process"
--import { existsSync, readFileSync, readdirSync } from "node:fs"
-+import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, readSync, readdirSync } from "node:fs"
+-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs"
++import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, writeFileSync } from "node:fs"
  import { createRequire } from "node:module"
  import { arch, homedir, release, userInfo } from "node:os"
- import { isAbsolute, join } from "node:path"
-@@ -1847,6 +1847,27 @@ function savedGrant(auth, expected = {}) {
+ import { dirname, isAbsolute, join } from "node:path"
+@@ -1852,6 +1852,27 @@ function savedGrant(auth, expected = {}) {
  }
  const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
  
@@ -40,7 +40,7 @@ index ba9d526..6544424 100644
  // authorize opens ZCode's sign-in flow on site; its callback polls it.
  // onTeam signs in to the account's seat on a team's plan, named apart from
  // the account's own plan (the host keeps one entry per account name).
-@@ -1854,7 +1875,7 @@ async function authorize(login, log, onTeam = false, context = {}) {
+@@ -1859,7 +1880,7 @@ async function authorize(login, log, onTeam = false, context = {}) {
    login = loginOf(login)
    const { site, name } = LOGINS[login]
    const poll = "Bearer " + Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex")

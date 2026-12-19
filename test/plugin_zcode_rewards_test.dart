@@ -735,6 +735,44 @@ void main() {
     },
   );
 
+  test('a suspended account asks ZCode nothing until its hold ends', () async {
+    var clock = _time;
+    var suspended = true;
+    final held = PluginZcodeRewards(
+      accounts,
+      api: ZcodeApi(official),
+      now: () => clock,
+      contextFor: (_, _) async {
+        if (suspended) {
+          throw const ZcodeFailure('suspended', retryAfterMs: 86400000);
+        }
+        return _context;
+      },
+    );
+    addTearDown(held.close);
+    official.marketingBody = _envelope({'deliveries': []});
+    await expectLater(held.claim(_key), throwsA(isA<ZcodeFailure>()));
+    expect(reward()['status'], 'throttled');
+    // ZCode's day is kept up to the six-hour cap the plugin also applies.
+    expect(reward()['rateLimit'], {
+      'waitMs': 21600000,
+      'retryAt': clock + 21600000,
+    });
+    expect(official.requests, isEmpty);
+    // A refresh before the hold has ended asks nothing either.
+    suspended = false;
+    clock += 3600000;
+    await held.refresh(_key);
+    expect(official.requests, isEmpty);
+    expect(reward()['status'], 'throttled');
+    // Once it has ended the feed is read again and the hold is dropped.
+    clock += 21600000;
+    await held.refresh(_key);
+    expect(official.requests, isNotEmpty);
+    expect(reward()['status'], 'noOffer');
+    expect(reward().containsKey('rateLimit'), isFalse);
+  });
+
   test(
     'a success dialog action is not an invitation to submit another claim',
     () async {
