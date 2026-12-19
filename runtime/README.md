@@ -31,6 +31,18 @@ private runtime directory, beside `plugin-auth.json`, so an OpenCode or
 magpie run of the same plugin neither reads nor writes it. The file holds
 no credential: the tokens themselves are never written there.
 
+The pinned ZCode plugin, since `0.1.85`, keeps the hold ZCode put on an
+account it suspended for misusing the Start Plan (a 405 whose body carries
+code 3012 and ZCode's words): by regional account, the first 16 hex signs
+of the SHA-256 digest of the session it was said to, when the hold ends (a
+day) and ZCode's words. While it lasts the plugin's own check-in asks ZCode
+nothing, and `rewardContext` gives the hold in place of the context, so
+LoongPass's own activity requests wait for it too; a new session of the
+account lifts it. The plugin keeps the hold in `suspended.json` under
+`XDG_STATE_HOME`, which LoongPass points into the private runtime
+directory as it does `OPENCODE_WORKBUDDY_STATE`. The file holds no
+credential: the session is kept as a digest.
+
 A native model hook can report plan-restricted IDs and display names alongside its callable list. The TRAE adapter derives both from the same authenticated catalog and plan read. The host sends the restrictions to the desktop account snapshot separately, so only eligible models enter native routing or client discovery.
 
 The external `bridge/` is a native Magpie plugin. Each local account grant exposes

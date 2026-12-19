@@ -81,7 +81,7 @@ index 45e55cc..7ead19f 100644
  
    return {
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
-index 22616ac..fcd0d27 100644
+index 74cc553..5e28ca9 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
 @@ -14,7 +14,8 @@
@@ -94,7 +94,20 @@ index 22616ac..fcd0d27 100644
  
  import { createDecipheriv, createHash } from "node:crypto"
  import { execFileSync, execSync } from "node:child_process"
-@@ -1810,11 +1811,12 @@ const who = (u) =>
+@@ -1044,8 +1045,10 @@ export function resetRateWait(expire = false) {
+ // wait is fine.
+ const holdKey = (s) => s.key || s.jwt
+ // gateKeyOf names the account a Start Plan slot or suspension belongs to:
+-// its user id, which a renewed session keeps, before the key or session
+-const gateKeyOf = (auth, s) => String(auth?.uid || auth?.accountId || holdKey(s))
++// A stable regional UID shares slots across devices and profiles, while
++// equal vendor IDs in separate regions stay independent: its regional user
++// id, which a renewed session keeps, before the key or session itself
++const gateKeyOf = (auth, s) => (auth?.uid ? accountIdOf(s.site, auth.uid) : String(auth?.accountId || holdKey(s)))
+ // retryAfterMs is a Retry-After header, in seconds or as an HTTP date, in
+ // ms; 0 when there is none or it doesn't read.
+ function retryAfterMs(res) {
+@@ -1813,11 +1816,12 @@ const who = (u) =>
    first(String(u?.email ?? "").replace(/@phone\.local$/, ""), u?.name, u?.user_id, u?.displayName, u?.username, u?.id, "ZCode")
  // uidOf is the account's user id, kept beside its name: magpie tells two
  // accounts of one name apart by it, a name being no one's own (wakkana on
@@ -110,7 +123,7 @@ index 22616ac..fcd0d27 100644
  const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
  
  // authorize opens ZCode's sign-in flow on site; its callback polls it.
-@@ -1867,6 +1869,8 @@ async function authorize(login, log, onTeam = false) {
+@@ -1870,6 +1874,8 @@ async function authorize(login, log, onTeam = false) {
          if (got.status === "pending" || !got.status) continue
          if (got.status === "failed") return fail(`the sign-in was declined on ${name}`)
          if (got.status !== "ready" || (!token && login !== "zai_cn")) return fail("ZCode sign-in: unexpected answer " + got.status)
@@ -119,7 +132,7 @@ index 22616ac..fcd0d27 100644
          let s
          try {
            s = await signedIn(site, token, first(got.token), device, onTeam, login)
-@@ -1880,8 +1884,9 @@ async function authorize(login, log, onTeam = false) {
+@@ -1883,8 +1889,9 @@ async function authorize(login, log, onTeam = false) {
            access: s.key || s.jwt || "",
            // the key doesn't run out; ZCode's token, when it is all there is, does
            expires: s.key || isTeam(s) ? 0 : jwtExpiry(s.jwt),
@@ -131,7 +144,7 @@ index 22616ac..fcd0d27 100644
          }
        }
      },
-@@ -2710,21 +2715,23 @@ function ownSignIn() {
+@@ -2713,21 +2720,23 @@ function ownSignIn() {
    const jwt = first(first(decrypt(key, store.zcodejwttoken)).replace(/^Bearer /, ""))
    const team = ownTeam(store, key)
    if (team) s = { ...team, jwt }
@@ -167,7 +180,7 @@ index 22616ac..fcd0d27 100644
    return { ...s, user: who(info), uid: uidOf(info) }
  }
  
-@@ -2739,9 +2746,9 @@ function asZCode() {
+@@ -2742,9 +2751,9 @@ function asZCode() {
        const { value: own, refused } = askingStore(() => ownSignIn())
        if (!own) return { type: "failed", error: refused ? STORE_REFUSED : ownStoreUnreadable() ? UNREADABLE_SIGN_IN : "ZCode isn't signed in on this computer; sign in to ZCode, or sign in to Z.ai or BigModel here" }
        const { user, uid, ...s } = own
@@ -180,7 +193,7 @@ index 22616ac..fcd0d27 100644
      },
    }
  }
-@@ -2763,12 +2770,8 @@ function stateOf(auth) {
+@@ -2766,12 +2775,8 @@ function stateOf(auth) {
        // send this account's requests as that one, and an expired session
        // says sign in again (EXPIRED) rather than borrowing another's.
        const own = ownSignIn()
@@ -195,16 +208,3 @@ index 22616ac..fcd0d27 100644
          const { user, uid: _uid, ...now } = own
          s = { source: "zcode", device: s.device, plan: s.plan, ...(s.osKey ? { osKey: s.osKey } : {}), ...(s.computer ? { computer: s.computer } : {}), ...now }
        }
-@@ -4084,9 +4087,9 @@ export async function ZCodeAuthPlugin({ client, magpie } = {}, options = {}) {
-               throw e
-             }
-             if (!s) throw new Error("not signed in to ZCode")
--            // the account a Start Plan slot belongs to: its user id, which a
--            // renewed session keeps, before the key or session itself
--            const gateKey = String(auth?.uid || auth?.accountId || holdKey(s))
-+            // A stable regional UID shares slots across devices and profiles,
-+            // while equal vendor IDs in separate regions stay independent.
-+            const gateKey = auth?.uid ? accountIdOf(s.site, auth.uid) : String(auth?.accountId || holdKey(s))
-             let url = input instanceof Request ? input.url : String(input)
-             const opts = input instanceof Request ? { method: input.method, headers: input.headers, body: input.body, signal: input.signal, duplex: "half", ...init } : { ...init }
-             const { start: alone, gift: known } = await plansOf(s)

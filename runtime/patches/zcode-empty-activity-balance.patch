@@ -1,7 +1,7 @@
 # Keep verified empty Start Plan observations separate from quota read failures.
 # Source: https://github.com/magpie-community/plugins @ 836f2e4e4cd899318c422d67cc1b2b30baaf1e06
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
-index 9fbefae..53d8513 100644
+index d4416f5..e9bdc38 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
 @@ -876,7 +876,12 @@ async function giftOf(s) {
@@ -18,7 +18,7 @@ index 9fbefae..53d8513 100644
    // with no live plan, the one starting soonest names the card
    const out = { plan: active?.name ?? pending[0].name, windows: [], live: !!active, pending }
    if (active?.until) Object.assign(out, { until: active.until, renew: "off" })
-@@ -1407,14 +1412,13 @@ function cardFailed(card, e, s, key) {
+@@ -1412,14 +1417,13 @@ function cardFailed(card, e, s, key) {
    return { ...card, error: [words, NO_PLAN_KEY, need?.display].filter(Boolean).join(" — ") }
  }
  
@@ -36,7 +36,7 @@ index 9fbefae..53d8513 100644
    const best = bestBuckets(g.windows)
    const label = byPlan(g.windows)
    g.windows = countedFirst(g.windows.map(({ _plan, _spent, ...w }, i) => {
-@@ -4353,7 +4357,11 @@ export async function ZCodeAuthPlugin({ client, magpie } = {}, options = {}) {
+@@ -4532,7 +4536,11 @@ export async function ZCodeAuthPlugin({ client, magpie } = {}, options = {}) {
              }
              const team = await teamUsage(s, key)
              card = saved(gift || giftReadable(s) ? await dualUsage(s, team) : team)
