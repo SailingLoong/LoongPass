@@ -1,6 +1,6 @@
 # Verify the owner of a desktop paid entitlement before matching or reusing it.
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
-index c0d1990..d4416f5 100644
+index 018e73e..0d934ee 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
 @@ -2436,157 +2436,6 @@ function readJSON(path) {

@@ -1,10 +1,10 @@
 # Native API identity separate from provider inputs for LoongPass.
 # Source: https://github.com/yetone/magpie @ f534245f1c0893c5eaaa5b2a1c918ff27085a9c3
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 241c087..4ea19b2 100644
+index 1b35a48..6e0eba2 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -3617,7 +3617,7 @@ function validate(provider, index, key, value) {
+@@ -3654,7 +3654,7 @@ function validate(provider, index, key, value) {
  // that one). It gives the provider and where the account is kept. again is
  // the account the sign-in was started for, which settle keeps when the
  // sign-in is that account.
@@ -13,7 +13,7 @@ index 241c087..4ea19b2 100644
    const id = result.provider ?? provider
    if (id !== provider) key = freshKey(id)
    if ("refresh" in result) {
-@@ -3625,7 +3625,7 @@ async function save(provider, key, result, inputs, apiKey, method, again = "") {
+@@ -3662,7 +3662,7 @@ async function save(provider, key, result, inputs, apiKey, method, again = "") {
      await setAuth(key, { type: "oauth", refresh, access, expires, ...extra })
    } else if ("key" in result || apiKey) {
      const md = { ...plainAnswers(provider, method, inputs), ...(result.metadata ?? {}) }
@@ -22,7 +22,7 @@ index 241c087..4ea19b2 100644
    }
    return { provider: id, account: await settle(id, key, id === provider ? again : "") }
  }
-@@ -3836,14 +3836,17 @@ async function importFiles({ provider, texts, proxy }, signal) {
+@@ -3942,14 +3942,17 @@ async function importFiles({ provider, texts, proxy }, signal) {
    return { results }
  }
  
@@ -41,8 +41,8 @@ index 241c087..4ea19b2 100644
 +    await setAuth(at, { type: "api", key, ...(accountId ? { accountId } : {}), ...md })
      return { ok: true, provider, account: await settle(provider, at, to) }
    }
-   const r = await signingIn(signal, proxy ?? "", provider, at, () => m.authorize(inputs ?? {}, { signal }))
-@@ -3851,7 +3854,7 @@ async function apiKey({ provider, method, inputs, key, account, again, proxy },
+   const r = await signingIn(signal, proxy ?? "", provider, at, () => m.authorize(inputs ?? {}, signInCtx(provider, again, signal)))
+@@ -3957,7 +3960,7 @@ async function apiKey({ provider, method, inputs, key, account, again, proxy },
    if (!r || r.type !== "success") return failed(r)
    // nothing to keep: no key typed, and the plugin's authorize gave none
    if (!("key" in r) && !("refresh" in r) && !key) return { ok: false, error: `${provider}'s sign-in gave no key` }

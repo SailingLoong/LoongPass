@@ -1,8 +1,8 @@
 diff --git a/runtime/vendor/plugins/loomy/index.mjs b/runtime/vendor/plugins/loomy/index.mjs
-index 93a8dc7..bd68383 100644
+index 3264dcd..00ce635 100644
 --- a/runtime/vendor/plugins/loomy/index.mjs
 +++ b/runtime/vendor/plugins/loomy/index.mjs
-@@ -1085,6 +1085,14 @@ export async function LoomyAuthPlugin({ client } = {}) {
+@@ -1314,6 +1314,14 @@ export async function LoomyAuthPlugin({ client } = {}) {
            if (res.status === 401 || res.status === 403) return deniedStatus(res, now)
            if (!res.ok) {
              const raw = await res.text().catch(() => "")
@@ -17,7 +17,7 @@ index 93a8dc7..bd68383 100644
              return errorResponse(res.status, `Loomy 上游返回 ${res.status}: ${raw.slice(0, 4096) || "无错误说明"}`)
            }
            return businessRefusal(res, now)
-@@ -1197,11 +1205,20 @@ export async function LoomyAuthPlugin({ client } = {}) {
+@@ -1426,11 +1434,20 @@ export async function LoomyAuthPlugin({ client } = {}) {
                if (asked[2]) return videoContent(id, init.signal)
                return videoTask("GET", `/videos/${encodeURIComponent(id)}`, undefined, init.signal, id)
              }
@@ -63,10 +63,10 @@ index 7a23c4c..6e70292 100644
    for (const row of items) {
      const node = str(row?.node_id)
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index dc13734..06dc669 100644
+index a1d1fad..07424f5 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -6317,9 +6317,9 @@ function modelOf(site, provider, m) {
+@@ -6507,9 +6507,9 @@ function modelOf(site, provider, m) {
        temperature: true,
        reasoning: !!m.efforts?.length,
        attachment: !!m.images,
@@ -78,7 +78,7 @@ index dc13734..06dc669 100644
        interleaved: false,
      },
      release_date: "",
-@@ -6562,6 +6562,17 @@ async function liveModels(site, a) {
+@@ -6752,6 +6752,17 @@ async function liveModels(site, a) {
        // no enterprise model list: the plan's models still stand
      }
    }
@@ -96,7 +96,7 @@ index dc13734..06dc669 100644
    // tell apart models the config names alike: deepseek-v4.1-flash and
    // deepseek-v4.1-flash-sg are both "Deepseek-V4.1-Flash". The bare name
    // goes to the model whose id the others' start with, whatever the
-@@ -7413,6 +7424,22 @@ function makePlugin(site) {
+@@ -7603,6 +7614,22 @@ function makePlugin(site) {
                }
                if (!list.some((m) => m.id === model && m.free)) return notFree(site, model)
              }
@@ -119,7 +119,7 @@ index dc13734..06dc669 100644
              // a chat that names no effort is asked at the model's default,
              // as WorkBuddy's client asks it (withDefaultEffort); with no
              // list to read (effortList) the chat goes as it came
-@@ -7610,6 +7637,15 @@ function makePlugin(site) {
+@@ -7800,6 +7827,15 @@ function makePlugin(site) {
              }
              // renewed here: a mark the account had comes off
              if (res.status >= 400) return explained(res,native && !nativeOf(site, model) && [400, 404, 500].includes(res.status) ? messagesHint(site, model) : "")

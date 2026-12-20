@@ -1,9 +1,9 @@
 
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 4ea19b2..746d05d 100644
+index 6e0eba2..6c822d9 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -3473,6 +3473,7 @@ function rowOf(id, a, keys, stored, p, own) {
+@@ -3507,6 +3507,7 @@ function rowOf(id, a, keys, stored, p, own) {
      checkin: typeof a.auth.checkin === "function",
      calls: typeof a.auth.calls === "function",
      actions: typeof a.auth.action === "function",
@@ -11,7 +11,7 @@ index 4ea19b2..746d05d 100644
      // its sign-ins are renewed in the background as they come due, so
      // long before expires (keepSignedIn)
      renews: keepsAlive(a.auth),
-@@ -4497,13 +4498,47 @@ async function actionOf(provider, account, id, signal) {
+@@ -4604,13 +4605,47 @@ async function actionOf(provider, account, id, signal) {
  // a failure. An action_required stands for the day, as a captcha does,
  // until the user presses Check in now after acting.
  // Run in the account's scope, a token it renews is saved to that account.
@@ -62,7 +62,7 @@ index 4ea19b2..746d05d 100644
    const a = auths().get(provider)?.auth
    if (typeof a?.checkin !== "function") throw new Error(`${provider}'s plugin doesn't check in`)
    const key = accountKey(provider, account)
-@@ -4512,13 +4547,15 @@ async function checkinOf(provider, account) {
+@@ -4619,13 +4654,15 @@ async function checkinOf(provider, account) {
    const p = await infoOf(provider, key)
    let r
    try {
@@ -79,7 +79,7 @@ index 4ea19b2..746d05d 100644
    // shown to the user as plain text beside the outcome (a captcha's says
    // where to answer it, plugins#2220), so held to an action's 300
    const message = typeof r.message === "string" ? r.message.slice(0, 300) : ""
-@@ -4527,9 +4564,9 @@ async function checkinOf(provider, account) {
+@@ -4634,9 +4671,9 @@ async function checkinOf(provider, account) {
    const until = Number.isFinite(t) && t > 0 ? new Date(t).toISOString() : ""
    if (!checkinOutcomes.includes(r.outcome)) {
      const said = r.outcome === undefined || r.outcome === null ? "no outcome" : JSON.stringify(r.outcome)
@@ -91,7 +91,7 @@ index 4ea19b2..746d05d 100644
  }
  
  // ---- calls made outside magpie -------------------------------------------------
-@@ -4819,6 +4856,7 @@ const handlers = {
+@@ -4926,6 +4963,7 @@ const handlers = {
    checkin,
    calls,
    action,
@@ -100,10 +100,10 @@ index 4ea19b2..746d05d 100644
    // setOptions takes the user's option values over, as init did: the
    // plugin reads them when it next asks (#2038)
 diff --git a/runtime/vendor/plugins/minimax/index.mjs b/runtime/vendor/plugins/minimax/index.mjs
-index c0798c6..b40789f 100644
+index 076a621..94a3ca1 100644
 --- a/runtime/vendor/plugins/minimax/index.mjs
 +++ b/runtime/vendor/plugins/minimax/index.mjs
-@@ -1145,7 +1145,7 @@ async function hasPaidPlan(site, access) {
+@@ -1158,7 +1158,7 @@ async function hasPaidPlan(site, access) {
  // hasn't started, or the panel has none), ineligible (the day isn't
  // available); a throw is failed. streak counts the claimed days up to and
  // including today.
@@ -112,7 +112,7 @@ index c0798c6..b40789f 100644
    if (!String(userID ?? "").trim()) userID = (await identity(site, access)).realUserID
    let panel
    try {
-@@ -1166,6 +1166,7 @@ async function checkinOf(site, access, userID) {
+@@ -1182,6 +1182,7 @@ async function checkinOf(site, access, userID) {
    const claimable = sorted.filter((d) => d?.status === 2)
    if (todays.length > 1 || claimable.length > 1) throw new Error("check-in status: malformed panel")
    const today = todays[0]
@@ -120,7 +120,7 @@ index c0798c6..b40789f 100644
    if (!today) return { outcome: "inactive" }
    const streakFrom = (i) => {
      let n = 0
-@@ -1177,6 +1178,7 @@ async function checkinOf(site, access, userID) {
+@@ -1193,6 +1194,7 @@ async function checkinOf(site, access, userID) {
      return { outcome: "done", ...(points ? { credit: points } : {}), streak: streakFrom(sorted.indexOf(today)) }
    }
    if (today.status === 2) {
@@ -128,7 +128,7 @@ index c0798c6..b40789f 100644
      const claim = await checkinCall(site, access, userID, "/minimax-cloud/api/v1/signin/claim", {}, "check-in claim")
      const r = pos(claim?.data, "claim_result")
      const credit = pos(claim?.data, "points")
-@@ -1499,6 +1501,34 @@ function makePlugin(site) {
+@@ -1515,6 +1517,34 @@ function makePlugin(site) {
      const fresh = accountSession(site, client)
      // magpie's host (OpenCode has no magpie): see inputsOf
      const host = Boolean(magpie)
@@ -163,7 +163,7 @@ index c0798c6..b40789f 100644
  
      // one conversation id for requests that come with none of their own
      const session = randomUUID()
-@@ -1704,33 +1734,8 @@ function makePlugin(site) {
+@@ -1720,33 +1750,8 @@ function makePlugin(site) {
          // the daily check-in (每日签到): magpie runs it once a day per
          // account, and its Check in now button asks right away; the
          // outcome lands on the account's Usage card.
@@ -200,10 +200,10 @@ index c0798c6..b40789f 100644
            {
              type: "oauth",
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index 2e3c83b..67a95bc 100644
+index 447b65c..87010ef 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
-@@ -5424,15 +5424,18 @@ const makePlugin = (site) => async ({ client }) => {
+@@ -5472,15 +5472,18 @@ const makePlugin = (site) => async ({ client }) => {
      return { body }
    }
  
@@ -223,7 +223,7 @@ index 2e3c83b..67a95bc 100644
      const read = async (res) => {
        const text = await res.text()
        let v
-@@ -5976,7 +5979,8 @@ const makePlugin = (site) => async ({ client }) => {
+@@ -6029,7 +6032,8 @@ const makePlugin = (site) => async ({ client }) => {
      auth: {
        provider: site.id,
        usage,
@@ -234,10 +234,10 @@ index 2e3c83b..67a95bc 100644
        // requests, models and usage ask; the check before each request
        // stays for OpenCode, which doesn't call this
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index b38a9fa..c6700b1 100644
+index 5ae3f8c..628a0f3 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -4498,7 +4498,7 @@ const vendorSaid = (e) => typeof e?.status === "number"
+@@ -4688,7 +4688,7 @@ const vendorSaid = (e) => typeof e?.status === "number"
  // was true). Transient upstream failures are asked again twice (the
  // bounded retry quota-hub observed on the billing endpoint; callers may
  // shorten the waits for a test).
@@ -246,7 +246,7 @@ index b38a9fa..c6700b1 100644
    let status
    try {
      status = await meter(site, a, "/v2/billing/meter/checkin-activity-status")
-@@ -4509,13 +4509,16 @@ async function checkinOf(site, a, { waits = [0, 0] } = {}) {
+@@ -4699,13 +4699,16 @@ async function checkinOf(site, a, { waits = [0, 0] } = {}) {
      if (vendorSaid(e)) return { outcome: "failed", message: e.message }
      throw e
    }
@@ -263,7 +263,7 @@ index b38a9fa..c6700b1 100644
    const paths = ["/v2/billing/meter/daily-checkin"]
    for (let attempt = 0; ; attempt++) {
      let i = 0
-@@ -7020,6 +7023,27 @@ function makePlugin(site) {
+@@ -7210,6 +7213,27 @@ function makePlugin(site) {
    // each is the run's and the next's: kept in STATE_FILE (keep), as digests
    // for the system prompts (digestOf)
    return async ({ client, magpie }) => {
@@ -291,7 +291,7 @@ index b38a9fa..c6700b1 100644
    // each account's list as last read, for FREE_ONLY: {at, list}
    const lists = new Map()
    const listKey = (a) => `${a.uid ?? ""}|${a.enterpriseId ?? ""}|${a.source === "key" ? a.key : ""}`
-@@ -7217,26 +7241,8 @@ function makePlugin(site) {
+@@ -7407,26 +7431,8 @@ function makePlugin(site) {
        // and magpie's 1-minute backoff, where a returned failed waits the
        // full 30 minutes (magpie-community/plugins#149). checkinOf returns
        // an outcome only for answers it read and classified.

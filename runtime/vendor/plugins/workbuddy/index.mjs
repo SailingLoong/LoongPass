@@ -87,14 +87,35 @@ const SITES = {
     ai: false,
     // the desktop app the requests are WorkBuddy's own client's of: its
     // version, its bundled CLI's (@genie/agent-cli), and the CLI's
-    // product.json applicationName. Read from WorkBuddy 5.13.1 (CLI
-    // 2.185.0, product.json applicationName WorkBuddy) installed on
-    // 2026-12-15; the version installed on this Mac is read at start where
+    // product.json applicationName. WorkBuddy 5.13.2.46730741, its update
+    // feed's current build on 2026-12-20 for darwin-arm64, darwin-x64 and
+    // win32-x64-user alike (plugins#2735; 5.13.1 before): the same CLI as
+    // 5.13.1's (@genie/agent-cli 2.185.0), product.json applicationName
+    // WorkBuddy. The version installed on this Mac is read at start where
     // there is one (installedClient), and WORKBUDDY_APP_VERSION /
     // WORKBUDDY_CLI_VERSION override both.
-    app: "5.13.1",
+    app: "5.13.2",
     cli: "2.185.0",
     appName: "WorkBuddy",
+    // the build the app version above is (see buildOf): cli/product.json's
+    // commit and date in each 5.13.2 installer, as Barrierml read them
+    // (plugins#2735). The feed checked here on 2026-12-20 names each
+    // installer's sha256 as they gave it, and its file names end in the
+    // commit's first eight (-396a5079); the dates weren't read again here.
+    build: {
+      app: "5.13.2",
+      commit: "396a5079cb16c7d9d49ab5d5883f41eebff8c92c",
+      dates: { "darwin-arm64": "2026-12-16T12:58:57.652Z", "darwin-x64": "2026-12-16T12:58:51.010Z", "win32-x64": "2026-12-16T13:08:03.995Z" },
+    },
+    // its Electron (Chrome 138.0.7204.251, Electron 37.10.3, as in 5.5.6
+    // and WorkBuddy AI 5.12.5) and the name Electron puts in its user
+    // agent: productName WorkBuddy, which is its applicationName too, so
+    // the token appears once (see checkinAgent)
+    electron: { name: "WorkBuddy", chrome: "138.0.7204.251", version: "37.10.3" },
+    // the credit reads' language: the China build's getPersonalUsage asks
+    // in zh unless the app's locale names English (resolveAcceptLanguage:
+    // not oversea, zh), and its users' locale is zh (see meterAsked)
+    billingLanguage: "zh",
     // 5.9's CLI says on each chat where the agent runs; the desktop's own
     // is "local-agent" (X-Agent-Runtime, absent in 5.8)
     runtime: "local-agent",
@@ -151,12 +172,13 @@ const SITES = {
 }
 
 // CLIENT_VERSIONS is the app and CLI version each build asks as, read
-// before anything is sent. WorkBuddy 5.13.1 (CLI 2.185.0) is the China
-// build's current app, read from /Applications/WorkBuddy.app on 2026-12-15;
+// before anything is sent. WorkBuddy 5.13.2 (CLI 2.185.0) is the last one
+// the China build's update feed named (2026-12-20, plugins#2735);
 // WorkBuddy AI 5.12.5 (CLI 2.181.0) is the last one its update feed named
-// (2026-12-19). The China build's app is read off this Mac where one is
-// installed, so a newer WorkBuddy than this plugin knows asks as the one
-// installed. The AI build's isn't: APP_BUNDLE is the China build's app.
+// (2026-12-19). Each build's app is read off this Mac where one is
+// installed (APP_BUNDLE, APP_BUNDLE_AI), so a newer WorkBuddy than this
+// plugin knows asks as the one installed (the AI build's too since
+// plugins#2776).
 //
 // WORKBUDDY_APP_VERSION and WORKBUDDY_CLI_VERSION override the China
 // build's, WORKBUDDY_AI_APP_VERSION and WORKBUDDY_AI_CLI_VERSION the AI
@@ -165,6 +187,7 @@ const SITES = {
 // its versions are the defaults wherever it runs.
 const VERSION_TEXT = /^\d+\.\d+\.\d+$/
 const APP_BUNDLE = "/Applications/WorkBuddy.app"
+const APP_BUNDLE_AI = "/Applications/WorkBuddy AI.app"
 
 // newerVersion says candidate is a strictly newer three-part numeric
 // version than fallback: each part compared as a number, never as text
@@ -199,16 +222,16 @@ function installedClient(root = APP_BUNDLE, platform = process.platform) {
 }
 
 // clientVersionOf is site's app and CLI version: its own explicit override
-// first, then the WorkBuddy installed here (the China build's) when it is
-// newer than the version the site names, else the version the site names.
-// The AI build has no local probe.
+// first, then the same build installed here (local: installedClient of
+// its own bundle) when it is newer than the version the site names, else
+// the version the site names.
 function clientVersionOf(site, env = process.env, local = installedClient()) {
   const ai = site.id === "workbuddy-ai"
   const names = ai ? ["WORKBUDDY_AI_APP_VERSION", "WORKBUDDY_AI_CLI_VERSION"] : ["WORKBUDDY_APP_VERSION", "WORKBUDDY_CLI_VERSION"]
   const picked = (name, fallback, key) => {
     const forced = typeof env[name] === "string" ? env[name].trim() : ""
     if (VERSION_TEXT.test(forced)) return forced
-    const installed = !ai ? local[key] : ""
+    const installed = local?.[key] ?? ""
     // only a newer installed app is taken: an older one would ask as a
     // client WorkBuddy has moved past (before 5.8.0 it even hides the
     // enterprise WeChat sign-in)
@@ -218,9 +241,10 @@ function clientVersionOf(site, env = process.env, local = installedClient()) {
 }
 
 const LOCAL_CLIENT = process.env.NODE_ENV === "test" ? {} : installedClient()
+const LOCAL_CLIENT_AI = process.env.NODE_ENV === "test" ? {} : installedClient(APP_BUNDLE_AI)
 const CLIENT_VERSIONS = {
   workbuddy: clientVersionOf(SITES.workbuddy, process.env, LOCAL_CLIENT),
-  "workbuddy-ai": clientVersionOf(SITES["workbuddy-ai"], process.env, {}),
+  "workbuddy-ai": clientVersionOf(SITES["workbuddy-ai"], process.env, LOCAL_CLIENT_AI),
 }
 const appOf = (site) => CLIENT_VERSIONS[site.id]?.app ?? site.app
 const cliOf = (site) => CLIENT_VERSIONS[site.id]?.cli ?? site.cli
@@ -247,20 +271,23 @@ function buildOf(site, platform = process.platform, cpu = process.arch) {
 const CHECKIN_PATHS = new Set(["/v2/billing/meter/checkin-activity-status", "/v2/billing/meter/daily-checkin"])
 
 // checkinAgent is that user agent for site, or "" where the plugin has no
-// Electron for it (the China build: not read from its installer) or the
-// app asked as is before 5.12.0. Electron 37's own: Chromium's
+// Electron for it or the app asked as is before 5.12.0. Electron 37's own: Chromium's
 // "Mozilla/5.0 (<os>) AppleWebKit/537.36 (KHTML, like Gecko) <product>
 // Safari/537.36" around "<name>/<app> Chrome/<chrome> Electron/<electron>"
 // (application_info.cc GetApplicationUserAgent: the app's name with its
 // spaces taken out), into which the desktop puts "<applicationName>/<app>"
-// before Chrome/ (ensureApplicationUserAgentToken). <os> is Chromium's
-// fixed one for a Mac, Intel or not, else Windows'.
+// before Chrome/ (ensureApplicationUserAgentToken) unless the user agent
+// has "<applicationName>/" already, matched without case: the China
+// build's Electron name and applicationName are both WorkBuddy, so its
+// token is there once. <os> is Chromium's fixed one for a Mac, Intel or
+// not, else Windows'.
 function checkinAgent(site, platform = process.platform) {
   const e = site.electron
   const app = appOf(site)
   if (!e || newerVersion("5.12.0", app)) return ""
   const os = platform === "darwin" ? "Macintosh; Intel Mac OS X 10_15_7" : "Windows NT 10.0; Win64; x64"
-  return `Mozilla/5.0 (${os}) AppleWebKit/537.36 (KHTML, like Gecko) ${e.name}/${app} ${site.appName}/${app} Chrome/${e.chrome} Electron/${e.version} Safari/537.36`
+  const names = e.name.toLowerCase() === site.appName.toLowerCase() ? `${e.name}/${app}` : `${e.name}/${app} ${site.appName}/${app}`
+  return `Mozilla/5.0 (${os}) AppleWebKit/537.36 (KHTML, like Gecko) ${names} Chrome/${e.chrome} Electron/${e.version} Safari/537.36`
 }
 
 // RESOURCE_PATHS are the credit reads the desktop asks with an
@@ -2762,7 +2789,9 @@ function reportBase(site, a, code) {
     reportDelay: 0,
     releaseDate: build.releaseDate,
     cpuCores: cpu.length,
-    memorySize: totalmem(),
+    // WorkBuddy's own OSEventProcessor sends whole GiB
+    // (Math.round(totalmem()/1024/1024/1024)), not bytes (plugins#2776)
+    memorySize: Math.round(totalmem() / 1024 / 1024 / 1024),
   }
 }
 
@@ -2780,7 +2809,9 @@ function replyFacts(tail) {
   out.input = num("prompt_tokens")
   out.output = num("completion_tokens")
   out.total = num("total_tokens") || out.input + out.output
-  out.cached = num("cached_tokens")
+  // WorkBuddy's own UsageUtils.getCacheReadTokens takes the first positive
+  // count of these (plugins#2776); the last usage object's, like the rest
+  out.cached = ["cache_read_input_tokens", "cacheReadInputTokens", "cached_tokens", "prompt_cache_hit_tokens"].map(num).find((n) => n > 0) ?? 0
   return out
 }
 
@@ -3392,6 +3423,165 @@ async function undsml(res, site) {
             if (left) out.push(`data: ${JSON.stringify({ object: "chat.completion.chunk", choices: [{ index: 0, delta: { content: left }, finish_reason: null }] })}`)
           }
         }
+        if (out.length) ctl.enqueue(enc.encode(out.map((e) => e + "\n\n").join("")))
+      },
+    }),
+  )
+  return new Response(body, { status: res.status, statusText: res.statusText, headers })
+}
+
+// ---- DeepSeek echoing its own reasoning into content -------------------------
+//
+// In long multi-turn tool sessions, WorkBuddy's DeepSeek-family endpoints
+// (both copilot.tencent.com's deepseek-v4.1-flash and www.workbuddy.ai's
+// deepseek-v4.1-flash-sg) intermittently replay the turn's reasoning_content
+// verbatim (or twice in a row) at the start of content, sometimes directly
+// concatenated with the real answer without a separator.
+//
+// echoText holds leading content deltas only while they still match a prefix
+// of the turn's reasoning; the first diverging character flushes everything
+// immediately so normal replies pay no extra latency.
+const ECHO_MIN = 16
+const ECHO_MAX = 65536
+
+function echoText() {
+  let reasoning = ""
+  let capped = false
+  let target = ""
+  let state = "init" // "init" | "hold" | "pass"
+  let buf = ""
+  let stripped = 0
+  return {
+    reason(piece) {
+      if (state !== "init" || capped || typeof piece !== "string" || !piece) return
+      if (reasoning.length + piece.length > ECHO_MAX) {
+        capped = true
+        return
+      }
+      reasoning += piece
+    },
+    push(text) {
+      if (typeof text !== "string" || !text) return ""
+      if (state === "pass") return text
+      if (state === "init") {
+        target = reasoning.trim()
+        if (capped || target.length < ECHO_MIN) {
+          state = "pass"
+          return text
+        }
+        state = "hold"
+      }
+      buf += text
+      for (;;) {
+        const rest = buf.trimStart()
+        if (!rest) return ""
+        if (rest.startsWith(target)) {
+          stripped++
+          buf = rest.slice(target.length)
+          continue
+        }
+        if (target.startsWith(rest)) return ""
+        state = "pass"
+        const out = stripped > 0 ? rest : buf
+        buf = ""
+        return out
+      }
+    },
+    end() {
+      if (state !== "hold") return ""
+      state = "pass"
+      const out = stripped > 0 ? buf.trimStart() : buf
+      buf = ""
+      return out
+    },
+    get stripped() {
+      return stripped
+    },
+  }
+}
+
+async function unechoed(res) {
+  const type = res.headers.get("content-type") ?? ""
+  if (!res.body || res.status >= 400) return res
+  const headers = new Headers(res.headers)
+  headers.delete("content-length")
+  headers.delete("content-encoding")
+  if (!/event-stream/i.test(type)) {
+    if (!/json/i.test(type)) return res
+    const text = await res.text()
+    const again = (t) => new Response(t, { status: res.status, statusText: res.statusText, headers })
+    let v
+    try {
+      v = JSON.parse(text)
+    } catch {
+      return again(text)
+    }
+    const choices = Array.isArray(v?.choices) ? v.choices : []
+    const msg = choices.length === 1 ? choices[0]?.message : null
+    const r = typeof msg?.reasoning_content === "string" && msg.reasoning_content ? msg.reasoning_content : typeof msg?.reasoning === "string" ? msg.reasoning : ""
+    if (typeof msg?.content !== "string" || r.trim().length < ECHO_MIN) return again(text)
+    const t = echoText()
+    t.reason(r)
+    const said = t.push(msg.content) + t.end()
+    if (!t.stripped) return again(text)
+    msg.content = said
+    return again(JSON.stringify(v))
+  }
+  const dec = new TextDecoder()
+  const enc = new TextEncoder()
+  const t = echoText()
+  let rest = ""
+  const chunkOf = (ev) => {
+    const m = /^data:\s?(.*)$/m.exec(ev)
+    if (!m || m[1] === "[DONE]") return null
+    try {
+      const v = JSON.parse(m[1])
+      return v && typeof v === "object" ? v : null
+    } catch {
+      return null
+    }
+  }
+  const event = (ev) => {
+    if (/^data:\s?\[DONE\]/m.test(ev)) {
+      const left = t.end()
+      if (!left) return [ev]
+      return [`data: ${JSON.stringify({ object: "chat.completion.chunk", choices: [{ index: 0, delta: { content: left }, finish_reason: null }] })}`, ev]
+    }
+    const v = chunkOf(ev)
+    if (!v || !Array.isArray(v.choices) || v.choices.length !== 1) return [ev]
+    const c = v.choices[0]
+    const d = c?.delta
+    const r = typeof d?.reasoning_content === "string" && d.reasoning_content ? d.reasoning_content : typeof d?.reasoning === "string" ? d.reasoning : ""
+    if (r) t.reason(r)
+    const finish = c?.finish_reason
+    const named = finish != null && finish !== ""
+    const had = typeof d?.content === "string" && d.content !== ""
+    let said = had ? t.push(d.content) : ""
+    if (named || filled(d?.tool_calls)) said += t.end()
+    if (!had && !said) return [ev]
+    if (had && said === d.content) return [ev]
+    const delta = d && typeof d === "object" ? d : (c.delta = {})
+    delta.content = said
+    if (!said) {
+      const others = Object.keys(d).filter((k) => k !== "role" && k !== "content" && filled(d[k]))
+      if (!others.length && !named && !filled(v.usage) && !filled(c.logprobs)) return []
+    }
+    return [`data: ${JSON.stringify(v)}`]
+  }
+  const body = res.body.pipeThrough(
+    new TransformStream({
+      transform(chunk, ctl) {
+        rest = (rest + dec.decode(chunk, { stream: true })).replace(/\r\n/g, "\n")
+        const evs = rest.split("\n\n")
+        rest = evs.pop()
+        const out = evs.flatMap(event)
+        if (out.length) ctl.enqueue(enc.encode(out.map((e) => e + "\n\n").join("")))
+      },
+      flush(ctl) {
+        rest += dec.decode()
+        const out = rest.trim() ? event(rest) : []
+        const left = t.end()
+        if (left) out.push(`data: ${JSON.stringify({ object: "chat.completion.chunk", choices: [{ index: 0, delta: { content: left }, finish_reason: null }] })}`)
         if (out.length) ctl.enqueue(enc.encode(out.map((e) => e + "\n\n").join("")))
       },
     }),
@@ -7650,7 +7840,8 @@ function makePlugin(site) {
             const keptFor = extraConv ? extraScope(site, a, model, extraConv) : ""
             const relayed = async () => {
               const r = await renamed(res, names)
-              return unsaid(offered ? await undsml(r, site) : r)
+              const d = await unechoed(r)
+              return unsaid(offered ? await undsml(d, site) : d)
             }
             const told = native ? res : coalesced(await extraKept(await relayed(), keptFor), FLUSH_MS, extraTap(keptFor))
             // the ids are the ones the chat went with, after any renewal
@@ -8055,4 +8246,4 @@ export const WorkBuddyAuthPlugin = makePlugin(SITES.workbuddy)
 export const WorkBuddyAIAuthPlugin = makePlugin(SITES["workbuddy-ai"])
 
 // for tests
-export const _internal = { OFFLINE_CODE, OFFLINE_TEXT, OFFLINE_FOR, offlineSaid, offlineAnswer, offlineKept, invalidAt, invalidKey, keepInvalid, dropInvalid, tokenDigest, readState, stateFile, installedClient, clientVersionOf, CLIENT_VERSIONS, APP_BUNDLE, appOf, cliOf, buildOf, checkinAgent, sameAccount, settleMs: SETTLE_MS, SIGN_IN, unsavedSignIns, SPEAKER, LISTENER, speechRoute, speechHeaders, spokenParts, speechAsk, spokenPcm, resampled, wavOf, speechAnswer, hearAsk, heardAnswer, speechModels, speechConfig, callText, normalizeParts, FILE_TEXT_MAX, replyFacts, reportEvents, stepOf, reporting, machineOf, endpointOf, moved, at, signInsIn, importSignIns, importFrom, otherSite, withGrowth, inputLengthOf, HIDE_DSH, hideDsh, dshHidden, planCodes, listedExtra, idFor, OFF_TAKEN, replyAfterToolsOn, withDefaultEffort, SMALL_BUDGET, defaultEffortOf, gzipped, FREE_ONLY, PRICE_TTL, keyAccount, remoteConfig, cycleOf, typeUnions, systemAsUser, systemKey, DEFAULT_SYSTEM, EDGE_READS, fitShape, replyAfterTools, AFTER_TOOLS_REFUSED, enterpriseUsageOf, accountName, notDesktop, textOnly, runsOutOf, outlastsOf, packagesOf, endOf, enterpriseHeaders, enterpriseOf, liveModels, browserSignIn, withSystem, asReasoning, normalizeToolChoice, fitTools, fitted, renamed, unsaid, undsml, dsmlText, offersTools, DSML_CUT, CUT_SHORT, coalesced, FILTER_SAYS, unflagged, usageOf, desktopHeld, explained, saidOf, requestIdOf, SAID_MAX, messagesHint, mergeExtraFields, extraTap, extraKept, extraFieldsOn, extraScope, extraConversation, keepExtra, withoutExtraFields, REFUSED_HINT, RESTRICTED_HINT, EXHAUSTED_HINT, REFUSED_DOC, commaPaused, commaPausedOn, opened, freeCredits, creditsOf, priceOf, fresh, ahead, lifeOf, ageOf, merge, renewedTokens, AHEAD_MS, AGED_MS, aheadHeld, SITES, renewing, renewed, refusedRefresh, refusedSignIn, signInGone, SESSION, attend, scopeOf, turnKey, conversationKey, signatureOf, isMessages, withoutUnsigned, withoutSignedThinking, prepared, answeredBefore, nativeOf, modelOf, configModels, freeWindowOf, aiWindowApplies, tokensShort, freeWindowRows, freeWindowLedger, freeWindowRouting, routingRefusalRows, readRoutingRefusals, readLedgerTail, ledgerBack, freeWindowIndex, ledgerHeld, ledgerReads, LEDGER_PRUNE, pinned, pinning, rowTime, rowAccount, ofAccount, windowOffset, windowReset, CN_WINDOWS, CN_FLASH_CAP, CN_ESTIMATE, cnWindows, routedWindowOf, cnEstimateOption, FREE_WINDOW_AI, FREE_WINDOW_SPAN, FREE_WINDOW_GAP, FREE_WINDOW_LEAD, checkinOf, API_MESSAGES: NPM_MESSAGES, API_CHAT: NPM, routingReads, routingParsed, restIdentity, routingLines, ROUTING_LINE_MAX }
+export const _internal = { OFFLINE_CODE, OFFLINE_TEXT, OFFLINE_FOR, offlineSaid, offlineAnswer, offlineKept, invalidAt, invalidKey, keepInvalid, dropInvalid, tokenDigest, readState, stateFile, installedClient, clientVersionOf, CLIENT_VERSIONS, APP_BUNDLE, APP_BUNDLE_AI, appOf, cliOf, buildOf, checkinAgent, sameAccount, settleMs: SETTLE_MS, SIGN_IN, unsavedSignIns, SPEAKER, LISTENER, speechRoute, speechHeaders, spokenParts, speechAsk, spokenPcm, resampled, wavOf, speechAnswer, hearAsk, heardAnswer, speechModels, speechConfig, callText, normalizeParts, FILE_TEXT_MAX, replyFacts, reportEvents, stepOf, reporting, machineOf, endpointOf, moved, at, signInsIn, importSignIns, importFrom, otherSite, withGrowth, inputLengthOf, HIDE_DSH, hideDsh, dshHidden, planCodes, listedExtra, idFor, OFF_TAKEN, replyAfterToolsOn, withDefaultEffort, SMALL_BUDGET, defaultEffortOf, gzipped, FREE_ONLY, PRICE_TTL, keyAccount, remoteConfig, cycleOf, typeUnions, systemAsUser, systemKey, DEFAULT_SYSTEM, EDGE_READS, fitShape, replyAfterTools, AFTER_TOOLS_REFUSED, enterpriseUsageOf, accountName, notDesktop, textOnly, runsOutOf, outlastsOf, packagesOf, endOf, enterpriseHeaders, enterpriseOf, liveModels, browserSignIn, withSystem, asReasoning, normalizeToolChoice, fitTools, fitted, renamed, unsaid, undsml, dsmlText, unechoed, echoText, offersTools, DSML_CUT, CUT_SHORT, coalesced, FILTER_SAYS, unflagged, usageOf, desktopHeld, explained, saidOf, requestIdOf, SAID_MAX, messagesHint, mergeExtraFields, extraTap, extraKept, extraFieldsOn, extraScope, extraConversation, keepExtra, withoutExtraFields, REFUSED_HINT, RESTRICTED_HINT, EXHAUSTED_HINT, REFUSED_DOC, commaPaused, commaPausedOn, opened, freeCredits, creditsOf, priceOf, fresh, ahead, lifeOf, ageOf, merge, renewedTokens, AHEAD_MS, AGED_MS, aheadHeld, SITES, renewing, renewed, refusedRefresh, refusedSignIn, signInGone, SESSION, attend, scopeOf, turnKey, conversationKey, signatureOf, isMessages, withoutUnsigned, withoutSignedThinking, prepared, answeredBefore, nativeOf, modelOf, configModels, freeWindowOf, aiWindowApplies, tokensShort, freeWindowRows, freeWindowLedger, freeWindowRouting, routingRefusalRows, readRoutingRefusals, readLedgerTail, ledgerBack, freeWindowIndex, ledgerHeld, ledgerReads, LEDGER_PRUNE, pinned, pinning, rowTime, rowAccount, ofAccount, windowOffset, windowReset, CN_WINDOWS, CN_FLASH_CAP, CN_ESTIMATE, cnWindows, routedWindowOf, cnEstimateOption, FREE_WINDOW_AI, FREE_WINDOW_SPAN, FREE_WINDOW_GAP, FREE_WINDOW_LEAD, checkinOf, API_MESSAGES: NPM_MESSAGES, API_CHAT: NPM, routingReads, routingParsed, restIdentity, routingLines, ROUTING_LINE_MAX }

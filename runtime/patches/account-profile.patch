@@ -1,9 +1,9 @@
 # Signed-in account profile hooks for the pinned native host and providers.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 4b534f2..985b482 100644
+index 3797a7b..6feed67 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -3500,6 +3500,7 @@ function rowOf(id, a, keys, stored, p, own) {
+@@ -3534,6 +3534,7 @@ function rowOf(id, a, keys, stored, p, own) {
      calls: typeof a.auth.calls === "function",
      actions: typeof a.auth.action === "function",
      reauthorize: typeof a.auth.reauthorize === "function",
@@ -11,7 +11,7 @@ index 4b534f2..985b482 100644
      rewardContext: typeof a.auth.rewardContext === "function",
      checkinStatus: typeof a.auth.checkinStatus === "function",
      // its sign-ins are renewed in the background as they come due, so
-@@ -4526,6 +4527,26 @@ async function actionOf(provider, account, id, signal) {
+@@ -4634,6 +4635,26 @@ async function actionOf(provider, account, id, signal) {
  
  // ---- check-in ----------------------------------------------------------------
  
@@ -38,7 +38,7 @@ index 4b534f2..985b482 100644
  // checkin presses the vendor's daily check-in (签到) for the account at key,
  // as the plugin's auth.checkin does it (magpie's own hook, which OpenCode
  // ignores; Lemon on Discord: 签到 belongs in the plugins):
-@@ -4936,6 +4957,7 @@ const handlers = {
+@@ -5044,6 +5065,7 @@ const handlers = {
    calls,
    action,
    checkinStatus,
@@ -47,10 +47,10 @@ index 4b534f2..985b482 100644
    // setOptions takes the user's option values over, as init did: the
    // plugin reads them when it next asks (#2038)
 diff --git a/runtime/vendor/plugins/minimax/index.mjs b/runtime/vendor/plugins/minimax/index.mjs
-index 8006118..5c50151 100644
+index df4ba42..a8cb6b9 100644
 --- a/runtime/vendor/plugins/minimax/index.mjs
 +++ b/runtime/vendor/plugins/minimax/index.mjs
-@@ -685,7 +685,7 @@ async function identity(site, access) {
+@@ -693,7 +693,7 @@ async function identity(site, access) {
    const id = str(u, "realUserID") ?? str(u, "real_user_id")
    if (!id) throw new Error("account: no user id in the reply")
    const first = (...ks) => ks.map((k) => str(u, k)).find(Boolean)
@@ -59,7 +59,7 @@ index 8006118..5c50151 100644
  }
  
  // membershipOf reads a membership answer (or a workspace) as mcode does.
-@@ -1592,6 +1592,10 @@ function makePlugin(site) {
+@@ -1608,6 +1608,10 @@ function makePlugin(site) {
        },
        auth: {
          provider: site.id,
@@ -71,10 +71,10 @@ index 8006118..5c50151 100644
          // account, before its requests, models and usage ask for it; the
          // check before each request below stays for OpenCode, which
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index 8bfd22d..51680cb 100644
+index 3819b3e..384bf09 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
-@@ -5961,6 +5961,18 @@ const makePlugin = (site) => async ({ client }) => {
+@@ -6014,6 +6014,18 @@ const makePlugin = (site) => async ({ client }) => {
      },
      auth: {
        provider: site.id,
@@ -94,10 +94,10 @@ index 8bfd22d..51680cb 100644
        checkin: (getAuth) => checkin(getAuth),
        ...(site.checkin ? { checkinStatus: (getAuth) => checkin(getAuth, true) } : {}),
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index bdb37c6..efeb3b6 100644
+index cb14f68..d350661 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -7284,6 +7284,16 @@ function makePlugin(site) {
+@@ -7474,6 +7474,16 @@ function makePlugin(site) {
        // its new name, beside its own row (Yanzhongixuy on X: "31" beside
        // 17100571056, which still said to sign in again).
        same: sameAccount,
@@ -115,7 +115,7 @@ index bdb37c6..efeb3b6 100644
        // the account, before its requests, models and usage ask. The lead
        // stays short: magpie's host takes any lead up to a day, and a sign-in
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
-index 850aaec..ccdc524 100644
+index 9da263c..392b3e1 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
 @@ -1756,9 +1756,33 @@ async function teamSignIn(site, root, auth, info) {
@@ -220,7 +220,7 @@ index 850aaec..ccdc524 100644
          }
        }
      },
-@@ -3699,6 +3731,13 @@ export async function ZCodeAuthPlugin({ client, magpie } = {}, options = {}) {
+@@ -3714,6 +3746,13 @@ export async function ZCodeAuthPlugin({ client, magpie } = {}, options = {}) {
      },
      auth: {
        provider: PROVIDER,

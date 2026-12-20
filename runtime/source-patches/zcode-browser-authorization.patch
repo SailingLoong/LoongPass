@@ -33,7 +33,7 @@ index 538e47a..b420800 100644
  ## How requests are routed
  
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
-index e9fd6e5..850aaec 100644
+index f0884ea..9da263c 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
 @@ -18,9 +18,7 @@
@@ -485,7 +485,7 @@ index e9fd6e5..850aaec 100644
        // ZCode's own, read now, while ZCode is signed in to this same
        // account. Signed out, or signed in to another account since, it is
        // what it was when this was signed in: another account's key would
-@@ -4665,4 +4285,4 @@ export async function ZCodeAuthPlugin({ client, magpie } = {}, options = {}) {
+@@ -4680,4 +4300,4 @@ export async function ZCodeAuthPlugin({ client, magpie } = {}, options = {}) {
  // config sets what zcodeConfig has read, for tests: null is ZCode's config
  // out of reach, undefined forgets it
  const config = (cfg) => (cfgCache = cfg === undefined ? null : { cfg, at: Date.now() })

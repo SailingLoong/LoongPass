@@ -1,6 +1,10 @@
 import { afterEach, expect, test } from 'bun:test'
+import { createHash } from 'node:crypto'
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { WorkBuddyAuthPlugin } from '../runtime/vendor/plugins/workbuddy/index.mjs'
-import { LoomyAuthPlugin } from '../runtime/vendor/plugins/loomy/index.mjs'
+import { LoomyAuthPlugin, _internal as loomy } from '../runtime/vendor/plugins/loomy/index.mjs'
 
 const original = globalThis.fetch
 afterEach(() => { globalThis.fetch = original })
@@ -25,6 +29,43 @@ test('Loomy converts an edit to one JSON draw and never drops a missing referenc
   expect(await (await loader.fetch(url,make('Hy-Image-3.5-preview'))).json()).toEqual(answer)
   expect(calls).toEqual([['https://loomyad.xunfei.cn/api/v1/images/generations',
     {model:'Hy-Image-3.5-preview',prompt:'redraw',n:1,image:[image]}]])
+})
+
+test("a Loomy draw names the installed client's device when this computer has one, else the account's own", async () => {
+  // Loomy plugin 0.1.23 (magpie-plugins#2779): X-Loomy-Device-ID is the Loomy install's own id,
+  // ~/.loomy/device-id, when that file holds a UUID, as the official client sends. Without it the
+  // plugin derives one per account: the SHA-256 of its user id in a v4 UUID's shape.
+  const home = await mkdtemp(join(tmpdir(), 'loongpass-loomy-home-'))
+  const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE }
+  try {
+    const deviceOf = async () => {
+      let sent
+      globalThis.fetch = async (_url, opts) => { sent = new Headers(opts.headers); return Response.json(answer) }
+      loomy.resetInstallDevice()
+      const loader = await (await LoomyAuthPlugin()).auth.loader(async () => auth)
+      expect((await loader.fetch('https://fixture.invalid/v1/images/edits', make('Hy-Image-3.5-preview'))).status).toBe(200)
+      return sent.get('x-loomy-device-id')
+    }
+    process.env.HOME = home
+    delete process.env.USERPROFILE
+    const h = createHash('sha256').update('loomy-device:fixture').digest('hex')
+    const own = `desktop-${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-${((parseInt(h[16], 16) & 0x3) | 0x8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`
+    expect(await deviceOf()).toBe(own)
+    await mkdir(join(home, '.loomy'))
+    const file = join(home, '.loomy', 'device-id')
+    for (const [text, device] of [
+      ['desktop-0F8A6C1E-1B2C-4D3E-8F40-5A6B7C8D9E0F\n', 'desktop-0f8a6c1e-1b2c-4d3e-8f40-5a6b7c8d9e0f'],
+      ['0f8a6c1e-1b2c-4d3e-8f40-5a6b7c8d9e0f', 'desktop-0f8a6c1e-1b2c-4d3e-8f40-5a6b7c8d9e0f'],
+      ['not an id', own], ['', own],
+    ]) {
+      await writeFile(file, text)
+      expect(await deviceOf()).toBe(device)
+    }
+  } finally {
+    for (const [name, value] of Object.entries(saved)) { if (value === undefined) delete process.env[name]; else process.env[name] = value }
+    loomy.resetInstallDevice()
+    await rm(home, { recursive: true, force: true })
+  }
 })
 
 test('WorkBuddy discovers tagged image pairs independently of the chat list and unwraps its result', async () => {

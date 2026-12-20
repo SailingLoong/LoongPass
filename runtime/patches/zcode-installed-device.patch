@@ -1,6 +1,6 @@
 # Prefer the installed desktop identity for a new browser authorization.
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
-index 4654ae9..4a7b0f0 100644
+index dc0753e..20a547c 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
 @@ -19,7 +19,7 @@

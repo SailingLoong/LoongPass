@@ -1,15 +1,16 @@
 # Carry native provider batch evidence and dated debit totals into the local usage snapshot.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 9727d76..4b534f2 100644
+index 95f73a8..3797a7b 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -4402,8 +4402,17 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
+@@ -4509,9 +4509,18 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
    const num = (v) => (typeof v === "number" && isFinite(v) ? v : 0)
    const quantity = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null) // null: unknown, not zero
    const ids = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : [])
 +  const deadline = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : when(v)
    return {
      ...(u.notRead === true ? { notRead: true } : {}),
+     ...(u.kind === "subscription" || u.kind === "plan" || u.kind === "balance" ? { kind: u.kind } : {}),
 +    ...(Array.isArray(u.creditBatches) ? { creditBatches: u.creditBatches.filter(b => b && deadline(b.at) && text(b.unit)).map(b => ({
 +      id: text(b.id), at: deadline(b.at), unit: text(b.unit), issued: quantity(b.issued),
 +      remaining: quantity(b.remaining), unused: quantity(b.unused),
@@ -21,7 +22,7 @@ index 9727d76..4b534f2 100644
      plan: text(u.plan),
      until: when(u.until),
      renew: u.renew === "auto" || u.renew === "off" ? u.renew : "",
-@@ -4442,7 +4451,7 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
+@@ -4550,7 +4559,7 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
        family: text(w?.family),
        pool: text(w?.pool),
        aside: !!w?.aside,
@@ -31,26 +32,26 @@ index 9727d76..4b534f2 100644
        outlasts: Math.max(0, num(w?.outlasts)),
        credits: !!w?.credits,
 diff --git a/runtime/vendor/plugins/loomy/index.mjs b/runtime/vendor/plugins/loomy/index.mjs
-index 9fc4645..93a8dc7 100644
+index ef6cbda..3264dcd 100644
 --- a/runtime/vendor/plugins/loomy/index.mjs
 +++ b/runtime/vendor/plugins/loomy/index.mjs
-@@ -476,12 +476,13 @@ async function readReply(res) {
+@@ -548,12 +548,13 @@ async function readReply(res) {
  // one request on the integration gateway with the session's double headers
  // (the model and points gateways prefer different header names; the client
  // sends both, and so does this)
--async function tokenRequest(method, path, session, body) {
-+async function tokenRequest(method, path, session, body, ledgerTimeout) {
+-async function tokenRequest(method, path, session, body, signal) {
++async function tokenRequest(method, path, session, body, signal, ledgerTimeout) {
    if (!session?.trim()) throw new SignedOut("Loomy 账号缺少 session")
+-  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT)
++  const timeout = AbortSignal.timeout(ledgerTimeout ?? REQUEST_TIMEOUT)
    const init = {
      method,
      headers: { token: session, Authorization: `Bearer ${session}` },
--    signal: AbortSignal.timeout(REQUEST_TIMEOUT),
 +    ...(ledgerTimeout == null ? {} : { redirect: "error" }),
-+    signal: AbortSignal.timeout(ledgerTimeout ?? REQUEST_TIMEOUT),
+     signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
    }
    if (body !== undefined) {
-     init.headers["Content-Type"] = "application/json"
-@@ -856,6 +857,101 @@ function publicHttps(href) {
+@@ -1051,6 +1052,101 @@ function publicHttps(href) {
    return true
  }
  
@@ -116,7 +117,7 @@ index 9fc4645..93a8dc7 100644
 +async function readPointLedger(session, cache, owner) {
 +  const now = Date.now(), stop = now + 9000, pageSize = 100
 +  const page = async n => {
-+    const env = await tokenRequest("GET", "/api/v1/points/records?pageNo=" + n + "&pageSize=100&recordType=all", session, undefined, Math.max(1, stop - Date.now()))
++    const env = await tokenRequest("GET", "/api/v1/points/records?pageNo=" + n + "&pageSize=100&recordType=all", session, undefined, undefined, Math.max(1, stop - Date.now()))
 +    if (codeOf(env) !== OK) throw Error("unavailable ledger")
 +    const d = env?.data?.data ?? env?.data
 +    if (!Array.isArray(d?.list) || d.pageNo !== n || d.pageSize !== pageSize || !Number.isSafeInteger(d.total) || d.total < 0) throw Error("incomplete ledger")
@@ -152,7 +153,7 @@ index 9fc4645..93a8dc7 100644
  // ── the plugin ─────────────────────────────────────────────────────────────
  
  // the website session, asked beside either sign-in and kept on the account
-@@ -877,6 +973,7 @@ function webSessionInput(inputs) {
+@@ -1072,6 +1168,7 @@ function webSessionInput(inputs) {
  }
  
  export async function LoomyAuthPlugin({ client } = {}) {
@@ -160,7 +161,7 @@ index 9fc4645..93a8dc7 100644
    const methods = []
  
    methods.push({
-@@ -1227,7 +1324,14 @@ export async function LoomyAuthPlugin({ client } = {}) {
+@@ -1457,7 +1554,14 @@ export async function LoomyAuthPlugin({ client } = {}) {
            // no `signIn` on a clean read: that absence is how magpie takes an
            // expired mark back off the account (Loomy has no renewal, so a
            // "kept" here would leave a transient 401's lapse on forever)
@@ -176,7 +177,7 @@ index 9fc4645..93a8dc7 100644
          } catch (e) {
            if (e?.signIn === "expired") return { error: lapsedText(a, e.message), signIn: "expired" }
            return { error: String(e?.message ?? e), signIn: "kept" }
-@@ -1348,6 +1452,7 @@ function fellBack(models) {
+@@ -1625,6 +1729,7 @@ function fellBack(models) {
  
  // for tests
  export const _internal = {
@@ -185,10 +186,10 @@ index 9fc4645..93a8dc7 100644
    bodyCapRefusal,
    vendorSaid,
 diff --git a/runtime/vendor/plugins/minimax/index.mjs b/runtime/vendor/plugins/minimax/index.mjs
-index b40789f..8006118 100644
+index 94a3ca1..df4ba42 100644
 --- a/runtime/vendor/plugins/minimax/index.mjs
 +++ b/runtime/vendor/plugins/minimax/index.mjs
-@@ -992,8 +992,7 @@ function amountOf(v, clampNegative = false) {
+@@ -1000,8 +1000,7 @@ function amountOf(v, clampNegative = false) {
  
  // ledgerBatches is the batches of every page, or null when the list
  // couldn't be read whole: a part of the ledger would tell a wrong share.
@@ -198,7 +199,7 @@ index b40789f..8006118 100644
    for (let page = 1; page <= LEDGER_PAGES; page++) {
      const env = await accountCall(site, "/minimax-cloud/api/v1/credit/details", {
        access, userID, origin: site.agent,
-@@ -1007,6 +1006,30 @@ async function ledgerBatches(site, access, userID) {
+@@ -1015,6 +1014,30 @@ async function ledgerBatches(site, access, userID) {
    return null
  }
  
@@ -229,7 +230,7 @@ index b40789f..8006118 100644
  // creditsWindow is the batches not yet expired as one window: what they
  // granted, what of it is used, and when the soonest of them runs out. None
  // when no batch is live or a batch can't be read. free when a live check-in
-@@ -1688,17 +1711,19 @@ function makePlugin(site) {
+@@ -1704,17 +1727,19 @@ function makePlugin(site) {
                ])
              }
              const resets = resetsOf(cards)
@@ -250,14 +251,14 @@ index b40789f..8006118 100644
                ...(resets ? { resets } : {}),
                // magpie shows the button and runs it on the user's click (action)
                ...(resets && magpie?.cardActions ? { actions: [RESET_ACTION] } : {}),
-@@ -1978,4 +2003,4 @@ export const MiniMaxCodeAuthPlugin = makePlugin(SITES["minimax-code"])
+@@ -1994,4 +2019,4 @@ export const MiniMaxCodeAuthPlugin = makePlugin(SITES["minimax-code"])
  export const MiniMaxCodeGlobalAuthPlugin = makePlugin(SITES["minimax-code-global"])
  
  // for tests
 -export const _internal = { settleMs: SETTLE_MS, saidIn, SITES, MODELS, createToolRequest, postTool, makeTokenRequest, parseToolEnvelope, toolHttpError, signed, md5, parseModels, planWindows, membershipOf, usageOf, resetCards, resetsOf, useReset, RESET_ACTION, credits, creditsWindow, onCredits, requestModel, namingModel, ledgerBatches, variants, renewing, renewed, startDevice, pollDevice, checkinOf }
 +export const _internal = { settleMs: SETTLE_MS, saidIn, SITES, MODELS, createToolRequest, postTool, makeTokenRequest, parseToolEnvelope, toolHttpError, signed, md5, parseModels, planWindows, membershipOf, usageOf, resetCards, resetsOf, useReset, RESET_ACTION, credits, creditsWindow, onCredits, requestModel, namingModel, ledgerBatches, expiryLedger, variants, renewing, renewed, startDevice, pollDevice, checkinOf }
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index 2d8300a..8bfd22d 100644
+index 1cd1baa..3819b3e 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
 @@ -220,6 +220,7 @@ const SITES = {
@@ -292,10 +293,10 @@ index 2d8300a..8bfd22d 100644
            if (c.until) w.resetsAt = new Date(c.until).toISOString()
 -          if (c.until && c.lapsing > 0) Object.assign(w, { runsOutAt: new Date(c.until).toISOString(), runsOut: round(c.lapsing) })
 +          if (c.until && c.lapsing > 0) Object.assign(w, { runsOutAt: new Date(c.until).toISOString(), runsOut: c.lapsing })
-           // credits given for nothing are left: magpie spends this account
-           // first in a group that spends free quota first, whatever its plan
-           if (c.free) w.free = true
-@@ -4659,6 +4660,20 @@ const effortOf = (levels, effort) => {
+           // no pack with credits left: they can come again with the next
+           // day's check-in, so the window turns over then (OUT), and a
+           // reading after a check-in or a pack bought, its reset later,
+@@ -4697,6 +4698,20 @@ const effortOf = (levels, effort) => {
  // the soonest end of a pack that still has credits left and has not ended:
  // a spent daily pack or one already past its end changes nothing on the
  // account, so it does not name the date the credits turn over (#718, #1157).
@@ -317,10 +318,10 @@ index 2d8300a..8bfd22d 100644
  // free is whether a pack that still has credits left and has not ended was
  // given for nothing: Trae charged nothing for it (charge_amount 0, as the
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index 931d277..bdb37c6 100644
+index ca65e32..cb14f68 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -6174,6 +6174,30 @@ function endOf(p) {
+@@ -6364,6 +6364,30 @@ function endOf(p) {
    return 0
  }
  
@@ -351,7 +352,7 @@ index 931d277..bdb37c6 100644
  // runsOutOf is the soonest moment credits left in one of the account's
  // packages are lost, and how many (cdredfox on X): smart routing spends
  // the account whose credits expire first. Only packages the summary
-@@ -7669,6 +7693,7 @@ function makePlugin(site) {
+@@ -7860,6 +7884,7 @@ function makePlugin(site) {
            if (credits) {
              try {
                const packages = await packagesOf(site, a)
