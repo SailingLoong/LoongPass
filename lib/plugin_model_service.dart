@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 
+import 'model_listener.dart';
 import 'operation_log.dart';
 import 'background_json.dart';
 import 'official_model_directory.dart';
@@ -76,7 +77,7 @@ class PluginModelService extends ChangeNotifier {
   Timer? _quotaBoundary;
   Map<String, dynamic> _data = {};
   Future<void> _writes = Future.value();
-  HttpServer? _server;
+  ModelListener? _server;
   final _active = <PluginFetch, ({PluginModelGrant grant, String model})>{};
   bool _closed = false;
   String? error;
@@ -349,16 +350,16 @@ class PluginModelService extends ChangeNotifier {
 
   Future<void> _listen() async {
     if (_server != null || _closed) return;
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
+    final server = await ModelListener.bind(port);
     if (_closed || !enabled) {
-      await server.close(force: true);
+      await server.close();
       return;
     }
     _server = server;
     error = null;
-    _server!.autoCompress = false;
-    _server!.idleTimeout = const Duration(seconds: 30);
-    _server!.listen(
+    server.http.autoCompress = false;
+    server.http.idleTimeout = const Duration(seconds: 30);
+    server.http.listen(
       (r) => unawaited(_handle(r)),
       onError: (_) {
         error = 'listener_unavailable';
@@ -774,7 +775,7 @@ class PluginModelService extends ChangeNotifier {
     for (final fetch in _active.keys.toList()) {
       await fetch.cancel();
     }
-    await server?.close(force: true);
+    await server?.close();
   }
 
   Future<void> close() async {
