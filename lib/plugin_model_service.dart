@@ -29,10 +29,11 @@ _Envelope _decodeEnvelope(Uint8List bytes, bool inspectModel) {
   }
   final payload = base64Decode(body['body']);
   String? model;
-  if (inspectModel) {
+  if (inspectModel || _imageEndpoint(body['url']) != null) {
     try {
       final message = jsonDecode(utf8.decode(payload));
-      if (message is Map && message['model'] is String) model = message['model'];
+      if (message is Map && message['model'] is String)
+        model = message['model'];
     } on FormatException {
       return (body: body, messageModel: null, malformed: true);
     }
@@ -40,10 +41,20 @@ _Envelope _decodeEnvelope(Uint8List bytes, bool inspectModel) {
   return (body: body, messageModel: model, malformed: false);
 }
 
+String? _imageEndpoint(Object? url) {
+  if (url is! String) return null;
+  final path = Uri.tryParse(url)?.path;
+  if (path == null) return null;
+  for (final endpoint in ['generations', 'edits']) {
+    if (path.endsWith('/images/$endpoint')) return endpoint;
+  }
+  return null;
+}
+
 Future<_Envelope> _parseEnvelope(Uint8List bytes, bool inspectModel) async =>
     bytes.length < backgroundJsonSize
-        ? _decodeEnvelope(bytes, inspectModel)
-        : Isolate.run(() => _decodeEnvelope(bytes, inspectModel));
+    ? _decodeEnvelope(bytes, inspectModel)
+    : Isolate.run(() => _decodeEnvelope(bytes, inspectModel));
 
 /// Local capability boundary. Request conversion, recovery and supplier
 /// credentials belong to the two native Magpie hosts on either side.
@@ -288,12 +299,11 @@ class PluginModelService extends ChangeNotifier {
         (policy.putIfAbsent('models', () => {}) as Map)[id] = value;
       });
 
-  Future<void> setAppGiftOnly(bool value) =>
-      _edit((data) {
-        final policy = _appPolicy(data, 'zcode');
-        policy.remove('personalPlan');
-        policy['giftOnly'] = value;
-      });
+  Future<void> setAppGiftOnly(bool value) => _edit((data) {
+    final policy = _appPolicy(data, 'zcode');
+    policy.remove('personalPlan');
+    policy['giftOnly'] = value;
+  });
 
   PersonalPlanSchedule? get personalPlanSchedule =>
       PersonalPlanSchedule.fromRouting(_data['routing'] as Map? ?? const {});
@@ -522,11 +532,12 @@ class PluginModelService extends ChangeNotifier {
         await _json(request.response, 401, {'error': 'grant_unavailable'});
         return;
       }
-      PluginModelBinding? admit(DateTime now) => _catalogAt(now)
-          .where((m) => m.published)
-          .expand((m) => m.bindings)
-          .where((b) => b.available && matches(b))
-          .firstOrNull;
+      PluginModelBinding? admit(DateTime now) =>
+          _catalogAt(now)
+              .where((m) => m.published)
+              .expand((m) => m.bindings)
+              .where((b) => b.available && matches(b))
+              .firstOrNull;
       // Stale gateway routes for spent accounts must not occupy a native RPC.
       final snapshot = _catalog;
       var binding = admit(_now());
@@ -557,8 +568,10 @@ class PluginModelService extends ChangeNotifier {
         if (hours != null && !hours.allows(now)) {
           final opens = hours.nextChangeAfter(now);
           if (opens != null) {
-            final seconds = (opens.difference(now).inMicroseconds /
-                Duration.microsecondsPerSecond).ceil();
+            final seconds =
+                (opens.difference(now).inMicroseconds /
+                        Duration.microsecondsPerSecond)
+                    .ceil();
             request.response.headers.set('retry-after', seconds.toString());
           }
           await _json(request.response, opens == null ? 403 : 429, {
@@ -574,7 +587,18 @@ class PluginModelService extends ChangeNotifier {
       }
       // Magpie may qualify SystemOne's model by its provider and account.
       // Chat requests must carry the exact wire ID, even for shared aliases.
-      if (verified) {
+      final imageEndpoint = _imageEndpoint(body['url']);
+      if (binding.imageOnly && imageEndpoint == null ||
+          imageEndpoint != null &&
+              (!binding.generatesImages ||
+                  imageEndpoint == 'edits' &&
+                      binding.native['image'] != true)) {
+        await _json(request.response, 403, {
+          'error': 'unsupported_model_endpoint',
+        });
+        return;
+      }
+      if (verified || imageEndpoint != null) {
         final requested = envelope.messageModel;
         final id = binding.decides ? requested?.split('/').last : requested;
         if (id == null || id != binding.native['apiId']) {
@@ -654,8 +678,13 @@ class PluginModelService extends ChangeNotifier {
         try {
           final (status, code) = switch (error) {
             PluginRuntimeFailure(code: 'host_busy') => (429, 'host_busy'),
-            PluginRuntimeFailure(code: 'response_timeout') => (504, 'response_timeout'),
-            PluginRuntimeFailure(code: 'host_closed' || 'host_lost' || 'request_not_sent') =>
+            PluginRuntimeFailure(code: 'response_timeout') => (
+              504,
+              'response_timeout',
+            ),
+            PluginRuntimeFailure(
+              code: 'host_closed' || 'host_lost' || 'request_not_sent',
+            ) =>
               (503, 'native_runtime_unavailable'),
             _ => (502, 'native_runtime_unavailable'),
           };
@@ -688,7 +717,8 @@ class PluginModelService extends ChangeNotifier {
   Iterable<PluginModelBinding> _publishedBindings(PluginAccount account) sync* {
     for (final model in catalog.where((m) => m.published)) {
       for (final binding in model.bindings) {
-        if (binding.account.key == account.key && binding.enabled) yield binding;
+        if (binding.account.key == account.key && binding.enabled)
+          yield binding;
       }
     }
   }
@@ -763,5 +793,6 @@ extension ApplicationModelPolicy on PluginModelService {
   bool allowsModel(String provider, String id) =>
       appModelAllowed(routingSettings, provider, id);
   bool giftOnlyForApp(String provider) =>
-      provider == 'zcode' && personalPlanSchedule?.mode == PersonalPlanMode.closed;
+      provider == 'zcode' &&
+      personalPlanSchedule?.mode == PersonalPlanMode.closed;
 }

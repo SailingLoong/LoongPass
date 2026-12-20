@@ -1,7 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../lib/model_directory_seed.g.dart';
+import '../lib/official_model_directory.dart';
 
 import '../lib/plugin_runtime.dart';
 import '../lib/plugin_accounts.dart';
@@ -64,7 +68,7 @@ class _Accounts extends PluginAccounts {
             else if (model['id'] == 'image')
               {
                 ...model,
-                'name': 'glm-5.3',
+                'apiId': 'image',
               } // Synthetic mapped model with image output.
             else
               model,
@@ -102,6 +106,15 @@ void main() {
     final service = PluginModelService(
       accounts: accounts,
       store: modelStore,
+      directory: ValueNotifier(OfficialModelDirectory.parse(jsonEncode({
+        ...jsonDecode(bundledModelDirectoryJson) as Map,
+        'imageModels': {
+          'fixture-image': {
+            'source': 'https://fixture.invalid/',
+            'channels': {'fixture': 'image'},
+          },
+        },
+      }))),
       port: 0,
     );
     final client = HttpClient();
@@ -124,7 +137,7 @@ void main() {
       await accounts.refresh();
       await service.start();
       await service.setModelPublished('deepseek-flash', true);
-      await service.setModelPublished('glm-5.3', true);
+      await service.setModelPublished('fixture-image', true);
       final regs = {for (final a in accounts.accounts) a.registration};
       final revision = modelStore.revision;
       await expectLater(
@@ -251,6 +264,14 @@ void main() {
         ),
       };
       expect((await request('/plugin/fetch', body: scopedImage)).$1, 200);
+      for (final attempt in [
+        {...scopedImage, 'body': envelope('messages')['body']},
+        {...scopedImage, 'url': envelope('images/edits')['url']},
+        {...scopedImage, 'url': envelope('chat/completions')['url']},
+        envelope('images/generations'),
+      ]) {
+        expect((await request('/plugin/fetch', body: attempt)).$1, 403);
+      }
       expect(
         (await request(
           '/plugin/fetch',

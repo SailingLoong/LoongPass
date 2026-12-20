@@ -1,7 +1,7 @@
 // Generated from the signed website directory by tool/import_model_directory.dart.
 const bundledModelDirectoryJson = r'''{
   "schemaVersion": 1,
-  "revision": 12,
+  "revision": 16,
   "publishers": {
     "deepseek": {
       "source": "https://api-docs.deepseek.com/quick_start/pricing/",
@@ -88,7 +88,8 @@ const bundledModelDirectoryJson = r'''{
         "gemini-3.8-flash",
         "gemini-4-argon",
         "gemini-4-carbon",
-        "gemini-4-hydrogen"
+        "gemini-4-hydrogen",
+        "gemini-helium"
       ]
     },
     "minimax": {
@@ -102,7 +103,8 @@ const bundledModelDirectoryJson = r'''{
         "MiniMax-M2.7-highspeed",
         "MiniMax-M3",
         "MiniMax-M3.1-Flash",
-        "MiniMax-M4"
+        "MiniMax-M4",
+        "MiniMax-M4-Highspeed"
       ]
     },
     "moonshotai": {
@@ -191,7 +193,8 @@ const bundledModelDirectoryJson = r'''{
       "source": "https://platform.stepfun.com/docs/zh/guides/models/step-5",
       "models": [
         "step-5",
-        "step-5-preview"
+        "step-5-preview",
+        "stepaudio-3-chat"
       ]
     },
     "cloudflare": {
@@ -227,6 +230,7 @@ const bundledModelDirectoryJson = r'''{
       "deepseek-v4-pro-0813": "deepseek-v4-pro",
       "deepseek-v4.1-flash": "deepseek-flash",
       "deepseek-v4.1-flash-1017": "deepseek-flash",
+      "deepseek-v4.1-flash-1214": "deepseek-flash",
       "gemini-3-flash": "gemini-3-flash-preview",
       "gemini-3-pro": "gemini-3-pro-preview",
       "gemini-3.1-pro": "gemini-3.1-pro-preview",
@@ -271,6 +275,51 @@ const bundledModelDirectoryJson = r'''{
       "Sage-S2.1-Flash",
       "intern-decision-4b"
     ]
+  },
+  "imageModels": {
+    "hy-image-v3.5-preview": {
+      "source": "https://cloud.tencent.com/document/product/1823/135745",
+      "channels": {
+        "loomy": "Hy-Image-3.5-preview"
+      }
+    },
+    "doubao-seedream-5-5-261028": {
+      "source": "https://console.volcengine.com/ark/region%3Acn-beijing/docs/image-generation-tutorial",
+      "channels": {
+        "loomy": "doubao-seedream-5.5"
+      }
+    },
+    "doubao-seedream-5-0-lite-260128": {
+      "source": "https://docs.volcengine.com/docs/lake-ai-service/image-generation-seed-ream-series-models?lang=zh",
+      "channels": {
+        "loomy": "doubao-seedream-5-lite"
+      }
+    },
+    "qwen-image-3.0-pro": {
+      "source": "https://help.aliyun.com/zh/model-studio/qwen-image-generation-and-editing-api-reference",
+      "channels": {
+        "loomy": "qwen-image-3.0-pro"
+      }
+    },
+    "qwen-image-2.0-pro": {
+      "source": "https://help.aliyun.com/zh/model-studio/qwen-image-edit-api",
+      "channels": {
+        "loomy": "qwen-image-2.0-pro"
+      }
+    },
+    "hunyuan-image-alpha": {
+      "source": "https://copilot.tencent.com/v3/config",
+      "channels": {
+        "workbuddy": "hunyuan-image-alpha"
+      }
+    },
+    "MiniMax-Image": {
+      "source": "https://github.com/magpie-community/plugins/blob/b2b29a1525e5044c2c66e99a886ea273efb1796b/packages/minimax/native.mjs",
+      "channels": {
+        "minimax-code": "MiniMax-Image",
+        "minimax-code-global": "MiniMax-Image"
+      }
+    }
   }
 }
 ''';

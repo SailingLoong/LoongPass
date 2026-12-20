@@ -40,6 +40,7 @@ class OfficialModelDirectory {
     this._aliases,
     this._channelReleases,
     this._verifiedModels,
+    this._imageModels,
   );
 
   static final bundled = parse(bundledModelDirectoryJson);
@@ -51,6 +52,11 @@ class OfficialModelDirectory {
   // An exact native ID is evidence for one provider only. A matching display
   // name, a global alias or a different request ID cannot confer access.
   final Map<String, Set<String>> _verifiedModels;
+
+  final Map<(String, String), String> _imageModels;
+
+  String? imageModel(String provider, String wire) =>
+      _imageModels[(provider, wire)];
 
   bool requiresVerification(String provider) =>
       _verifiedModels.containsKey(provider);
@@ -177,12 +183,42 @@ class OfficialModelDirectory {
       }
       verified[provider] = allowed;
     }
+    final images = <(String, String), String>{};
+    final entries = data['imageModels'] ?? const {};
+    if (entries is! Map) throw const FormatException('Invalid image directory');
+    final used = names.keys.toSet();
+    for (final entry in entries.entries) {
+      final id = entry.key;
+      final value = entry.value;
+      if (id is! String ||
+          !_id.hasMatch(id) ||
+          !used.add(_key(id)) ||
+          value is! Map ||
+          value['source'] is! String ||
+          Uri.tryParse(value['source'])?.scheme != 'https' ||
+          value['channels'] is! Map ||
+          (value['channels'] as Map).isEmpty) {
+        throw const FormatException('Invalid image model');
+      }
+      for (final channel in (value['channels'] as Map).entries) {
+        final provider = channel.key, wire = channel.value;
+        if (provider is! String ||
+            !_id.hasMatch(provider) ||
+            wire is! String ||
+            !_id.hasMatch(wire) ||
+            images.containsKey((provider, wire))) {
+          throw const FormatException('Invalid image channel');
+        }
+        images[(provider, wire)] = id;
+      }
+    }
     return OfficialModelDirectory._(
       data['revision'] as int,
       names,
       aliases,
       releases,
       verified,
+      images,
     );
   }
 }

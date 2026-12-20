@@ -41,7 +41,7 @@ test('public factory declares one API account method and leaves protocol and sch
   const hooks = await LoongPassPlugin({})
   const config = { provider: { other: { name: 'Other' }, loongpass: { options: { user: true } } } }
   await hooks.config(config)
-  expect(config.provider.loongpass).toEqual({ name: 'LoongPass', decide: true, options: { user: true } })
+  expect(config.provider.loongpass).toEqual({ name: 'LoongPass', decide: true, api: 'https://loongpass.invalid/v1', options: { user: true } })
   expect(config.provider.other).toEqual({ name: 'Other' })
   expect(hooks.auth.provider).toBe('loongpass')
   expect(hooks.provider.id).toBe('loongpass')
@@ -385,3 +385,34 @@ test('pinned native host loads the package, deduplicates grant identities and ro
     await rm(directory, { recursive: true, force: true })
   }
 }, 10000)
+
+test('a multipart edit without host markers resolves only the scoped image and preserves bytes', async () => {
+  const hooks = await LoongPassPlugin({})
+  const loader = await hooks.auth.loader(async () => grant())
+  const id = 'accounts/first/loomy/picture'
+  const native = { ...chat, bridgeId: id, id: 'picture', apiId: 'picture-api', outputs: ['image'], inputs: ['text','image'], image: true }
+  const calls = []
+  await withFetch(async (url, opts) => {
+    if (url.endsWith('/plugin/catalog')) return Response.json(snapshot('loomy', [native]))
+    const e = JSON.parse(opts.body)
+    calls.push({ ...e, data: JSON.parse(Buffer.from(e.body, 'base64')) })
+    return Response.json({ data: [] })
+  }, async () => {
+    const edit = async (model, extra) => {
+      const form = new FormData()
+      form.set('model', model)
+      form.set('prompt', '重绘')
+      form.set('n', '1')
+      form.set('image', new Blob([new Uint8Array([0,255,2])], {type:'image/png'}), 'input.png')
+      if (extra) form.append(extra, 'bad')
+      return loader.fetch(new Request('https://loongpass.invalid/v1/images/edits', {method:'POST', body:form}))
+    }
+    await edit(id)
+    expect(calls[0]).toMatchObject({ model: id, npm: chat.npm, url: chat.url+'/images/edits',
+      headers: {'content-type':'application/json'}, data:{model:'picture-api', reference_images:['data:image/png;base64,AP8C'], n:1, prompt:'重绘'} })
+    for (const [model,extra] of [[id.replace('first','second')], [id,'mask'], [id,'model'], [id,'image']]) {
+      await expect(edit(model,extra)).rejects.toThrow()
+    }
+    expect(calls).toHaveLength(1)
+  })
+})

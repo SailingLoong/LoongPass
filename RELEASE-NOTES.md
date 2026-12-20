@@ -1,8 +1,8 @@
-LoongPass 1.0.8-beta.88
+LoongPass 1.0.8-beta.89
 
-- 书生·端砚开放 8 个已实测的对话模型，包括 DeepSeek Flash、GLM-5.3、Kimi K3.1 Pro 和 Qwen3.8-27B。实际可用范围取决于密钥权限和上游限流。保留已有授权和发布选择，同名已发布模型可使用新来源。各型号消耗的墨点不同。
-- 支持决策模型 `intern-decision-4b`。发布后在「使用模型」复制模型组 ID，供 Magpie 的 SystemOne 或 Decisions 接口调用。决策模型不参与聊天 Auto。
-- 修复端砚在部分网络环境下漏报识图能力的问题。端砚同协议型号的开放范围可随官网签名目录更新。
+- 支持通过 Magpie 使用 WorkBuddy 混元和 Loomy 的混元 3.5 预览版、Seedream 5.5 与 5 Lite。生图模型单独发布，聊天 Auto 不会调用它们。
+- 在「模型」中发布后，点击「使用模型」复制模型组 ID。带参考图用 `/v1/images/edits`，文生图用 `/v1/images/generations`。生图会消耗渠道积分或套餐额度，部分账号没有生图权限。
+- MiniMax Code 生图工具会提示所需额度。账号的通用积分余额不足以确认生图资格。
 
 **安装与升级**
 

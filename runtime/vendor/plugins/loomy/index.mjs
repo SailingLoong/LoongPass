@@ -1085,6 +1085,14 @@ export async function LoomyAuthPlugin({ client } = {}) {
           if (res.status === 401 || res.status === 403) return deniedStatus(res, now)
           if (!res.ok) {
             const raw = await res.text().catch(() => "")
+            // A 406 permission_error is account-specific. Let the native
+            // gateway consider the next eligible member of this model group.
+            if (res.status === 406) {
+              let type
+              try { type = JSON.parse(raw)?.error?.type } catch {}
+              if (type === "permission_error")
+                return errorResponse(403, "Loomy 当前账号无生图权限 (406)")
+            }
             return errorResponse(res.status, `Loomy 上游返回 ${res.status}: ${raw.slice(0, 4096) || "无错误说明"}`)
           }
           return businessRefusal(res, now)
@@ -1197,11 +1205,20 @@ export async function LoomyAuthPlugin({ client } = {}) {
               if (asked[2]) return videoContent(id, init.signal)
               return videoTask("GET", `/videos/${encodeURIComponent(id)}`, undefined, init.signal, id)
             }
-            // /images/edits is not served: magpie sends an edit to a plugin
-            // as multipart (internal/gateway/draw.go drawImages), and no one
-            // has measured what Loomy's gateway takes for one (#609)
+            // LoongPass' bridge has already decoded Magpie's multipart files.
+            // Reject an empty edit before it can become a paid prompt-only draw.
+            if (pathname.endsWith("/images/edits")) {
+              if (method !== "POST") return errorResponse(405, "use POST to edit an image")
+              let data
+              try { data = JSON.parse(await bodyText(input, init)) } catch {}
+              const refs = data?.reference_images
+              if (!Array.isArray(refs) || !refs.length || refs.some((v) => typeof v !== "string" || !v.startsWith("data:image/")))
+                return errorResponse(400, "image edits need a reference image")
+              const { model, prompt, n = 1, size } = data
+              return draw(JSON.stringify({ model, prompt, n, image: refs, ...(size && size !== "auto" ? { size } : {}) }), init.signal)
+            }
             if (!/\/chat\/completions$/.test(pathname))
-              return errorResponse(404, "only chat completions, image generations and videos are served")
+              return errorResponse(404, "only chat completions, images and videos are served")
             let chat
             try {
               chat = JSON.parse(await bodyText(input, init))

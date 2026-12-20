@@ -70,7 +70,7 @@ class MagpieModelRouting {
   void usePublicOrder(Iterable<String> publicIds) {
     candidates = List.unmodifiable([
       for (final id in publicIds)
-        if (_publicModels[id] case final model? when !model.decides) model,
+        if (_publicModels[id] case final model? when !model.usesGroupId) model,
     ]);
     final routes = [
       for (final model in candidates)
@@ -83,9 +83,9 @@ class MagpieModelRouting {
     availableAccounts
       ..clear()
       ..addAll(routes.map((entry) => entry.binding.account.key))
-      // Magpie omits decision groups from the conversational model list.
+      // Magpie omits image and decision groups from the conversational model list.
       ..addAll([
-        for (final model in _publicModels.values.where((m) => m.decides))
+        for (final model in _publicModels.values.where((m) => m.usesGroupId))
           for (final binding in model.bindings)
             if (binding.available) binding.account.key,
       ]);

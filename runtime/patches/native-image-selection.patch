@@ -1,0 +1,137 @@
+diff --git a/runtime/vendor/plugins/loomy/index.mjs b/runtime/vendor/plugins/loomy/index.mjs
+index 93a8dc7..bd68383 100644
+--- a/runtime/vendor/plugins/loomy/index.mjs
++++ b/runtime/vendor/plugins/loomy/index.mjs
+@@ -1085,6 +1085,14 @@ export async function LoomyAuthPlugin({ client } = {}) {
+           if (res.status === 401 || res.status === 403) return deniedStatus(res, now)
+           if (!res.ok) {
+             const raw = await res.text().catch(() => "")
++            // A 406 permission_error is account-specific. Let the native
++            // gateway consider the next eligible member of this model group.
++            if (res.status === 406) {
++              let type
++              try { type = JSON.parse(raw)?.error?.type } catch {}
++              if (type === "permission_error")
++                return errorResponse(403, "Loomy 当前账号无生图权限 (406)")
++            }
+             return errorResponse(res.status, `Loomy 上游返回 ${res.status}: ${raw.slice(0, 4096) || "无错误说明"}`)
+           }
+           return businessRefusal(res, now)
+@@ -1197,11 +1205,20 @@ export async function LoomyAuthPlugin({ client } = {}) {
+               if (asked[2]) return videoContent(id, init.signal)
+               return videoTask("GET", `/videos/${encodeURIComponent(id)}`, undefined, init.signal, id)
+             }
+-            // /images/edits is not served: magpie sends an edit to a plugin
+-            // as multipart (internal/gateway/draw.go drawImages), and no one
+-            // has measured what Loomy's gateway takes for one (#609)
++            // LoongPass' bridge has already decoded Magpie's multipart files.
++            // Reject an empty edit before it can become a paid prompt-only draw.
++            if (pathname.endsWith("/images/edits")) {
++              if (method !== "POST") return errorResponse(405, "use POST to edit an image")
++              let data
++              try { data = JSON.parse(await bodyText(input, init)) } catch {}
++              const refs = data?.reference_images
++              if (!Array.isArray(refs) || !refs.length || refs.some((v) => typeof v !== "string" || !v.startsWith("data:image/")))
++                return errorResponse(400, "image edits need a reference image")
++              const { model, prompt, n = 1, size } = data
++              return draw(JSON.stringify({ model, prompt, n, image: refs, ...(size && size !== "auto" ? { size } : {}) }), init.signal)
++            }
+             if (!/\/chat\/completions$/.test(pathname))
+-              return errorResponse(404, "only chat completions, image generations and videos are served")
++              return errorResponse(404, "only chat completions, images and videos are served")
+             let chat
+             try {
+               chat = JSON.parse(await bodyText(input, init))
+diff --git a/runtime/vendor/plugins/minimax/native.mjs b/runtime/vendor/plugins/minimax/native.mjs
+index 7a23c4c..6e70292 100644
+--- a/runtime/vendor/plugins/minimax/native.mjs
++++ b/runtime/vendor/plugins/minimax/native.mjs
+@@ -333,7 +333,14 @@ async function generateImage(request, siteId, body, headers, signal, edits) {
+   if (refs) item.reference_images = refs
+   const result = await callMatrixTool(request, siteId, "generate_image", { requests: [item] }, { signal, timeoutMs: GEN_MS })
+   const items = Array.isArray(result?.success_items) ? result.success_items : []
+-  if (!items.length) throw new Error("MiniMax Image returned no images")
++  if (!items.length) {
++    const failure = result?.failed_items?.[0] ?? result?.failure_items?.[0]
++    const code = failure?.err_code
++    if (Number(code) === 402)
++      throw Object.assign(new Error("MiniMax Image requires eligible credits or plan allowance (402)"), { status: 402 })
++    const detail = Number.isInteger(code) ? " (" + code + ")" : ""
++    throw Object.assign(new Error("MiniMax Image returned no images" + detail), { status: failure ? 422 : 502 })
++  }
+   const data = []
+   for (const row of items) {
+     const node = str(row?.node_id)
+diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
+index dc13734..06dc669 100644
+--- a/runtime/vendor/plugins/workbuddy/index.mjs
++++ b/runtime/vendor/plugins/workbuddy/index.mjs
+@@ -6317,9 +6317,9 @@ function modelOf(site, provider, m) {
+       temperature: true,
+       reasoning: !!m.efforts?.length,
+       attachment: !!m.images,
+-      toolcall: true,
++      toolcall: !m.draws,
+       input: { text: true, image: !!m.images, audio: false, video: false, pdf: false },
+-      output: { text: true, image: false, audio: false, video: false, pdf: false },
++      output: { text: !m.draws, image: !!m.draws, audio: false, video: false, pdf: false },
+       interleaved: false,
+     },
+     release_date: "",
+@@ -6562,6 +6562,17 @@ async function liveModels(site, a) {
+       // no enterprise model list: the plan's models still stand
+     }
+   }
++  // Based on Magpie internal/gateway/draw_workbuddy.go, wbEditor (MIT).
++  // Image models live in the product config, outside the CLI chat list.
++  const tagged = (m, tag) => Array.isArray(m?.tags) && m.tags.includes(tag)
++  for (const d of models) {
++    if (!d?.id || !tagged(d, "text-to-image")) continue
++    if (!seen.has(d.id)) add(d.id, d)
++    const editor = tagged(d, "image-to-image") ? d :
++      models.find((m) => m.id === d.id + "-edit" && tagged(m, "image-to-image"))
++    const item = out.find((m) => m.id === d.id)
++    Object.assign(item, { draws: true, images: !!editor, editor: editor?.id, free: false })
++  }
+   // tell apart models the config names alike: deepseek-v4.1-flash and
+   // deepseek-v4.1-flash-sg are both "Deepseek-V4.1-Flash". The bare name
+   // goes to the model whose id the others' start with, whatever the
+@@ -7413,6 +7424,22 @@ function makePlugin(site) {
+               }
+               if (!list.some((m) => m.id === model && m.free)) return notFree(site, model)
+             }
++            const imagePath = new URL(req ? req.url : String(input)).pathname
++            const edit = imagePath.endsWith("/images/edits")
++            const drawing = edit || imagePath.endsWith("/images/generations")
++            if (drawing) {
++              const selected = (await listed(a)).find((m) => m.draws && m.id === chat?.model)
++              const refs = chat?.reference_images
++              if (!selected || (edit && (!selected.editor || !Array.isArray(refs) || !refs.length)))
++                return Response.json({ error: { message: "No matching WorkBuddy image model or reference" } }, { status: 400 })
++              const { prompt, n = 1, size } = chat
++              body = JSON.stringify({
++                model: edit ? selected.editor : selected.id, prompt, n,
++                ...(size && size !== "auto" ? { size } : {}),
++                ...(edit ? { image: refs } : {}),
++              })
++              changed = false
++            }
+             // a chat that names no effort is asked at the model's default,
+             // as WorkBuddy's client asks it (withDefaultEffort); with no
+             // list to read (effortList) the chat goes as it came
+@@ -7610,6 +7637,15 @@ function makePlugin(site) {
+             }
+             // renewed here: a mark the account had comes off
+             if (res.status >= 400) return explained(res,native && !nativeOf(site, model) && [400, 404, 500].includes(res.status) ? messagesHint(site, model) : "")
++            if (drawing) {
++              const reply = await res.json()
++              if (reply.code != null && String(reply.code) !== "0")
++                return Response.json({ error: { message: reply.msg || "WorkBuddy image request failed", code: reply.code } }, { status: 502 })
++              const image = reply.code != null ? reply.data : reply
++              if (!Array.isArray(image?.data) || !image.data.length)
++                return Response.json({ error: { message: "Missing WorkBuddy image" } }, { status: 502 })
++              return kept(Response.json(image), renewed ? "renewed" : "kept")
++            }
+             // kept as the account it went as, after any renewal
+             const keptFor = extraConv ? extraScope(site, a, model, extraConv) : ""
+             const relayed = async () => {

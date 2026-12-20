@@ -520,6 +520,35 @@ void main() {
     expect(remaining.availableAccounts, 0);
   });
 
+  test('image identities require a signed exact wire ID, output and channel', () {
+    final hy = <String, dynamic>{
+      'id': 'Hy-Image-3.5-preview',
+      'apiId': 'Hy-Image-3.5-preview',
+      'image': true,
+      'outputs': ['image'],
+    };
+    const id = 'hy-image-v3.5-preview';
+    expect(officialModelId('loomy', hy), id);
+    expect(officialModelId('workbuddy', hy), isNull);
+    expect(officialModelId('loomy', {...hy, 'apiId': 'hy-image-v3.5'}), isNull);
+    expect(officialModelId('loomy', {...hy, 'outputs': ['text']}), isNull);
+    final models = pluginModelCatalog([
+      grant('a', 'loomy', [hy]),
+      grant('b', 'other', [{...hy, 'name': id}]),
+    ], {'version': modelRoutingVersion,'published': {id:true}}, now);
+    final model = models.singleWhere((m) => m.official);
+    expect(model.bindings, hasLength(1));
+    for (final priority in AutoRoutingPriority.values) {
+      final routes = MagpieModelRouting(models, priority: priority);
+      expect(routes.candidates, isEmpty);
+      expect(routes.availableAccounts, {'a'});
+      expect(routes.groups.keys, [model.groupId]);
+      expect(routes.aliases, isEmpty);
+      routes.usePublicOrder([]);
+      expect(routes.availableAccounts, {'a'});
+    }
+  });
+
   test('same named regional models share an expiry-ordered account pool', () {
     final grants = [
       grant(
@@ -528,6 +557,8 @@ void main() {
         [
           {
             'id': 'MiniMax-Image',
+            'apiId': 'MiniMax-Image',
+            'image': true,
             'name': 'MiniMax Image',
             'outputs': ['image'],
           },
@@ -547,6 +578,8 @@ void main() {
         [
           {
             'id': 'MiniMax-Image',
+            'apiId': 'MiniMax-Image',
+            'image': true,
             'name': 'MiniMax Image',
             'outputs': ['image'],
           },
@@ -562,9 +595,9 @@ void main() {
       ),
     ];
     final model = pluginModelCatalog(grants, {}, now).single;
-    expect(model.id, 'minimax-image');
-    expect(model.name, 'MiniMax Image');
-    expect(model.official, isFalse);
+    expect(model.id, 'MiniMax-Image');
+    expect(model.official, isTrue);
+    expect(model.acceptsReferenceImages, isTrue);
     expect(model.availableAccounts, 2);
     expect(model.bindings.map((b) => b.account.key), ['cn', 'global']);
     expect(model.bindings.first.expiry!.amount!.amount, 278.68);

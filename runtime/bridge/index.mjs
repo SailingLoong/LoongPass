@@ -68,9 +68,40 @@ function modelOf(provider, native) {
   }
 }
 
+// Magpie sends image edits as multipart. Its JSON model reader cannot supply
+// a model, npm or model base in that case. Only the authenticated account's
+// published snapshot can resolve the part back to a native request.
+async function imageEdit(auth, headers, bytes, signal) {
+  const form = await new Response(bytes, { headers }).formData()
+  const fields = Object.create(null)
+  const refs = []
+  for (const [key, value] of form) {
+    if (key === 'image' || key === 'image[]') {
+      if (typeof value === 'string' || !value.size || !/^image\/(png|jpeg|webp)$/.test(value.type))
+        throw new Error('Image edits need PNG, JPEG or WebP files')
+      refs.push('data:' + value.type + ';base64,' + Buffer.from(await value.arrayBuffer()).toString('base64'))
+    } else {
+      if (key === 'mask' || key === 'markup' || typeof value !== 'string' || key in fields ||
+          !['model', 'prompt', 'n', 'size', 'quality', 'background', 'output_format', 'complexity'].includes(key))
+        throw new Error('Unsupported or duplicate image edit field')
+      fields[key] = value
+    }
+  }
+  if (!refs.length || !fields.model || !fields.prompt?.trim() || (fields.n && !/^[1-9][0-9]*$/.test(fields.n)))
+    throw new Error('Invalid image edit')
+  const { models } = await catalog(auth, signal)
+  const matches = models.filter(m => m.outputs?.includes('image') && m.image === true &&
+    (m.bridgeId === fields.model || m.apiId === fields.model))
+  if (matches.length !== 1) throw new Error('No unambiguous published image editor on this account')
+  const native = matches[0]
+  const data = { ...fields, model: native.apiId, n: Number(fields.n || 1), reference_images: refs }
+  return { model: native.bridgeId, npm: native.npm, url: native.url.replace(/\/+$/, '') + '/images/edits',
+    body: Buffer.from(JSON.stringify(data)).toString('base64') }
+}
+
 async function bodyOf(body, signal) {
   signal?.throwIfAborted()
-  if (body == null) return ''
+  if (body == null) return Buffer.alloc(0)
   const stream = body instanceof ReadableStream ? body : new Response(body).body
   const reader = stream.getReader(), chunks = []
   const abort = () => { reader.cancel(signal.reason).catch(() => {}) }
@@ -79,7 +110,7 @@ async function bodyOf(body, signal) {
     for (;;) {
       const { done, value } = await reader.read()
       signal?.throwIfAborted()
-      if (done) return Buffer.concat(chunks).toString('base64')
+      if (done) return Buffer.concat(chunks)
       chunks.push(value)
     }
   } finally {
@@ -112,21 +143,31 @@ export const LoongPassPlugin = async () => ({
           new Headers(init.headers).forEach((value, key) => headers.set(key, value))
           const signal = init.signal ?? original?.signal
           signal?.throwIfAborted()
+          const url = original?.url ?? String(input)
+          const method = init.method ?? original?.method ?? 'GET'
           const model = headers.get(MODEL_HEADER)
-          if (!model) throw new Error('LoongPass request has no native model marker')
           const npm = headers.get(NPM_HEADER)
-          if (!npm) throw new Error('LoongPass request has no native SDK marker')
           const session = headers.get(SESSION_HEADER) ?? ''
+          const edit = method === 'POST' && new URL(url).pathname.endsWith('/images/edits') &&
+            /^multipart\/form-data;/i.test(headers.get('content-type') ?? '')
+          if (!edit && !model) throw new Error('LoongPass request has no native model marker')
+          if (!edit && !npm) throw new Error('LoongPass request has no native SDK marker')
           for (const name of [MODEL_HEADER, NPM_HEADER, SESSION_HEADER, ...SDK_AUTH_HEADERS]) headers.delete(name)
-          const { endpoint, key } = credentials(await getAuth())
-          const body = await bodyOf(init.body === undefined ? original?.body : init.body, signal)
+          const auth = await getAuth()
+          const { endpoint, key } = credentials(auth)
+          const bytes = await bodyOf(init.body === undefined ? original?.body : init.body, signal)
+          const request = edit ? await imageEdit(auth, headers, bytes, signal) :
+            { model, npm, url, body: bytes.toString('base64') }
+          if (edit) {
+            headers.set('content-type', 'application/json')
+            headers.delete('content-length')
+          }
           // Capture all x-magpie-* context in JSON before the native host's
           // global fetch removes its internal headers. Only the local grant
           // travels in an HTTP auth header, and redirects are never followed.
           return fetch(`${endpoint}/plugin/fetch`, {
             method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
-            body: JSON.stringify({ model, npm, url: original?.url ?? String(input), method: init.method ?? original?.method ?? 'GET',
-              headers: Object.fromEntries(headers), body, session }),
+            body: JSON.stringify({ ...request, method, headers: Object.fromEntries(headers), session }),
             signal, redirect: 'error',
           })
         },
@@ -157,7 +198,7 @@ export const LoongPassPlugin = async () => ({
   },
   config(config) {
     config.provider ??= {}
-    config.provider[ID] = { ...config.provider[ID], name: 'LoongPass', decide: true }
+    config.provider[ID] = { ...config.provider[ID], name: 'LoongPass', decide: true, api: 'https://loongpass.invalid/v1' }
   },
   'chat.headers'(input, output) {
     if (input.model?.providerID !== ID && input.provider?.info?.id !== ID) return

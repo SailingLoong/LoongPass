@@ -33,7 +33,8 @@
     "patches/personal-plan-hours.patch",
     "patches/workers-ai-allowance.patch",
     "patches/inkstone-chat.patch",
-    "patches/workbuddy-local-ledger.patch"
+    "patches/workbuddy-local-ledger.patch",
+    "patches/native-image-selection.patch"
   ],
   "sources": {
     "magpie": {
@@ -115,7 +116,7 @@
       "source": "plugins",
       "path": "packages/workbuddy/index.mjs",
       "target": "vendor/plugins/workbuddy/index.mjs",
-      "sha256": "3be7a9aa44de95322fc9c98afd3709ff6e27badc814d334d2faeb11d18185624",
+      "sha256": "b36cd381d43f4efad541b1fb33c03cf044256616a2938b61530ca45e6c5686a3",
       "upstreamSha256": "e279cfb5a87569aab75b65ecf6fbaaf96747692bf04055c1fc8285a6501dfe7c"
     },
     {
@@ -213,7 +214,7 @@
       "source": "plugins",
       "path": "packages/loomy/index.mjs",
       "target": "vendor/plugins/loomy/index.mjs",
-      "sha256": "3999df9aaaa51ad29b828f9d1217a89aa383bb448e033817eb00abafb7d013ff",
+      "sha256": "c4cc0d839fa6be1ad778f042f6fabe7b14e1377469e849e7cce3fdf0c7c7930a",
       "upstreamSha256": "146d1b7d92a0f721dde1acd29555f7268ec7c1c347ab0af9409c7b17cfaece90"
     },
     {
@@ -326,7 +327,8 @@
       "source": "plugins",
       "path": "packages/minimax/native.mjs",
       "target": "vendor/plugins/minimax/native.mjs",
-      "sha256": "571aabba7bc4559229bcab09dc53494696406b993ccabaedb07e4a72fd98419e"
+      "sha256": "526ee825c8807ed73784dc64d10bd2b86b18f1c8df7ba5a6b0506d50b4184f4c",
+      "upstreamSha256": "571aabba7bc4559229bcab09dc53494696406b993ccabaedb07e4a72fd98419e"
     },
     {
       "source": "plugins",
@@ -521,6 +523,7 @@
     "patches/personal-plan-hours.patch",
     "patches/workers-ai-allowance.patch",
     "patches/inkstone-chat.patch",
-    "patches/workbuddy-local-ledger.patch"
+    "patches/workbuddy-local-ledger.patch",
+    "patches/native-image-selection.patch"
   ]
 }

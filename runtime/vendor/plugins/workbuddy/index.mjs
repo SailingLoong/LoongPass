@@ -6317,9 +6317,9 @@ function modelOf(site, provider, m) {
       temperature: true,
       reasoning: !!m.efforts?.length,
       attachment: !!m.images,
-      toolcall: true,
+      toolcall: !m.draws,
       input: { text: true, image: !!m.images, audio: false, video: false, pdf: false },
-      output: { text: true, image: false, audio: false, video: false, pdf: false },
+      output: { text: !m.draws, image: !!m.draws, audio: false, video: false, pdf: false },
       interleaved: false,
     },
     release_date: "",
@@ -6561,6 +6561,17 @@ async function liveModels(site, a) {
     } catch {
       // no enterprise model list: the plan's models still stand
     }
+  }
+  // Based on Magpie internal/gateway/draw_workbuddy.go, wbEditor (MIT).
+  // Image models live in the product config, outside the CLI chat list.
+  const tagged = (m, tag) => Array.isArray(m?.tags) && m.tags.includes(tag)
+  for (const d of models) {
+    if (!d?.id || !tagged(d, "text-to-image")) continue
+    if (!seen.has(d.id)) add(d.id, d)
+    const editor = tagged(d, "image-to-image") ? d :
+      models.find((m) => m.id === d.id + "-edit" && tagged(m, "image-to-image"))
+    const item = out.find((m) => m.id === d.id)
+    Object.assign(item, { draws: true, images: !!editor, editor: editor?.id, free: false })
   }
   // tell apart models the config names alike: deepseek-v4.1-flash and
   // deepseek-v4.1-flash-sg are both "Deepseek-V4.1-Flash". The bare name
@@ -7413,6 +7424,22 @@ function makePlugin(site) {
               }
               if (!list.some((m) => m.id === model && m.free)) return notFree(site, model)
             }
+            const imagePath = new URL(req ? req.url : String(input)).pathname
+            const edit = imagePath.endsWith("/images/edits")
+            const drawing = edit || imagePath.endsWith("/images/generations")
+            if (drawing) {
+              const selected = (await listed(a)).find((m) => m.draws && m.id === chat?.model)
+              const refs = chat?.reference_images
+              if (!selected || (edit && (!selected.editor || !Array.isArray(refs) || !refs.length)))
+                return Response.json({ error: { message: "No matching WorkBuddy image model or reference" } }, { status: 400 })
+              const { prompt, n = 1, size } = chat
+              body = JSON.stringify({
+                model: edit ? selected.editor : selected.id, prompt, n,
+                ...(size && size !== "auto" ? { size } : {}),
+                ...(edit ? { image: refs } : {}),
+              })
+              changed = false
+            }
             // a chat that names no effort is asked at the model's default,
             // as WorkBuddy's client asks it (withDefaultEffort); with no
             // list to read (effortList) the chat goes as it came
@@ -7610,6 +7637,15 @@ function makePlugin(site) {
             }
             // renewed here: a mark the account had comes off
             if (res.status >= 400) return explained(res,native && !nativeOf(site, model) && [400, 404, 500].includes(res.status) ? messagesHint(site, model) : "")
+            if (drawing) {
+              const reply = await res.json()
+              if (reply.code != null && String(reply.code) !== "0")
+                return Response.json({ error: { message: reply.msg || "WorkBuddy image request failed", code: reply.code } }, { status: 502 })
+              const image = reply.code != null ? reply.data : reply
+              if (!Array.isArray(image?.data) || !image.data.length)
+                return Response.json({ error: { message: "Missing WorkBuddy image" } }, { status: 502 })
+              return kept(Response.json(image), renewed ? "renewed" : "kept")
+            }
             // kept as the account it went as, after any renewal
             const keptFor = extraConv ? extraScope(site, a, model, extraConv) : ""
             const relayed = async () => {

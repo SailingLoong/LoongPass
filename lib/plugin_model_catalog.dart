@@ -266,6 +266,12 @@ class PluginModel {
   bool get usesGroupId => generatesImages || decides;
   String get clientModelId => usesGroupId ? publicId : 'loongpass/$id';
   bool get generatesImages => bindings.any((b) => b.generatesImages);
+  bool get acceptsReferenceImages =>
+      generatesImages &&
+      bindings
+          .where((binding) => binding.available)
+          .every((binding) => binding.native['image'] == true) &&
+      availableAccounts > 0;
   String get publicId => 'group/$groupId';
   late final int availableAccounts = bindings
       .where((b) => b.available)
@@ -382,7 +388,9 @@ List<PluginModel> pluginModelCatalog(
       final fundingAllowed =
           !giftOnly || (_trialId(native['id']) && _trialId(native['apiId']));
       final canonical = officialModelId(provider, native, directory: directory);
-      final id = canonical ?? unverifiedModelId(native);
+      // A channel label is not an identity, even if it matches an official
+      // model on a different account.
+      final id = canonical ?? 'unverified/$provider/${native['id']}';
       final oldId = legacyModelId(provider, native);
       final previousId = previousModelId(provider, native);
       legacyTargets.putIfAbsent(oldId, () => {}).add(id);
