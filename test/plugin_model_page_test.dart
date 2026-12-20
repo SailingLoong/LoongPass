@@ -94,6 +94,36 @@ class _Application implements PluginApplication {
 }
 
 void main() {
+  testDesktopWidgets('image details show publication and costs separately from chat Auto', (tester) async {
+    final service = _Service();
+    service.grants
+      ..clear()
+      ..add(PluginModelGrant(PluginAccount(
+        key: 'loomy#demo', active: true,
+        facts: {'provider': 'loomy', 'registrationId': 'one', 'label': '示例'},
+        models: [
+          {'id': 'Hy-Image-3.5-preview', 'apiId': 'Hy-Image-3.5-preview', 'image': true, 'outputs': ['image']},
+        ],
+      ), 'synthetic', true));
+    final app = _Application(service);
+    addTearDown(service.dispose);
+    addTearDown(app.connection.dispose);
+    await tester.pumpWidget(DesktopTestApp(
+      home: Scaffold(body: PluginModelServicesPage(application: app, selectedModelId: 'hy-image-v3.5-preview')),
+    ));
+    expect(find.text('Magpie 生图'), findsOneWidget);
+    expect(find.text('Magpie / Auto'), findsNothing);
+    expect(find.textContaining('消耗渠道积分'), findsOneWidget);
+    expect(find.text('使用模型'), findsNothing);
+    service.settings = {'version': modelRoutingVersion, 'published': {'hy-image-v3.5-preview':true}};
+    service.publish();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('使用模型').first);
+    await tester.pumpAndSettle();
+    expect(find.text('group/${PluginModel.groupIdFor("hy-image-v3.5-preview")}'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final width in [480.0, 1080.0]) {
     testDesktopWidgets(
       'inspect a Loomy source and open its regional model settings at width $width',

@@ -118,6 +118,8 @@ class PluginModelServicesPageState extends State<PluginModelServicesPage> {
           '停止发布 ${model.name}',
           model.decides
               ? '客户端将无法再调用此决策模型。'
+              : model.generatesImages
+              ? '客户端将无法再调用此生图模型。'
               : '所有客户端和 LoongPass Auto 将不再使用此模型。',
           '停止发布',
         ))
@@ -188,9 +190,7 @@ class PluginModelServicesPageState extends State<PluginModelServicesPage> {
                       WorkspaceAction(
                         '复制客户端模型名',
                         () => Clipboard.setData(
-                          ClipboardData(
-                            text: selected.clientModelId,
-                          ),
+                          ClipboardData(text: selected.clientModelId),
                         ),
                       ),
                     if (selected.official)
@@ -246,10 +246,16 @@ class PluginModelServicesPageState extends State<PluginModelServicesPage> {
                 ),
                 ('近 7 天实际调用', app.usage.modelCallCountLabel(selected.id)),
                 (
-                  selected.decides ? 'Magpie 决策' : 'Magpie / Auto',
+                  selected.decides
+                      ? 'Magpie 决策'
+                      : selected.generatesImages
+                      ? 'Magpie 生图'
+                      : 'Magpie / Auto',
                   selected.published ? '已发布' : '未发布',
                 ),
               ]),
+              if (selected.generatesImages)
+                const Text('生图会消耗渠道积分或套餐额度。可用范围以账号实际权限为准。'),
               const WorkspaceSectionTitle('按应用看来源'),
               WorkspaceList([
                 for (final provider in selected.sourceProviders)

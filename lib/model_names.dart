@@ -200,6 +200,14 @@ String? officialModelId(
   OfficialModelDirectory? directory,
 }) {
   final catalog = directory ?? OfficialModelDirectory.bundled;
+  // Image identity comes from the live channel and exact API ID. A display
+  // label cannot turn a chat slot into an editor or grant another source.
+  if (model['outputs'] case List outputs when outputs.contains('image')) {
+    final wire = model['apiId'];
+    return wire is String && wire == model['id']
+        ? catalog.imageModel(provider, wire)
+        : null;
+  }
   final channel = provider.replaceFirst(RegExp(r'-(cn|global)$'), '');
   String? resolve(String value) => catalog.resolve(value, provider: channel);
   final id = _catalogId(model)

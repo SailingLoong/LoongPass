@@ -32,6 +32,10 @@ class PluginModelList extends StatelessWidget {
         marker: const WorkspaceMarker(FLucideIcons.layers),
         subtitle: m.decides
             ? '决策模型 · SystemOne'
+            : m.generatesImages
+            ? m.acceptsReferenceImages
+                  ? '生图 · 支持参考图'
+                  : '生图'
             : '${m.sourceProviders.length} 个应用来源',
         end: Wrap(
           spacing: 6,

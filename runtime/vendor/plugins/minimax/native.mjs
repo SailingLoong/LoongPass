@@ -333,7 +333,14 @@ async function generateImage(request, siteId, body, headers, signal, edits) {
   if (refs) item.reference_images = refs
   const result = await callMatrixTool(request, siteId, "generate_image", { requests: [item] }, { signal, timeoutMs: GEN_MS })
   const items = Array.isArray(result?.success_items) ? result.success_items : []
-  if (!items.length) throw new Error("MiniMax Image returned no images")
+  if (!items.length) {
+    const failure = result?.failed_items?.[0] ?? result?.failure_items?.[0]
+    const code = failure?.err_code
+    if (Number(code) === 402)
+      throw Object.assign(new Error("MiniMax Image requires eligible credits or plan allowance (402)"), { status: 402 })
+    const detail = Number.isInteger(code) ? " (" + code + ")" : ""
+    throw Object.assign(new Error("MiniMax Image returned no images" + detail), { status: failure ? 422 : 502 })
+  }
   const data = []
   for (const row of items) {
     const node = str(row?.node_id)

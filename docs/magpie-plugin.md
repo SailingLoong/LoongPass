@@ -4,7 +4,7 @@
 and credits. This plugin connects a running local LoongPass application to Magpie.
 Every prompt and reply for this provider passes through that local application.
 
-LoongPass 1.0.8-beta.88 bundles `@sailing-loong/magpie-bridge@0.2.4`. The
+LoongPass 1.0.8-beta.89 bundles `@sailing-loong/magpie-bridge@0.2.5`. The
 desktop app and plugin have independent version numbers. This bridge uses native
 public groups for Auto and explicit model publication; older published packages
 retain their release's behavior. See the [publication verification](https://github.com/SailingLoong/LoongPass/blob/v1.0.3/docs/verification/2026-11-17-model-publication.md)
@@ -27,10 +27,15 @@ and [earlier compatibility record](https://github.com/SailingLoong/LoongPass/blo
 - Account switching in supported official desktop applications, with credential
   application and verification of the running client's identity reported separately.
 - A model service for Magpie, with one publication switch per official model.
-  Auto uses eligible published groups and excludes decision models. To use
+  Auto uses eligible published chat groups. To use
   InkStone's `intern-decision-4b`, publish it in LoongPass, copy the group ID
   from **使用模型** and send it to Magpie at `/v1/systemone` or `/v1/decisions`.
   Removing the last eligible Auto group removes Auto from Magpie.
+
+- Publish image models individually. Supply the group ID from **使用模型** as
+  `model` on `/v1/images/generations` or `/v1/images/edits`. Edits take a
+  multipart prompt and PNG, JPEG or WebP reference files. Masks are unsupported.
+  Each account needs image permission and sufficient eligible credits.
 
 Account switching, authorization, check-in and model support vary by platform and
 OS. The application's [README](../README.md) and

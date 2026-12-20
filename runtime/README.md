@@ -53,8 +53,11 @@ or adds client-specific prompts. External Magpie owns routing/groups/recovery;
 LoongPass owns grant admission, persistence, scheduling and App activation. Models
 that give neither text nor an image (video, speech and transcription; MiniMax
 0.2.18 lists `MiniMax-Speech` and `MiniMax-Transcribe`) stay out of model-grant
-discovery/admission while native Magpie polling lacks model/SDK context. Native
-POST bodies remain opaque.
+discovery/admission while native Magpie polling lacks model/SDK context. The bridge decodes image edit forms because Magpie's JSON model lookup
+does not read a multipart model. It resolves the part against the selected
+grant's published snapshot and sends the native ID with inline reference images.
+Admission checks the endpoint, declared capabilities and payload model.
+The provider plugins own their remote image protocols.
 
 Public discovery contains one flat native Auto group and only the concrete groups
 the user explicitly publishes. The provider's account-scoped native metadata is
@@ -90,6 +93,7 @@ component; they are not duplicated as client or Dart protocol workarounds.
 
 | Patch | Purpose and removal condition |
 | --- | --- |
+| `native-image-selection.patch` | Discover tagged WorkBuddy editors and use the paired slot following Magpie `internal/gateway/draw_workbuddy.go` (MIT, pinned in the lock). Carry reference images on Loomy draws and distinguish account refusals from input errors. Report MiniMax Matrix image credit refusals. Retire each adaptation when its upstream plugin handles these requests and replies. |
 | `account-profile.patch` | Read the selected MiniMax, WorkBuddy, TRAE or ZCode profile and return contact fields only for the matching UID. BigModel sign-in also retains the masked phone from its customer profile when its customer ID matches the OAuth link. Retire when the pinned host and providers supply that hook. |
 | `workbuddy-local-ledger.patch` | Scope native WorkBuddy ledger and routing reads to the private host directory. The external gateway records LoongPass grants under a different provider. Retire when upstream supports this explicit isolation. |
 | `workers-ai-allowance.patch` | Restrict requests to the confirmed Workers Free account and verified Llama IDs. Report the UTC daily allowance from analytics. Keep numeric text deltas and text-only tool turns valid. Retire when upstream provides equivalent plan checks, usage and wire compatibility. |

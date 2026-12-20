@@ -96,9 +96,7 @@ class ModelAutoSettings extends StatelessWidget {
             const Text('暂无可用套餐')
           else ...[
             Text(
-              route.binding.imageOnly
-                  ? '${route.model.name} · 图像生成'
-                  : route.model.name,
+              route.model.name,
               style: context.theme.typography.body.lg.copyWith(
                 color: context.desktopPalette.selectedForeground,
                 fontWeight: FontWeight.w600,
