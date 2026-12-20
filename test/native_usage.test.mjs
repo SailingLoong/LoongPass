@@ -182,6 +182,29 @@ test('TRAE CN marks the Credits window free only while credits given for nothing
   }
 });
 
+test('TRAE CN turns a spent Credits window over at the next Beijing midnight, its amounts unchanged', async () => {
+  // Trae plugin 0.2.82 (magpie-plugins#2765): packs are listed and none has credits left. The next
+  // day's assisted check-in can give credits again, so the window says it turns over at 00:00 Beijing time.
+  const spent = { ...pack(0, 0), usage: { credits_amount: 100.125 } };
+  const drained = await traeUsage([spent]);
+  expect(drained.windows[0]).toMatchObject({ amount: 100.125, limit: 100.125, used: 100, unit: 'credits' });
+  expect(drained.windows[0].limit - drained.windows[0].amount).toBe(0);
+  // Computed here: the first 00:00 at UTC+8 after now.
+  const beijing = 8 * 3600_000;
+  const midnight = new Date((Math.floor((Date.now() + beijing) / 86400_000) + 1) * 86400_000 - beijing).toISOString();
+  expect(drained.windows[0].resetsAt).toBe(midnight);
+  expect(drained.windows[0].runsOutAt).toBeUndefined();
+  // Two spent packs and one that ended with credits left are a spent window too: 3 × 100.125 granted,
+  // 100.125 + 100.125 + 10.0625 = 210.3125 used.
+  const mixed = await traeUsage([spent, spent, pack(0, 0, Date.UTC(2020, 0, 1) / 1000)]);
+  expect(mixed.windows[0]).toMatchObject({ amount: 210.3125, limit: 300.375, resetsAt: midnight });
+  expect(mixed.windows[0].limit - mixed.windows[0].amount).toBe(90.0625);
+  // A pack with credits left keeps its end as the reset: alone, or beside a spent one.
+  expect((await traeUsage([pack(0, 0)])).windows[0].resetsAt).toBe('2100-01-01T00:00:00.000Z');
+  const beside = await traeUsage([spent, pack(1, 0, future / 1000 + 86400)]);
+  expect(beside.windows[0]).toMatchObject({ amount: 110.1875, limit: 200.25, resetsAt: '2100-01-02T00:00:00.000Z' });
+});
+
 const seatRow = (uid, cost) => ({ ...(uid ? { user_id: uid } : {}), in_seat_detail: { chat_usage_details: [{ total_cost_currency: cost }] } });
 const creditsPage = () => ({ user_entitlement_pack_list: [{
   entitlement_base_info: { quota: { credits_limit: 100.125 }, end_time: future / 1000 },

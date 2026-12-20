@@ -29,7 +29,7 @@ async function native(provider, answer, { claim = false, failure = false, status
         const u = new URL(String(inputURL));
         const index = endpoints[input.provider].indexOf(u.pathname);
         if (index < 0) throw Error('Unexpected fixture request: ' + u.pathname);
-        calls.push({path: u.pathname, host: u.host, method: init.method || 'GET'});
+        calls.push({path: u.pathname, host: u.host, method: init.method || 'GET', agent: new Headers(init.headers).get('user-agent')});
         if (input.failure) throw Error('synthetic read failed');
         if (index === 2) return Response.json(input.plan);
         const answer = index === 0 ? (input.provider === 'trae' && calls.some(c => c.path.endsWith('/claim'))
@@ -50,7 +50,10 @@ async function native(provider, answer, { claim = false, failure = false, status
       let result, error;
       try { result = await hooks.auth[input.claim ? 'checkin' : 'checkinStatus'](async () => auth, {id: hooks.auth.provider}); }
       catch (e) { error = e.message; }
-      process.stdout.write(JSON.stringify({result, error, calls}));
+      // the app version each WorkBuddy build asks as, to compare with its user agent
+      const apps = module._internal.appOf ? {workbuddy: module._internal.appOf(module._internal.SITES.workbuddy),
+        'workbuddy-ai': module._internal.appOf(module._internal.SITES['workbuddy-ai'])} : undefined;
+      process.stdout.write(JSON.stringify({result, error, calls, apps}));
     `)
     const child = Bun.spawn([process.execPath, runner, join(runtime, 'vendor/plugins', dirs[provider], 'index.mjs')], {
       cwd: directory, env: { ...process.env, HOME: join(directory, 'home') },
@@ -135,6 +138,22 @@ for (const [provider, site] of [['workbuddy', 'copilot.tencent.com'], ['workbudd
   })
 }
 
+// WorkBuddy AI's check-in has carried its desktop's Electron user agent since its 5.12.5 (plugin
+// 0.2.71), and the China build's since plugin 0.2.78 (plugins#2735): Electron's own, naming the
+// build's app version (which a newer installed app raises) under the build's product names.
+const agentNames = { workbuddy: app => `WorkBuddy/${app} Chrome/`, 'workbuddy-ai': app => `WorkBuddyAI/${app} workbuddy-ai/${app} Chrome/` }
+test('workbuddy builds: the check-in and its status read carry the desktop Electron user agent', async () => {
+  for (const provider of ['workbuddy', 'workbuddy-ai']) {
+    const claimed = await native(provider, eligible[provider], { claim: true })
+    expect(claimed.result.outcome).toBe('claimed')
+    expect(claimed.calls).toHaveLength(2)
+    const [agent] = claimed.calls.map(c => c.agent)
+    expect(agent).toMatch(/^Mozilla\/5\.0 \([^)]+\) AppleWebKit\/537\.36 \(KHTML, like Gecko\) [\w-]+\/\d+\.\d+\.\d+( [\w-]+\/\d+\.\d+\.\d+)? Chrome\/[\d.]+ Electron\/[\d.]+ Safari\/537\.36$/)
+    expect(agent).toContain(`(KHTML, like Gecko) ${agentNames[provider](claimed.apps[provider])}`)
+    expect(claimed.calls.map(c => c.agent)).toEqual([agent, agent])
+  }
+})
+
 // MiniMax 0.2.21 (plugins#2450): the Global site made its daily check-in subscribers-only and
 // answers a free account's status with HTTP 500 and code 1406011050. That is no day to claim.
 const STATUS = '/minimax-cloud/api/v1/signin/status', CLAIM = '/minimax-cloud/api/v1/signin/claim'
@@ -174,6 +193,32 @@ test('minimax-code-global: another 500 reads no plan; the China site never reads
   const china = await native('minimax', subscribersOnly, { claim: true, status: 500 })
   expect(china.result.outcome).toBe('failed')
   expect(china.result.message).toContain('1406011050')
+  expect(china.calls.map(c => c.path)).toEqual([STATUS])
+  expect(china.calls.map(c => c.host)).toEqual(['agent.minimaxi.com'])
+})
+
+// MiniMax 0.2.25 (plugins#2800): the Global site answers HTTP 200 with code 1406010471 for an account
+// it gives no check-in credits that day. That is a definitive no for the day, not a failure to retry.
+const unavailable = { base_resp: { status_code: 1406010471, status_msg: 'Daily check-in Credits are currently unavailable for this account.' } }
+
+for (const claim of [false, true]) {
+  test(`minimax-code-global: 200/1406010471 is ineligible with the reason, reads no plan and claims nothing (${claim ? 'checkin' : 'status'})`, async () => {
+    const read = await native('minimax-code-global', unavailable, { claim })
+    expect(read.result).toEqual({
+      outcome: 'ineligible', message: 'Daily check-in Credits are currently unavailable for this account (code 1406010471)',
+    })
+    expect(read.calls.map(c => c.path)).toEqual([STATUS])
+  })
+}
+
+test('minimax-code-global: another 200 with a base_resp error stays failed, and so does the China site', async () => {
+  const other = await native('minimax-code-global', { base_resp: { status_code: 1009, status_msg: 'temporary error' } }, { claim: true })
+  expect(other.result.outcome).toBe('failed')
+  expect(other.result.message).toContain('temporary error')
+  expect(other.calls.map(c => c.path)).toEqual([STATUS])
+  const china = await native('minimax', unavailable, { claim: true })
+  expect(china.result.outcome).toBe('failed')
+  expect(china.result.message).toContain('Daily check-in Credits are currently unavailable for this account.')
   expect(china.calls.map(c => c.path)).toEqual([STATUS])
   expect(china.calls.map(c => c.host)).toEqual(['agent.minimaxi.com'])
 })

@@ -1,6 +1,6 @@
 # Preserve only observed gift quantities and their official unit.
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
-index e9bdc38..4654ae9 100644
+index d83cb1c..dc0753e 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
 @@ -895,27 +895,32 @@ async function giftOf(s) {

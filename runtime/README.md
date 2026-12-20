@@ -43,6 +43,14 @@ account lifts it. The plugin keeps the hold in `suspended.json` under
 directory as it does `OPENCODE_WORKBUDDY_STATE`. The file holds no
 credential: the session is kept as a digest.
 
+The pinned Loomy plugin, since `0.1.23`, names the installed Loomy client's
+device on its chats and image draws when this computer has one: it reads
+`~/.loomy/device-id` (a device UUID, no credential), at most once a
+minute, and sends it as `X-Loomy-Device-ID`; without that file each
+account keeps the per-account id the plugin derives from its user id.
+LoongPass does not redirect that read: the request then comes from the
+same device as the official client's.
+
 A native model hook can report plan-restricted IDs and display names alongside its callable list. The TRAE adapter derives both from the same authenticated catalog and plan read. The host sends the restrictions to the desktop account snapshot separately, so only eligible models enter native routing or client discovery.
 
 The external `bridge/` is a native Magpie plugin. Each local account grant exposes
@@ -120,7 +128,7 @@ component; they are not duplicated as client or Dart protocol workarounds.
 | `workbuddy-renewal.patch` | Schedule renewal of browser-owned grants through the native host before an idle refresh grant is revoked. Remove when the provider and host expose the same renewal deadline. |
 | `zcode-desktop-owner.patch` | Admit a desktop paid key only when its official regional account ID matches the selected user. Older unbound grants require confirmation through official sign-in. Remove when upstream proves the same account ownership across cached profiles. |
 | `zcode-installed-device.patch` | Reuse the installed desktop device on first browser authorization. Remove when upstream reads that device on this path. |
-| `zcode-device-ownership.patch` | Match sign-ins under the native credential lock, bind browser and desktop grants to official devices, and reject conflicting active ownership. A sign-in lands on the account the plugin says is the same one (`auth.same`, which WorkBuddy declares by uid and enterprise), however that account is named, and an account added twice before goes with it; the account a sign-in was started for (`again`) is kept first. Revisit when upstream enforces equivalent binding rules. |
+| `zcode-device-ownership.patch` | Match sign-ins under the native credential lock, bind browser and desktop grants to official devices, and reject conflicting active ownership. A sign-in lands on the account the plugin says is the same one (`auth.same`, which WorkBuddy declares by uid and enterprise, and Loomy since `0.1.22` by user id or an identical session), however that account is named, and an account added twice before goes with it; the account a sign-in was started for (`again`) is kept first. Revisit when upstream enforces equivalent binding rules. |
 | `zcode-gift-units.patch` | Preserve the official gift unit, measured remaining amount and deadline. Remove when upstream keeps those fields and distinguishes a missing usage reading from zero. |
 | `zcode-account-limit.patch` | Preserve the established limit of two simultaneous accounts using the native package setting. Revisit when the official service publishes a supported account concurrency policy. |
 
