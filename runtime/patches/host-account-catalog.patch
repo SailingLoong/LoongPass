@@ -1,10 +1,10 @@
 # Account admission before native catalog/renewal hooks.
 # Source: https://github.com/yetone/magpie @ f534245f1c0893c5eaaa5b2a1c918ff27085a9c3
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index f7fe628..902890a 100644
+index ef57808..db111ef 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -3384,7 +3384,7 @@ function tiersOf(v) {
+@@ -3389,7 +3389,7 @@ function tiersOf(v) {
  // typed are the option values the editor's form holds for a provider whose
  // list the user fetches (Fetch models), before a Save, by provider id:
  // its models hooks read them in place of the saved ones (withTyped).
@@ -13,7 +13,7 @@ index f7fe628..902890a 100644
    const stored = readAuth()
    // a provider switched off in magpie is asked nothing: its models hook
    // (and the sign-in renewal before it) would reach its vendor. It is
-@@ -3410,15 +3410,20 @@ async function providers({ proxies, off, only, with: also, ask, refresh, typed,
+@@ -3415,15 +3415,20 @@ async function providers({ proxies, off, only, with: also, ask, refresh, typed,
    // its list and asks its vendor again only when told (Antigravity's)
    // asks it now. A listing magpie begins itself tells none of them.
    const refreshing = new Set(Array.isArray(refresh) ? refresh : [])
@@ -36,7 +36,7 @@ index f7fe628..902890a 100644
        const p = await info(id, undefined, false, listWait, true)
        return { ...rowOf(id, a, keys, stored, p, []), quiet: true }
      }
-@@ -3433,7 +3438,7 @@ async function providers({ proxies, off, only, with: also, ask, refresh, typed,
+@@ -3438,7 +3443,7 @@ async function providers({ proxies, off, only, with: also, ask, refresh, typed,
      // request builds its own, as it would have
      const keep = values ? () => {} : fromKept.has(id) ? (k, q, g) => q.fellBack || keepInfo(k, q, g) : keepInfo
      const [p, own] = await withTyped(id, values, () => Promise.all([
@@ -45,7 +45,7 @@ index f7fe628..902890a 100644
        // each account's own models, as the built-ins read each account's: a
        // plan may serve fewer, or others, than the first account's. One that
        // can't be read is taken to have them all, or the ones it was last
-@@ -3452,7 +3457,10 @@ async function providers({ proxies, off, only, with: also, ask, refresh, typed,
+@@ -3457,7 +3462,10 @@ async function providers({ proxies, off, only, with: also, ask, refresh, typed,
      // state with it, as for a provider asked nothing
      return fromKept.has(id) && r.fellBack ? { ...r, quiet: true } : r
    }

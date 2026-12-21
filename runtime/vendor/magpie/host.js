@@ -3729,7 +3729,9 @@ function validate(provider, index, key, value) {
 async function save(provider, key, result, inputs, apiKey, method, again = "", accountId, expected, add = true) {
   const id = result.provider ?? provider
   if (expected !== undefined && id !== provider) throw new Error("the authorization provider changed")
-  if (id !== provider) key = id
+  // upstream hands a file import no key (outside an auth.single provider): as a
+  // sign-in to another provider, it is a new account, keyed under the lock
+  if (id !== provider || key === null) key = id
   const options = { expected, add: (id !== provider || add) && auths().get(id)?.auth?.single !== true, dedup: expected === undefined, again: id === provider ? again : "" }
   if ("refresh" in result) {
     const { type: _t, provider: _p, refresh, access, expires, ...extra } = result
@@ -3769,8 +3771,6 @@ function signInKey(provider, account) {
   if (authOf(provider).single === true) return accountsOf(readAuth(), provider)[0] ?? provider
   return account && account !== "new" && providerOf(account) === provider ? account : freshKey(provider)
 }
-
-let nextSession = 1
 
 // A sign-in goes through the proxy its subscription's requests will (proxy,
 // as fetch's: "", "direct" or its URL), so the vendor sees the account
@@ -3819,14 +3819,26 @@ async function authorize({ provider, method, inputs, account, again, proxy, cont
   // (plugins#658)
   if (a?.type === "failed") return failed(a)
   if (typeof a?.callback !== "function") return { ok: false, error: `${provider}'s sign-in gave nothing to finish it with` }
-  const session = String(nextSession++)
-  sessions.set(session, { provider, key, a, inputs, expected, add: !account || account === "new", proxy: proxy ?? "", again: againOf(provider, again) })
+  // A late callback or cancel must never reach a new host's first session.
+  const session = randomUUID()
+  // (a targeted reauthorization names no method, and its account is never new)
+  const parallel = m?.parallel === true && a.method === "code" && account === "new" && authOf(provider).single !== true
+  sessions.set(session, { provider, key, a, parallel, expected, add: !account || account === "new", proxy: proxy ?? "", again: againOf(provider, again) })
   // opened (not OpenCode's) is a page the plugin's own CLI opened already:
   // Grok Build's `grok login` opens it on macOS and Windows, and magpie's
   // opening it too showed it twice (andyfmyth on X)
-  return { ok: true, session, url: a.url ?? "", instructions: a.instructions ?? "", method: a.method, opened: a.opened === true,
+  return { ok: true, session, parallel, url: a.url ?? "", instructions: a.instructions ?? "", method: a.method, opened: a.opened === true,
     ...(Number.isSafeInteger(a.deviceCodeExpiresAt) && a.deviceCodeExpiresAt > 0 && a.deviceCodeExpiresAt <= 8640000000000000
       ? { deviceCodeExpiresAt: a.deviceCodeExpiresAt } : {}) }
+}
+
+// The user left before pasting a code. A callback already in flight owns
+// its session and receives cancellation through its own signal.
+async function cancelAuthorization({ session }) {
+  const s = sessions.get(session)
+  if (!s) return
+  sessions.delete(session)
+  if (typeof s.a.cancel === "function") await s.a.cancel()
 }
 
 // signInCtx is what a plugin's authorize is handed beside its inputs: the
@@ -4019,7 +4031,7 @@ async function importFiles({ provider, texts, proxy }, signal) {
       continue
     }
     const had = new Set(accountsOf(readAuth(), r.provider ?? provider))
-    const saved = await save(provider, signInKey(provider), kept)
+    const saved = await save(provider, a.single === true ? signInKey(provider) : null, kept)
     results.push({ status: had.has(saved.account) ? "updated" : "added", user, ...saved })
   }
   return { results }
@@ -5088,6 +5100,7 @@ const handlers = {
   prompt: async (p) => ({ prompt: await nextPrompt(p.provider, p.method, p.inputs ?? {}) }),
   validate: (p) => ({ error: validate(p.provider, p.method, p.key, p.value) }),
   authorize,
+  cancelAuthorization,
   callback,
   tool: runTool,
   search: runSearch,

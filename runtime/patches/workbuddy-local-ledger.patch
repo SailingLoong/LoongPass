@@ -1,5 +1,5 @@
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index 1f8f198..a1d1fad 100644
+index 35faab8..1268b80 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
 @@ -12,7 +12,7 @@

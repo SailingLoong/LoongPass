@@ -1,18 +1,18 @@
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index d136c3d..4564eb5 100644
+index aa2a4e1..3c39ab1 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -3787,7 +3787,9 @@ async function authorize({ provider, method, inputs, account, again, proxy, cont
+@@ -3790,7 +3790,9 @@ async function authorize({ provider, method, inputs, account, again, proxy, cont
    // opened (not OpenCode's) is a page the plugin's own CLI opened already:
    // Grok Build's `grok login` opens it on macOS and Windows, and magpie's
    // opening it too showed it twice (andyfmyth on X)
--  return { ok: true, session, url: a.url ?? "", instructions: a.instructions ?? "", method: a.method, opened: a.opened === true }
-+  return { ok: true, session, url: a.url ?? "", instructions: a.instructions ?? "", method: a.method, opened: a.opened === true,
+-  return { ok: true, session, parallel, url: a.url ?? "", instructions: a.instructions ?? "", method: a.method, opened: a.opened === true }
++  return { ok: true, session, parallel, url: a.url ?? "", instructions: a.instructions ?? "", method: a.method, opened: a.opened === true,
 +    ...(Number.isSafeInteger(a.deviceCodeExpiresAt) && a.deviceCodeExpiresAt > 0 && a.deviceCodeExpiresAt <= 8640000000000000
 +      ? { deviceCodeExpiresAt: a.deviceCodeExpiresAt } : {}) }
  }
  
- // signInCtx is what a plugin's authorize is handed beside its inputs: the
+ // The user left before pasting a code. A callback already in flight owns
 diff --git a/runtime/vendor/plugins/minimax/index.mjs b/runtime/vendor/plugins/minimax/index.mjs
 index a8cb6b9..0b907f4 100644
 --- a/runtime/vendor/plugins/minimax/index.mjs
@@ -78,7 +78,7 @@ index a2384c0..f00c7db 100644
  const LEAD_MS = 10 * 60 * 1000 // and this close, magpie renews it ahead of time (auth.refresh)
  // REFRESH_LEAD_MS: a sign-in whose refresh token is this close to its own end
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index d350661..1f8f198 100644
+index ab69333..35faab8 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
 @@ -18,7 +18,7 @@ import { createGunzip, gzipSync } from "node:zlib"

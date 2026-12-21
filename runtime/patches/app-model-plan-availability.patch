@@ -1,6 +1,6 @@
 # LoongPass display-only account plan metadata, using the existing native catalog read.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 6feed67..d136c3d 100644
+index 62b3507..aa2a4e1 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
 @@ -2965,6 +2965,10 @@ async function info(id, key, strict, limit, quiet, signal, refresh, local) {

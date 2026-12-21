@@ -63,7 +63,7 @@ index 7a23c4c..6e70292 100644
    for (const row of items) {
      const node = str(row?.node_id)
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index a1d1fad..07424f5 100644
+index 1268b80..8c5e32b 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
 @@ -6507,9 +6507,9 @@ function modelOf(site, provider, m) {
@@ -96,7 +96,7 @@ index a1d1fad..07424f5 100644
    // tell apart models the config names alike: deepseek-v4.1-flash and
    // deepseek-v4.1-flash-sg are both "Deepseek-V4.1-Flash". The bare name
    // goes to the model whose id the others' start with, whatever the
-@@ -7603,6 +7614,22 @@ function makePlugin(site) {
+@@ -7618,6 +7629,22 @@ function makePlugin(site) {
                }
                if (!list.some((m) => m.id === model && m.free)) return notFree(site, model)
              }
@@ -119,7 +119,7 @@ index a1d1fad..07424f5 100644
              // a chat that names no effort is asked at the model's default,
              // as WorkBuddy's client asks it (withDefaultEffort); with no
              // list to read (effortList) the chat goes as it came
-@@ -7800,6 +7827,15 @@ function makePlugin(site) {
+@@ -7815,6 +7842,15 @@ function makePlugin(site) {
              }
              // renewed here: a mark the account had comes off
              if (res.status >= 400) return explained(res,native && !nativeOf(site, model) && [400, 404, 500].includes(res.status) ? messagesHint(site, model) : "")

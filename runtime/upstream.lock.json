@@ -39,11 +39,11 @@
   "sources": {
     "magpie": {
       "url": "https://github.com/yetone/magpie",
-      "commit": "4f446b789113c99bf08bd7d7cfacefc51583e63c"
+      "commit": "757c20deefb6a63d4462174c5f91a192145c65c5"
     },
     "plugins": {
       "url": "https://github.com/magpie-community/plugins",
-      "commit": "282c9182f5af464aa9b0565d1194218c5ee0cd99"
+      "commit": "34d11e58b651302638aff2389f2b0087dd2cc4e8"
     }
   },
   "bun": {
@@ -58,7 +58,7 @@
   "packages": [
     {
       "name": "workbuddy",
-      "spec": "@magpie-community/opencode-workbuddy-auth@0.2.79",
+      "spec": "@magpie-community/opencode-workbuddy-auth@0.2.80",
       "target": "vendor/plugins/workbuddy"
     },
     {
@@ -97,8 +97,8 @@
       "source": "magpie",
       "path": "internal/plugin/host.js",
       "target": "vendor/magpie/host.js",
-      "sha256": "f8ee46b7351acb006d6f6d2bf6ae3bab56300779781d30ba67815dd45962d894",
-      "upstreamSha256": "5a4e7b97d457e2021bdc3b9933be12511f4487610e1d64785891a1a06d8abb1a"
+      "sha256": "204381daed57c4c4da0987df954a374180d0359e4668e8db96279e986a227167",
+      "upstreamSha256": "5611f4e261ee00bed2988cd40e9f1d7f01d402fdc4378629d4e2ae8f0d6ccd33"
     },
     {
       "source": "magpie",
@@ -116,8 +116,8 @@
       "source": "plugins",
       "path": "packages/workbuddy/index.mjs",
       "target": "vendor/plugins/workbuddy/index.mjs",
-      "sha256": "97c83d265d53be7a9f0ba86a6c9412b80a91e35cb8590fcb785609854bc51c28",
-      "upstreamSha256": "09b6be171b892690c612227da14854b20581486b8644ab35ba79a1d68bd9a993"
+      "sha256": "b007f714dbb9efd924e10fcdacb0e16d6a78d0290b0f10a3ecbca0ebf294d674",
+      "upstreamSha256": "aeed9bff1b4d4abf9b35c3e6d235a70a5348ac096db9f703849a2024f0e06cb5"
     },
     {
       "source": "plugins",
@@ -135,7 +135,7 @@
       "source": "plugins",
       "path": "packages/workbuddy/package.json",
       "target": "vendor/plugins/workbuddy/package.json",
-      "sha256": "726e2587ab8dfaa0ab642470cf4ba269b923078fc4d830255e6077acbe2f4dc7"
+      "sha256": "459bf66f96018e54454a54fbc981bed37c0790ed6465690f659e6ae971cd48cf"
     },
     {
       "source": "plugins",

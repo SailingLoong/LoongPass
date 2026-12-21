@@ -297,7 +297,10 @@ test('ZCode desktop follows same-account renewed credentials after a label chang
 
 // extra are further synthetic providers beside Loomy and ZCode: { provider, same }, where same says
 // the plugin tells which two of its sign-ins are one account (auth.same), as WorkBuddy's does by the
-// vendor's uid and enterprise. events are the host's account events.
+// vendor's uid and enterprise; { provider, code } is a method asking for a code whose sessions the
+// plugin says are independent (magpie's parallel), counting its cancels in the host; { provider,
+// import, single } takes accounts from a file (auth.import), for one account when single is set.
+// events are the host's account events.
 async function nativeHost(run, extra = []) {
   const directory = await mkdtemp(join(temporary, 'host-'));
   const method = `methods: [{ type: 'oauth', label: 'Synthetic', prompts: [{type: 'text', key: 'result'}], authorize: async inputs => ({ method: 'auto', callback: async () => inputs.result }) }]`;
@@ -310,9 +313,21 @@ async function nativeHost(run, extra = []) {
       same: (a, b) => typeof a?.uid === 'string' && typeof b?.uid === 'string' ? a.uid === b.uid && a.enterpriseId === b.enterpriseId : undefined,
       ${method} } });`);
   }
+  if (extra.some(item => item.code)) {
+    const coded = join(directory, 'code.mjs');
+    await writeFile(coded, `const cancels = 'loongpassSyntheticCancels';
+export const Synthetic = async (_, options) => ({ auth: { provider: options.provider, methods: [{ type: 'oauth', parallel: true, label: 'Synthetic code',
+  authorize: async () => ({ method: 'code', instructions: 'released ' + (globalThis[cancels] ?? 0),
+    cancel: async () => { globalThis[cancels] = (globalThis[cancels] ?? 0) + 1 }, callback: async code => JSON.parse(code) }) }] } });`);
+  }
+  if (extra.some(item => item.import)) {
+    const importing = join(directory, 'import.mjs');
+    await writeFile(importing, `export const Synthetic = async (_, options) => ({ auth: { provider: options.provider, single: options.single === true,
+      import: async texts => texts.map(text => ({ type: 'success', access: 'imported ' + text, uid: text, accountId: text })), ${method} } });`);
+  }
   for (const item of extra) {
-    const target = join(directory, item.same ? 'same.mjs' : 'auth.mjs');
-    plugins.push({ spec: `synthetic-${item.provider}`, target, options: { provider: item.provider } });
+    const target = join(directory, item.code ? 'code.mjs' : item.import ? 'import.mjs' : item.same ? 'same.mjs' : 'auth.mjs');
+    plugins.push({ spec: `synthetic-${item.provider}`, target, options: { provider: item.provider, single: item.single } });
   }
   const entry = join(directory, 'host.mjs');
   await writeFile(entry, `globalThis.fetch = async () => { throw new Error('Network forbidden'); }; await import(${JSON.stringify(pathToFileURL(join(runtime, 'vendor/magpie/host.js')).href)});`);
@@ -420,4 +435,68 @@ test('native host keeps one account for the sign-ins the plugin says are one, an
     // The account keeps the id it had, and holds the latest sign-in.
     expect(all['twin#old']).toMatchObject({ uid: 'uid-1', enterpriseId: 'team-1', accountId: 'Nickname', access: 'second' });
   }, [{ provider: 'twin', same: true }, { provider: 'plain' }]);
+}, 10000);
+
+// Upstream 3c41eb6a: the host names a sign-in's session by a UUID and says whether that sign-in may
+// overlap others. Only a code method whose plugin declares its sessions independent may: each is
+// kept as its own account, keyed under the auth lock when its code comes, whichever comes first.
+// A sign-in released before its code is no sign-in any more, and its plugin was told.
+test('native host keeps overlapping independent code sign-ins apart, and releases one abandoned before its code', async () => {
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  await nativeHost(async ({ rpc, saved }) => {
+    // As LoongPass asks: a new account, or the one being signed in again.
+    const start = provider => rpc('authorize', { provider, method: 0, account: 'new', inputs: { result: { type: 'success', uid: 'u0', access: 'none' } } });
+    const finish = (session, uid) => rpc('callback', { session, code: JSON.stringify({ type: 'success', uid, access: 'token ' + uid }) });
+    // An ordinary method's sign-in takes no overlapping session.
+    const plain = await rpc('authorize', { provider: 'plain', method: 0, account: 'new', inputs: { result: { type: 'success', uid: 'plain-1', access: 'one' } } });
+    expect(plain).toMatchObject({ ok: true, parallel: false, method: 'auto' });
+    expect(plain.session).toMatch(uuid);
+    const plainDone = await rpc('callback', { session: plain.session });
+    expect(plainDone).toMatchObject({ ok: true, provider: 'plain' });
+    const first = await start('pair'), second = await start('pair');
+    expect(first).toMatchObject({ ok: true, parallel: true, method: 'code', instructions: 'released 0' });
+    expect(second).toMatchObject({ ok: true, parallel: true, method: 'code' });
+    expect(first.session).toMatch(uuid);
+    expect(second.session).toMatch(uuid);
+    expect(second.session).not.toBe(first.session);
+    // Both began before either account existed; the one begun second is finished first.
+    const late = await finish(second.session, 'u2'), early = await finish(first.session, 'u1');
+    expect([late.account, early.account]).toEqual([expect.any(String), expect.any(String)]);
+    expect(late.account).not.toBe(early.account);
+    const all = await saved();
+    expect(Object.keys(all).sort()).toEqual([early.account, late.account, plainDone.account].sort());
+    expect(all[early.account]).toMatchObject({ uid: 'u1', access: 'token u1' });
+    expect(all[late.account]).toMatchObject({ uid: 'u2', access: 'token u2' });
+    // Released before its code: the plugin's cancel ran, and that session finishes nothing.
+    const abandoned = await start('pair');
+    await rpc('cancelAuthorization', { session: abandoned.session });
+    expect(await start('pair')).toMatchObject({ ok: true, instructions: 'released 1' });
+    await expect(rpc('callback', { session: abandoned.session, code: JSON.stringify({ type: 'success', uid: 'u3', access: 'three' }) })).rejects.toThrow('no such sign-in');
+    expect(Object.keys(await saved())).toHaveLength(3);
+  }, [{ provider: 'plain' }, { provider: 'pair', code: true }]);
+}, 10000);
+
+// Upstream 3c41eb6a: accounts a plugin imports from a file are given their keys under the auth
+// lock, as sign-ins are. A provider with several accounts gets one each, and importing them again
+// updates them; one that keeps a single account keeps the last imported.
+test('native host keys accounts imported from a file under the lock, and keeps one account for a single-account provider', async () => {
+  await nativeHost(async ({ rpc, saved }) => {
+    const imported = await rpc('importFiles', { provider: 'many', texts: ['one', 'two'] });
+    expect(imported.results.map(r => [r.status, r.user, r.provider])).toEqual([['added', 'one', 'many'], ['added', 'two', 'many']]);
+    const [one, two] = imported.results.map(r => r.account);
+    expect(one).not.toBe(two);
+    const first = await saved();
+    expect(Object.keys(first).sort()).toEqual([one, two].sort());
+    expect(first[one]).toMatchObject({ uid: 'one', accountId: 'one', access: 'imported one' });
+    expect(first[two]).toMatchObject({ uid: 'two', accountId: 'two', access: 'imported two' });
+    // The same accounts again update theirs; a new one is added beside them.
+    const again = await rpc('importFiles', { provider: 'many', texts: ['two', 'one', 'three'] });
+    expect(again.results.map(r => [r.status, r.account])).toEqual([['updated', two], ['updated', one], ['added', expect.any(String)]]);
+    const three = again.results[2].account;
+    expect(Object.keys(await saved()).sort()).toEqual([one, two, three].sort());
+    // A provider keeping a single account: both go to its one account, the last one staying.
+    const single = await rpc('importFiles', { provider: 'solo', texts: ['a', 'b'] });
+    expect(single.results.map(r => [r.status, r.account])).toEqual([['added', 'solo'], ['updated', 'solo']]);
+    expect((await saved()).solo).toMatchObject({ uid: 'b', access: 'imported b' });
+  }, [{ provider: 'many', import: true }, { provider: 'solo', import: true, single: true }]);
 }, 10000);

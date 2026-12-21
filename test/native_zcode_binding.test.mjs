@@ -209,9 +209,15 @@ test('reward context names the hold ZCode put on a suspended account, and only i
   }
 });
 
-async function host(run, provider = 'synthetic') {
+// reauthorize, when given, replaces the plugin's reauthorize hook, as a function expression.
+async function host(run, provider = 'synthetic', reauthorize) {
   const directory = await mkdtemp(join(temporary, 'host-'));
   const fixture = join(directory, 'fixture.mjs');
+  const hook = reauthorize ?? `async (getAuth, context) => {
+      const auth = await getAuth();
+      if (context.expectedUid !== auth.uid) throw new Error('identity mismatch');
+      return {method:'auto', callback:async()=>({...auth,type:'success',device:context.device??auth.device})};
+    }`;
   await writeFile(fixture, `export const Synthetic = async () => ({
     config: async c => { c.provider = { synthetic: { name: 'Synthetic', models: {} } }; },
     auth: { provider: 'synthetic', methods: [{ type: 'oauth', label: 'New', authorize: async inputs => {
@@ -219,11 +225,7 @@ async function host(run, provider = 'synthetic') {
       return {method:'auto', callback:async()=>({type:'success',access:'fresh',refresh:'fresh',expires:0,uid:'official-a',accountId:'official-a'})};
     }}],
     rewardContext: async getAuth => ({ deviceMid: (await getAuth()).device }),
-    reauthorize: async (getAuth, context) => {
-      const auth = await getAuth();
-      if (context.expectedUid !== auth.uid) throw new Error('identity mismatch');
-      return {method:'auto', callback:async()=>({...auth,type:'success',device:context.device??auth.device})};
-    },
+    reauthorize: ${hook},
   }});`);
   const entry = join(directory, 'entry.mjs');
   await writeFile(entry, `globalThis.fetch = async()=>{throw new Error('Network forbidden')}; await import(${JSON.stringify(pathToFileURL(join(runtime, 'vendor/magpie/host.js')).href)});`);
@@ -321,4 +323,18 @@ test('explicit target reauthorization keeps both existing native profile keys', 
     expect(Object.keys(await saved()).sort()).toEqual(['synthetic#personal', 'synthetic#team']);
     expect((await saved())['synthetic#personal']).toEqual(original);
   });
+});
+
+// A reauthorization is for the account it was started for. A plugin answering with a success of
+// another provider (where the host would keep a new account, as a sign-in to another provider
+// does) is refused: nothing moves and nothing is added.
+test('a targeted reauthorization whose plugin answers for another provider saves nothing', async () => {
+  await host(async ({ rpc, saved }) => {
+    const key = 'synthetic#existing';
+    const original = { type: 'oauth', uid: 'official-a', accountId: 'official-a', access: 'old', refresh: 'old', expires: 0, device };
+    await rpc('import', { provider: 'synthetic', key, auth: original });
+    const started = await rpc('authorize', { provider: 'synthetic', account: key, context: { expectedUid: 'official-a', device: nextDevice } });
+    await expect(rpc('callback', { session: started.session })).rejects.toThrow('the authorization provider changed');
+    expect(await saved()).toEqual({ [key]: original });
+  }, 'synthetic', `async () => ({method:'auto', callback:async()=>({type:'success', provider:'elsewhere', access:'moved', refresh:'moved', expires:0, uid:'official-a'})})`);
 });
