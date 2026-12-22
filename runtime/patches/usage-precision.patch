@@ -69,7 +69,7 @@ index b4a6ea0..4bff611 100644
            // A request draws the daily credits first and the permanent ones
            // after, so the account stops only when both are gone (gocccy0 on
 diff --git a/runtime/vendor/plugins/minimax/index.mjs b/runtime/vendor/plugins/minimax/index.mjs
-index 085a156..076a621 100644
+index 2b265ed..b9b40d4 100644
 --- a/runtime/vendor/plugins/minimax/index.mjs
 +++ b/runtime/vendor/plugins/minimax/index.mjs
 @@ -1031,7 +1031,10 @@ function creditsWindow(batches, now = Date.now()) {
@@ -99,10 +99,10 @@ index 085a156..076a621 100644
    }
  }
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index f3c2dc9..447b65c 100644
+index caf9850..1c1095d 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
-@@ -223,7 +223,7 @@ const SITES = {
+@@ -224,7 +224,7 @@ const SITES = {
            const windows = []
            if (tokens?.unlimited || q.unlimited) out.balance = "unlimited"
            else if (tokens) windows.push(tokens.window)
@@ -111,7 +111,7 @@ index f3c2dc9..447b65c 100644
            // beside the seat, not instead of it: a sentinel or a missing
            // paygo_currency_quota adds nothing (#2659)
            const over = paygoWindow(quota, core, yuan, "CNY")
-@@ -234,8 +234,8 @@ const SITES = {
+@@ -235,8 +235,8 @@ const SITES = {
                name: "Credits",
                used: Math.max(0, Math.min(100, (c.used / c.limit) * 100)),
                display: `${round(c.used)} / ${round(c.limit)}`,
@@ -122,7 +122,7 @@ index f3c2dc9..447b65c 100644
                unit: "credits",
                aside: true,
              }
-@@ -260,7 +260,7 @@ const SITES = {
+@@ -261,7 +261,7 @@ const SITES = {
            // WorkBuddy's does, so magpie says it in the window's row, used or
            // left, in its own words and number format, rather than as an
            // English balance line beside it (yetone/magpie#694)
@@ -131,7 +131,7 @@ index f3c2dc9..447b65c 100644
            if (c.until) w.resetsAt = new Date(c.until).toISOString()
            if (c.until && c.lapsing > 0) Object.assign(w, { runsOutAt: new Date(c.until).toISOString(), runsOut: round(c.lapsing) })
            // no pack with credits left: they can come again with the next
-@@ -401,11 +401,8 @@ const SITES = {
+@@ -402,11 +402,8 @@ const SITES = {
            const out = { plan: "Enterprise", user: a.name || a.uid, signIn }
            const windows = []
            if (q.unlimited) out.balance = "unlimited"
@@ -144,7 +144,7 @@ index f3c2dc9..447b65c 100644
            if (windows.length) out.windows = windows
            return out
          },
-@@ -4790,13 +4787,13 @@ function seatUsageWindow(pool, used, until, money, unit, name = "Seat Usage") {
+@@ -4804,13 +4801,13 @@ function seatUsageWindow(pool, used, until, money, unit, name = "Seat Usage") {
    const w = {
      name,
      display: used === null ? `? / ${money(pool.limit)}` : `${money(used)} / ${money(pool.limit)}`,
@@ -161,7 +161,7 @@ index f3c2dc9..447b65c 100644
    }
    if (until) w.resetsAt = until
    return w
-@@ -4847,6 +4844,7 @@ function seatSpentOf(v, uid, field = "total_cost_currency") {
+@@ -4861,6 +4858,7 @@ function seatSpentOf(v, uid, field = "total_cost_currency") {
    const me = uid === undefined || uid === null || uid === "" ? null : String(uid)
    const ids = new Set(list.map((u) => (u?.user_id === undefined || u?.user_id === null ? "" : String(u.user_id))).filter((s) => s !== ""))
    let seats = list

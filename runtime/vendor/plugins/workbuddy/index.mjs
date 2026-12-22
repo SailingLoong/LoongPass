@@ -23,7 +23,7 @@ const EARLY_MS = 60 * 1000 // a token this close to its end is refreshed before 
 const LEAD_MS = 5 * 60 * 1000 // and this close, magpie renews it ahead of time (auth.refresh)
 const AHEAD_MS = 10 * 86400 * 1000 // a sign-in this near its end is renewed before a request: its access token lives 28 days, its refresh token 30
 const LONG_MS = 2 * AHEAD_MS // a token minted to live this long takes AHEAD_MS; a shorter one keeps EARLY_MS, so a renewal never renews again at once
-const AGED_MS = 86400 * 1000 // and a long-lived sign-in whose access token is this old is renewed before a request too, as WorkBuddy's own app renews its sign-in each time it starts: each refresh gives a new refresh token with a new window, so a sign-in in use never comes near its end (plugins#1598)
+const AGED_MS = 86400 * 1000 // and a long-lived sign-in whose access token is this old is renewed before a request too, as WorkBuddy's own app renews its sign-in a day after its last renewal, at start too once that day is past (5.12.5's scheduleRefreshSession): each refresh gives a new refresh token with a new window, so a sign-in in use never comes near its end (plugins#1598)
 const AHEAD_RETRY_MS = 60 * 1000 // a failed ahead renewal waits this, doubled for each failure in a row
 const AHEAD_RETRY_MOST = 30 * 60 * 1000
 const KEEP_RENEWED_MS = 60 * 1000 // how long a refresh's result answers for the old refresh token
@@ -724,21 +724,22 @@ function spend(site, a, save, key) {
 // inLock runs fn(stored) holding magpie's renewal lock of the account
 // (client.auth.lock), stored being its sign-in as saved now. Without one
 // (OpenCode, a magpie before it, whose client answers a method it lacks
-// with a stub that never calls fn, or a lock that failed before fn ran)
-// fn runs as before, with nothing stored.
+// with a stub that never calls fn) fn runs as before, with nothing stored.
+// A lock that fails before fn runs (magpie couldn't take it, or couldn't
+// read the sign-in as saved now) is thrown on, and nothing is renewed: run
+// without it, fn spent the refresh token another host may have spent and
+// saved a moment before, and WorkBuddy revoked the sign-in (12153: five
+// accounts at once, plugins#2156). The renewal is a failed one then: the
+// access token goes on, and renewal is tried again later.
 async function inLock(client, site, fn) {
   const lock = client?.auth?.lock
   if (typeof lock !== "function") return fn(undefined)
   let ran = false
   let out
-  try {
-    await lock.call(client.auth, { path: { id: site.id } }, async (stored) => {
-      ran = true
-      out = await fn(stored)
-    })
-  } catch (e) {
-    if (ran) throw e
-  }
+  await lock.call(client.auth, { path: { id: site.id } }, async (stored) => {
+    ran = true
+    out = await fn(stored)
+  })
   return ran ? out : fn(undefined)
 }
 
@@ -6260,11 +6261,11 @@ function enterpriseUsageOf(u) {
 // are: every model counted, as before. It gives back the list it read
 // (null when the read failed, undefined with no windows to mark), so a
 // caller that needs the list too costs the poll no second config request.
-async function spareFree(site, a, windows) {
+async function spareFree(site, a, windows, readList = () => liveModels(site, a)) {
   if (!windows.length) return undefined
   let list = null
   try {
-    list = await liveModels(site, a)
+    list = await readList()
   } catch {}
   const free = (list ?? []).filter((m) => m.free).map((m) => m.id)
   if (free.length) for (const w of windows) w.notModels = free
@@ -7313,6 +7314,21 @@ function makePlugin(site) {
     if (lists.size > 64) lists.delete(lists.keys().next().value)
     return list
   }
+  // usageList reads the account's live model list for spareFree/aiWindowApplies:
+  // reuses the cached list within PRICE_TTL and falls back to the last known
+  // list (up to 24h) on a transient /v3/config failure so credit windows don't
+  // flicker between excluding free models (notModels) and counting them (chen
+  // on Discord).
+  const STALE_LIST_TTL = 24 * 3600_000
+  const usageList = async (a) => {
+    const k = listKey(a)
+    try {
+      return await listed(a)
+    } catch {
+      const was = lists.get(k)
+      return was && Date.now() - was.at < STALE_LIST_TTL ? was.list : null
+    }
+  }
   // effortList is the list a chat's default effort is read from
   // (withDefaultEffort): listed's, or null when there is none to read — a
   // key WorkBuddy's CLI reads no config with (as models does), or a read
@@ -7903,7 +7919,7 @@ function makePlugin(site) {
               ent = enterpriseUsageOf(await meter(site, a, "/billing/meter/get-enterprise-user-usage"))
             } catch {}
             if (ent) {
-              await spareFree(site, a, [ent])
+              await spareFree(site, a, [ent], () => usageList(a))
               return { plan: auth.plan || "Enterprise", windows: [ent], signIn: said }
             }
           }
@@ -7950,7 +7966,7 @@ function makePlugin(site) {
               }
             } catch {}
           }
-          const known = await spareFree(site, a, out.windows)
+          const known = await spareFree(site, a, out.windows, () => usageList(a))
           // each measured model's own window, which the credit meter above
           // does not show. WorkBuddy AI has one (deepseek, free there, 1e8,
           // ten days of refusals): the ledger's sum, shown only, set aside.

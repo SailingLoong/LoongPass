@@ -34,9 +34,11 @@ function completion(text) {
 }
 
 async function provider(enterpriseReply, { models, endpointReply } = {}) {
-  const chats = [], catalogs = [], saves = [], endpoints = [], endpointHeaders = [], devices = [], asks = [];
+  const chats = [], catalogs = [], saves = [], endpoints = [], endpointHeaders = [], devices = [], asks = [], tasks = [];
   globalThis.fetch = async (input, init) => {
     const { origin, pathname } = new URL(input);
+    // Trae CN's agent task (0.2.83) is asked of a personal sign-in only; an enterprise seat's stays unasked
+    if (pathname === '/api/agent/v3/create_agent_task') tasks.push(origin);
     if (String(input) === ownEndpoint) {
       endpoints.push(init.body);
       endpointHeaders.push(init.headers);
@@ -65,7 +67,7 @@ async function provider(enterpriseReply, { models, endpointReply } = {}) {
       body: JSON.stringify({ model, messages: [{ role: 'user', content: 'hello' }] }),
     });
   }
-  return { hooks, chat, chats, devices, asks, catalogs, saves, endpoints, endpointHeaders };
+  return { hooks, chat, chats, devices, asks, catalogs, saves, endpoints, endpointHeaders, tasks };
 }
 
 for (const [name, reject, status] of [
@@ -156,10 +158,12 @@ test('TRAE CN counts an enterprise seat\'s 4011s on the enterprise console: half
   } finally {
     setSystemTime();
   }
-  // Every request stayed on the enterprise console: no fallback to the personal gateway.
+  // Every request stayed on the enterprise console: no fallback to the personal gateway, nor to
+  // the agent task a personal sign-in's 4011 is asked of (0.2.83).
   expect(p.chats).toEqual(Array(8).fill(enterprise));
   expect(p.catalogs.every(origin => origin === enterprise)).toBe(true);
   expect(p.saves).toEqual([]);
+  expect(p.tasks).toEqual([]);
 });
 
 // A seat signed in before 0.2.71 keeps its 16-digit device id and 32-hex machine id. Upstream 0.2.73 asks
@@ -423,6 +427,8 @@ test('TRAE CN asks an enterprise seat\'s 429 no further: it is the account\'s ow
   expect(response.status).toBe(429);
   expect(p.asks).toHaveLength(1);
   expect(p.saves).toEqual([]);
+  // nor of the agent task, whose answer a personal sign-in's 4011 may take
+  expect(p.tasks).toEqual([]);
 });
 
 test('TRAE CN stops asking after three unanswered asks and passes Trae\'s last answer on', async () => {

@@ -94,3 +94,101 @@ test('WorkBuddy ignores unrelated Magpie ledgers even with a matching account la
     await rm(directory,{recursive:true,force:true});
   }
 });
+
+// WorkBuddy 0.2.80: a spent Credits window names the free models it leaves out (notModels). The
+// usage read takes their list from the account's cached copy and keeps the last one it read for a
+// day when /v3/config fails for a moment; before, one failed poll dropped the exclusions and the
+// free models drew on the credits in the card. The window's figures are the meter's throughout.
+test('WorkBuddy keeps a spent credit window\'s free-model exclusions through a momentary model-list failure', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'loongpass-workbuddy-spare-'));
+  const realFetch = globalThis.fetch, realNow = Date.now;
+  try {
+    const runtime = process.env.LOONGPASS_USAGE_RUNTIME ?? resolve('runtime');
+    await cp(join(runtime, 'vendor/plugins/workbuddy'), join(directory, 'workbuddy'), { recursive: true });
+    const { WorkBuddyAIAuthPlugin } = await import(pathToFileURL(join(directory, 'workbuddy/index.mjs')).href);
+    // One model free at any hour; then the same list with nothing free.
+    const free = { agents: [{ name: 'cli', models: ['deepseek-v4.1-flash', 'hy4'] }],
+      models: [{ id: 'deepseek-v4.1-flash', name: 'Deepseek-V4.1-Flash', credits: 'x0.00' }, { id: 'hy4', credits: 'x0.50' }] };
+    const paid = { agents: [{ name: 'cli', models: ['deepseek-v4.1-flash'] }], models: [{ id: 'deepseek-v4.1-flash', credits: 'x0.03' }] };
+    let config = free, configCalls = 0;
+    globalThis.fetch = async url => {
+      const path = new URL(String(url)).pathname;
+      if (path === '/billing/meter/get-user-resource-summary') return Response.json({ code: 0, msg: 'ok',
+        data: { IsPaidUser: false, Packages: [{ CycleTotalCapacity: '560', CycleUsedCapacity: '560' }] } });
+      if (path === '/v3/config') { configCalls++; return config ? Response.json({ code: 0, msg: 'ok', data: config }) : new Response('busy', { status: 503 }); }
+      return new Response('', { status: 404 });
+    };
+    const usage = (await WorkBuddyAIAuthPlugin({ client: {} })).auth.usage;
+    const auth = { type: 'oauth', access: 'a', refresh: 'r', expires: Date.parse('2100-01-01T00:00:00Z'), uid: 'u-spare', domain: 'www.workbuddy.ai' };
+    const credits = async () => (await usage(async () => auth)).windows[0];
+    // The list is read once, and the spent window leaves the free model out.
+    expect(await credits()).toMatchObject({ name: 'Credits', used: 100, display: '560 / 560', amount: 560, limit: 560, unit: 'credits', notModels: ['deepseek-v4.1-flash'] });
+    expect(configCalls).toBe(1);
+    // Within the list's minute nothing is asked again, failing or not.
+    config = null;
+    expect((await credits()).notModels).toEqual(['deepseek-v4.1-flash']);
+    expect(configCalls).toBe(1);
+    // Past it the list is asked for; a momentary failure keeps the last one this account read.
+    Date.now = () => realNow() + 120_000;
+    expect(await credits()).toMatchObject({ used: 100, amount: 560, limit: 560, notModels: ['deepseek-v4.1-flash'] });
+    expect(configCalls).toBe(2);
+    // A day without a good read counts every model again, as a read that never worked does.
+    Date.now = () => realNow() + 25 * 3600_000;
+    const stale = await credits();
+    expect(stale).toMatchObject({ used: 100, amount: 560, limit: 560 });
+    expect(stale.notModels).toBeUndefined();
+    expect(configCalls).toBe(3);
+    // A list that reads again replaces the one kept.
+    config = paid;
+    Date.now = () => realNow() + 25 * 3600_000 + 120_000;
+    const fresh = await credits();
+    expect(fresh).toMatchObject({ used: 100, amount: 560, limit: 560 });
+    expect(fresh.notModels).toBeUndefined();
+    expect(configCalls).toBe(4);
+  } finally {
+    Date.now = realNow;
+    globalThis.fetch = realFetch;
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+// An enterprise account's credits are the enterprise meter's (196.13 of 2000, by the meter's own
+// figures); their window takes the same list, and keeps its exclusions the same way.
+test('WorkBuddy keeps an enterprise credit window\'s free-model exclusions through a momentary model-list failure', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'loongpass-workbuddy-enterprise-spare-'));
+  const realFetch = globalThis.fetch, realNow = Date.now;
+  try {
+    const runtime = process.env.LOONGPASS_USAGE_RUNTIME ?? resolve('runtime');
+    await cp(join(runtime, 'vendor/plugins/workbuddy'), join(directory, 'workbuddy'), { recursive: true });
+    const { WorkBuddyAuthPlugin } = await import(pathToFileURL(join(directory, 'workbuddy/index.mjs')).href);
+    let configCalls = 0;
+    globalThis.fetch = async url => {
+      const path = new URL(String(url)).pathname;
+      const ok = data => Response.json({ code: 0, msg: 'OK', data });
+      if (path === '/billing/meter/get-user-resource-summary') return ok({ Packages: [], IsPaidUser: false });
+      if (path === '/billing/meter/get-enterprise-user-usage') return ok({ credit: 196.13, limitNum: 2000,
+        cycleStartTime: '2026-10-08 00:00:00', cycleEndTime: '2026-11-08 23:59:59', cycleResetTime: '2026-11-09 00:00:00' });
+      if (path === '/v3/config') {
+        configCalls++;
+        return configCalls === 1 ? ok({ agents: [{ name: 'cli', models: ['deepseek-v4.1-flash'] }], models: [{ id: 'deepseek-v4.1-flash', credits: 'x0.00' }] })
+          : new Response('busy', { status: 503 });
+      }
+      return new Response('', { status: 404 });
+    };
+    const usage = (await WorkBuddyAuthPlugin({ client: {} })).auth.usage;
+    const auth = { type: 'oauth', access: 'ent', refresh: 'r', expires: Date.parse('2100-01-01T00:00:00Z'), uid: 'u9', domain: 'www.workbuddy.cn', enterpriseId: 'ent-1' };
+    const credits = async () => (await usage(async () => auth)).windows[0];
+    // 196.13 of 2000 used, as the meter counts it.
+    expect(await credits()).toMatchObject({ amount: 196.13, limit: 2000, notModels: ['deepseek-v4.1-flash'] });
+    expect((await credits()).used).toBeCloseTo((100 * 196.13) / 2000, 10);
+    expect(configCalls).toBe(1);
+    // Past the list's minute a failed read keeps the last list's exclusions; the figures are the meter's.
+    Date.now = () => realNow() + 120_000;
+    expect(await credits()).toMatchObject({ amount: 196.13, limit: 2000, notModels: ['deepseek-v4.1-flash'] });
+    expect(configCalls).toBe(2);
+  } finally {
+    Date.now = realNow;
+    globalThis.fetch = realFetch;
+    await rm(directory, { recursive: true, force: true });
+  }
+});

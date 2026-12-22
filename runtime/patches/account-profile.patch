@@ -1,6 +1,6 @@
 # Signed-in account profile hooks for the pinned native host and providers.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 3797a7b..6feed67 100644
+index 1112736..285ed40 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
 @@ -3534,6 +3534,7 @@ function rowOf(id, a, keys, stored, p, own) {
@@ -11,7 +11,7 @@ index 3797a7b..6feed67 100644
      rewardContext: typeof a.auth.rewardContext === "function",
      checkinStatus: typeof a.auth.checkinStatus === "function",
      // its sign-ins are renewed in the background as they come due, so
-@@ -4634,6 +4635,26 @@ async function actionOf(provider, account, id, signal) {
+@@ -4666,6 +4667,26 @@ async function actionOf(provider, account, id, signal) {
  
  // ---- check-in ----------------------------------------------------------------
  
@@ -38,7 +38,7 @@ index 3797a7b..6feed67 100644
  // checkin presses the vendor's daily check-in (签到) for the account at key,
  // as the plugin's auth.checkin does it (magpie's own hook, which OpenCode
  // ignores; Lemon on Discord: 签到 belongs in the plugins):
-@@ -5044,6 +5065,7 @@ const handlers = {
+@@ -5077,6 +5098,7 @@ const handlers = {
    calls,
    action,
    checkinStatus,
@@ -47,7 +47,7 @@ index 3797a7b..6feed67 100644
    // setOptions takes the user's option values over, as init did: the
    // plugin reads them when it next asks (#2038)
 diff --git a/runtime/vendor/plugins/minimax/index.mjs b/runtime/vendor/plugins/minimax/index.mjs
-index df4ba42..a8cb6b9 100644
+index 8e33af2..077fc6c 100644
 --- a/runtime/vendor/plugins/minimax/index.mjs
 +++ b/runtime/vendor/plugins/minimax/index.mjs
 @@ -693,7 +693,7 @@ async function identity(site, access) {
@@ -71,10 +71,10 @@ index df4ba42..a8cb6b9 100644
          // account, before its requests, models and usage ask for it; the
          // check before each request below stays for OpenCode, which
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index 3819b3e..384bf09 100644
+index 08ca9a2..8e89eee 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
-@@ -6014,6 +6014,18 @@ const makePlugin = (site) => async ({ client }) => {
+@@ -6033,6 +6033,18 @@ const makePlugin = (site) => async ({ client }) => {
      },
      auth: {
        provider: site.id,
@@ -94,10 +94,10 @@ index 3819b3e..384bf09 100644
        checkin: (getAuth) => checkin(getAuth),
        ...(site.checkin ? { checkinStatus: (getAuth) => checkin(getAuth, true) } : {}),
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index cb14f68..d350661 100644
+index 359110b..402fae4 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -7474,6 +7474,16 @@ function makePlugin(site) {
+@@ -7490,6 +7490,16 @@ function makePlugin(site) {
        // its new name, beside its own row (Yanzhongixuy on X: "31" beside
        // 17100571056, which still said to sign in again).
        same: sameAccount,

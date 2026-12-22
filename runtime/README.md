@@ -51,6 +51,46 @@ account keeps the per-account id the plugin derives from its user id.
 LoongPass does not redirect that read: the request then comes from the
 same device as the official client's.
 
+The pinned WorkBuddy plugin, since `0.2.80`, reads the model list behind a
+credit window's free-model exclusions (`notModels`) from a copy it keeps
+for a minute, and when that read fails for a moment it keeps the last
+list it read for that account, for up to a day; a window's figures are
+the meter's either way. The list is kept in memory only.
+
+The pinned host, since Magpie `be52fb84a9`, starts a renewal under
+`auth.lock`, its own or a plugin's, only from `plugin-auth.json` as it is
+saved at that moment, never from its last good read or
+`plugin-auth.json.bak`: either can hold a refresh token another host
+spent since. A file that can't be read renews nothing: `auth.lock` runs
+nothing and throws, the host's own renewal keeps the sign-in and logs
+one warning, and an ask within half a minute of that failure is not
+tried again (`keepSignedIn` answers `waiting`). It adds no file and no
+read beyond the sign-in file itself. Since the same upstream change,
+the pinned WorkBuddy (`0.2.81`) and MiniMax (`0.2.26`) plugins renew
+nothing when that lock fails before it is held: WorkBuddy goes on with
+its current access token and tries again later; a MiniMax token still
+within its life goes on, and one past its end fails the request with
+the sign-in kept.
+
+The pinned TRAE plugin, since `0.2.83`, asks a Trae CN personal account's
+chat of Trae CN's agent task (`/api/agent/v3/create_agent_task` on the
+billing host, `agentv3.mjs`) when `llm_utils_chat` answers the account
+4011, and asks it first for an hour after the task has answered. The
+task carries the account's own token and chat device and the
+conversation as one prompt, sealed with a key that is Trae's own
+client's; it reads nothing of this computer and writes nothing. An
+enterprise seat, a Trae Global account and a turn carrying an image are
+not asked of it. The task's refusal of a request goes out as Trae's
+answer, in Trae's words and with Trae's status, not as the chat's 4011.
+
+The pinned InkStone plugin, since `0.1.23`, writes no price: a model's
+`free` and `rate` come from the console's public models page, which is
+read again every ten minutes, and a read that fails keeps the prices
+last read. Before any read nothing is marked free or rated. LoongPass
+reads those two fields as it does for every channel: a free model is
+left out of a plan's quota total and of the models a credit batch may
+be spent on.
+
 A native model hook can report plan-restricted IDs and display names alongside its callable list. The TRAE adapter derives both from the same authenticated catalog and plan read. The host sends the restrictions to the desktop account snapshot separately, so only eligible models enter native routing or client discovery.
 
 The external `bridge/` is a native Magpie plugin. Each local account grant exposes
@@ -128,7 +168,7 @@ component; they are not duplicated as client or Dart protocol workarounds.
 | `workbuddy-renewal.patch` | Schedule renewal of browser-owned grants through the native host before an idle refresh grant is revoked. Remove when the provider and host expose the same renewal deadline. |
 | `zcode-desktop-owner.patch` | Admit a desktop paid key only when its official regional account ID matches the selected user. Older unbound grants require confirmation through official sign-in. Remove when upstream proves the same account ownership across cached profiles. |
 | `zcode-installed-device.patch` | Reuse the installed desktop device on first browser authorization. Remove when upstream reads that device on this path. |
-| `zcode-device-ownership.patch` | Match sign-ins under the native credential lock, bind browser and desktop grants to official devices, and reject conflicting active ownership. A sign-in lands on the account the plugin says is the same one (`auth.same`, which WorkBuddy declares by uid and enterprise, and Loomy since `0.1.22` by user id or an identical session), however that account is named, and an account added twice before goes with it; the account a sign-in was started for (`again`) is kept first. Revisit when upstream enforces equivalent binding rules. |
+| `zcode-device-ownership.patch` | Match sign-ins under the native credential lock, bind browser and desktop grants to official devices, and reject conflicting active ownership. A sign-in lands on the account the plugin says is the same one (`auth.same`, which WorkBuddy declares by uid and enterprise, and Loomy since `0.1.22` by user id or an identical session), however that account is named, and an account added twice before goes with it; the account a sign-in was started for (`again`) is kept first. Upstream's host since `3c41eb6a` allocates and matches its own sign-ins and file imports under the same lock; the patch keeps one lock-scoped write that also checks the device binding, so upstream's `settle` stays replaced. Revisit when upstream enforces equivalent binding rules. |
 | `zcode-gift-units.patch` | Preserve the official gift unit, measured remaining amount and deadline. Remove when upstream keeps those fields and distinguishes a missing usage reading from zero. |
 | `zcode-account-limit.patch` | Preserve the established limit of two simultaneous accounts using the native package setting. Revisit when the official service publishes a supported account concurrency policy. |
 

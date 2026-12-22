@@ -248,6 +248,54 @@ test('WorkBuddy in-request renewal adopts same-account lock rotations, rejects s
   }
 }, 20_000)
 
+test('WorkBuddy renews nothing when the renewal lock fails before it is held, and goes on with the current access token', async () => {
+  // Upstream 0.2.81: a lock that fails before its function runs (magpie couldn't read the sign-in as
+  // saved now) is thrown on, not run without the lock, which spent a refresh token another host had
+  // just spent and saved (plugins#2156). The renewal counts as failed: the access token goes on.
+  const { WorkBuddyAuthPlugin } = await import(join(runtime, 'vendor/plugins/workbuddy/index.mjs'))
+  const realFetch = globalThis.fetch
+  const base = Date.now()
+  const unreadable = "plugin-auth.json can't be read (it doesn't parse); not renewed now, so no refresh token is spent twice"
+  const grant = {
+    type: 'oauth', uid: 'uid-unread', domain: 'www.workbuddy.cn', access: longJwt(base, 'unread'),
+    refresh: 'unread-refresh', expires: base + 2 * day, tokenObtainedAt: base,
+  }
+  const calls = [], logs = []
+  let sets = 0
+  globalThis.fetch = async (input, init = {}) => {
+    const { pathname } = new URL(String(input))
+    calls.push({ pathname, auth: new Headers(init.headers).get('authorization') })
+    if (pathname === '/v2/plugin/auth/token/refresh') {
+      return Response.json({ code: 0, data: { accessToken: longJwt(base, 'spent'), refreshToken: 'spent-refresh', expiresAt: base + 28 * day } })
+    }
+    if (pathname.startsWith('/billing/meter/')) return Response.json({ code: 0, data: {} })
+    throw Error('Unexpected path: ' + pathname)
+  }
+  try {
+    const hooks = await WorkBuddyAuthPlugin({
+      client: {
+        auth: {
+          set: async () => { sets++ },
+          lock: async () => { throw Error(unreadable) },
+        },
+        app: { log: async ({ body }) => { logs.push(body) } },
+      },
+    })
+    const result = await hooks.auth.usage(async () => structuredClone(grant))
+    expect(result.error ?? '').toBe('')
+    expect(sets).toBe(0)
+    expect(calls.length).toBeGreaterThan(0)
+    expect(calls.some(c => c.pathname === '/v2/plugin/auth/token/refresh')).toBe(false)
+    expect(calls.every(c => c.auth === 'Bearer ' + grant.access)).toBe(true)
+    expect(logs).toEqual([{
+      service: 'workbuddy', level: 'warn',
+      message: `renewing the WorkBuddy sign-in ahead of its end failed: ${unreadable}; its current access token is kept, and renewal is tried again after a wait`,
+    }])
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})
+
 test('WorkBuddy keeps renewing an account whose unsaved renewal moved its domain', async () => {
   const { _internal } = await import(join(runtime, 'vendor/plugins/workbuddy/index.mjs'))
   const site = _internal.SITES.workbuddy
