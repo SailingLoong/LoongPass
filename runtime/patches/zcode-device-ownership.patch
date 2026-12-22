@@ -1,6 +1,6 @@
 # Validate official device ownership inside the native credential transaction.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 3cd2fff..5d503bd 100644
+index f003b33..624c56c 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
 @@ -1434,10 +1434,23 @@ function changeAuth(change) {
@@ -285,7 +285,7 @@ index 3cd2fff..5d503bd 100644
  }
  
  // ---- renewing a sign-in ------------------------------------------------------
-@@ -4692,6 +4705,11 @@ async function checkinOf(provider, account, expectedScope) {
+@@ -4712,6 +4725,11 @@ async function checkinOf(provider, account, expectedScope) {
    if (!readAuth()[key]) throw new Error("not signed in")
    await fresh(provider, key)
    const p = await infoOf(provider, key)
@@ -297,7 +297,7 @@ index 3cd2fff..5d503bd 100644
    let r
    try {
      r = (await inScope(provider, key, () => a.checkin(async () => authCopy(key), JSON.parse(JSON.stringify(p)), { expectedScope }))) ?? {}
-@@ -5065,9 +5083,7 @@ const handlers = {
+@@ -5085,9 +5103,7 @@ const handlers = {
        await setAuth(p.key, p.auth)
        return { account: p.key }
      }

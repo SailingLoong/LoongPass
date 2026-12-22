@@ -1,6 +1,6 @@
 
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index 87ebdaa..1e0f3be 100644
+index 97f8feb..a857ebe 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
 @@ -661,6 +661,11 @@ function renew(site, a, save, client) {
@@ -15,7 +15,7 @@ index 87ebdaa..1e0f3be 100644
      if (stored?.type === "oauth" && stored.access && stored.refresh && stored.refresh !== a.refresh && !spentHere(stored.refresh)) return merged(a, stored)
      const done = renewed.get(key)
      if (done && Date.now() - done.at < KEEP_RENEWED_MS) return merged(a, done.next)
-@@ -795,12 +800,16 @@ function withUnsaved(site, client, a) {
+@@ -796,12 +801,16 @@ function withUnsaved(site, client, a) {
  // again through getAuth: now, or over the settle waits when survey is true
  // for a save still being written (plugins#1909). not are access tokens it
  // can't be: the request's first one and the one already tried. null when
@@ -34,7 +34,7 @@ index 87ebdaa..1e0f3be 100644
      if (now?.type === "oauth" && now.source !== "desktop" && now.access && !not.includes(now.access)) return now
    }
    return null
-@@ -827,7 +836,7 @@ async function fresh(site, client, a, getAuth) {
+@@ -828,7 +837,7 @@ async function fresh(site, client, a, getAuth) {
    // may have saved a newer sign-in since the refusal.
    const known = refusedSignIn(site, a)
    if (known) {
@@ -43,7 +43,7 @@ index 87ebdaa..1e0f3be 100644
      if (saved) return await fresh(site, client, saved, getAuth)
      throw Object.assign(new Error(`WorkBuddy token refresh: ${known}`), { signIn: "expired", known: true, why: known })
    }
-@@ -846,12 +855,13 @@ async function fresh(site, client, a, getAuth) {
+@@ -847,12 +856,13 @@ async function fresh(site, client, a, getAuth) {
      else aheadHeld.delete(key)
      return next
    } catch (e) {
@@ -58,7 +58,7 @@ index 87ebdaa..1e0f3be 100644
        if (saved) return await fresh(site, client, saved, getAuth)
        // it is marked (refusedOnce), so no wait asks the dead token again and
        // its next request is answered signed out unsent. A desktop sign-in is
-@@ -4146,7 +4156,9 @@ function readDesktop(site) {
+@@ -4147,7 +4157,9 @@ function readDesktop(site) {
    try {
      const f = JSON.parse(readFileSync(desktopFile(site), "utf8"))
      const t = f?.auth ?? {}
@@ -69,7 +69,7 @@ index 87ebdaa..1e0f3be 100644
      const now = Date.now()
      const acct = f.account
      return {
-@@ -4192,7 +4204,7 @@ function desktopSignIn(site) {
+@@ -4193,7 +4205,7 @@ function desktopSignIn(site) {
      async callback() {
        const d = readDesktop(site)
        if (!d) return { type: "failed", error: notDesktop(site) }
@@ -78,7 +78,7 @@ index 87ebdaa..1e0f3be 100644
      },
    }
  }
-@@ -4344,6 +4356,9 @@ async function importSignIns(site, texts) {
+@@ -4345,6 +4357,9 @@ async function importSignIns(site, texts) {
  // desktopHeld is what a desktop sign-in was renewed to here, by site and
  // account: kept in memory only, never written where the app keeps it.
  const desktopHeld = new Map()
@@ -88,7 +88,7 @@ index 87ebdaa..1e0f3be 100644
  
  // current is the sign-in a stored auth names, fresh: WorkBuddy desktop's,
  // read where it keeps it, or one kept here.
-@@ -4351,9 +4366,13 @@ async function current(site, client, auth, getAuth) {
+@@ -4352,9 +4367,13 @@ async function current(site, client, auth, getAuth) {
    if (auth?.source !== "desktop") return fresh(site, client, auth, getAuth)
    const d = readDesktop(site)
    if (!d) throw new Error(notDesktop(site))
@@ -103,7 +103,7 @@ index 87ebdaa..1e0f3be 100644
    desktopHeld.set(k, a)
    return a
  }
-@@ -4537,11 +4556,12 @@ function signInGone(e) {
+@@ -4538,11 +4557,12 @@ function signInGone(e) {
  // desktopSignIn).
  async function reissued(site, client, getAuth, a, began) {
    if (a.source === "desktop") {
@@ -118,7 +118,7 @@ index 87ebdaa..1e0f3be 100644
        return { a: d }
      }
      return { why: `${site.name} desktop's own sign-in is the one refused`, kind: "unknown" }
-@@ -4549,7 +4569,7 @@ async function reissued(site, client, getAuth, a, began) {
+@@ -4550,7 +4570,7 @@ async function reissued(site, client, getAuth, a, began) {
    // settle: WorkBuddy has just turned the refresh token away as spent, so a
    // save another process of magpie's is making of what it got is waited
    // for (SETTLE_MS) before the sign-in is taken as gone (plugins#1909)
@@ -127,7 +127,7 @@ index 87ebdaa..1e0f3be 100644
    const saved = await newer()
    if (saved) return { a: saved }
    if (!refreshable(a)) return { why: a.refresh ? "its refresh token has ended" : "there is no refresh token to renew it with", kind: "nothing to renew with" }
-@@ -4557,6 +4577,7 @@ async function reissued(site, client, getAuth, a, began) {
+@@ -4558,6 +4578,7 @@ async function reissued(site, client, getAuth, a, began) {
      const next = await renew(site, a, (n) => saveRenewed(site, client, n, a.refresh), client)
      return next.access !== a.access ? { a: next } : { why: "renewing it gave the same token", kind: "unknown" }
    } catch (e) {

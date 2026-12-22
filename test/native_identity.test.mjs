@@ -471,7 +471,12 @@ test('native host keeps overlapping independent code sign-ins apart, and release
     const abandoned = await start('pair');
     await rpc('cancelAuthorization', { session: abandoned.session });
     expect(await start('pair')).toMatchObject({ ok: true, instructions: 'released 1' });
-    await expect(rpc('callback', { session: abandoned.session, code: JSON.stringify({ type: 'success', uid: 'u3', access: 'three' }) })).rejects.toThrow('no such sign-in');
+    // The refusal is caught by hand: with Bun 1.4.5 on Windows, awaiting
+    // expect(promise).rejects on this request loses the reply that settles it
+    // (oven-sh/bun#45473), and the case waits until it times out.
+    const refusal = await rpc('callback', { session: abandoned.session, code: JSON.stringify({ type: 'success', uid: 'u3', access: 'three' }) }).then(() => null, error => error);
+    expect(refusal).toBeInstanceOf(Error);
+    expect(refusal.message).toBe('no such sign-in');
     expect(Object.keys(await saved())).toHaveLength(3);
   }, [{ provider: 'plain' }, { provider: 'pair', code: true }]);
 }, 10000);

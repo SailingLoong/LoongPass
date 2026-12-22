@@ -1,7 +1,7 @@
 # WorkBuddy CN browser OAuth uses the native host renewal lock and scheduling.
 # Protocol reference: iJetLi/dsh-providers-hub @ 77a0e87a368124c4b926c74d9060459efa7804d5
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 3228dcf..3cd2fff 100644
+index 9653b6a..f003b33 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
 @@ -4011,6 +4011,7 @@ async function apiKey({ provider, method, inputs, key, account, accountId, again
@@ -25,7 +25,7 @@ index 3228dcf..3cd2fff 100644
  
  // renewal is the renewal of the sign-in at key under way, started now if
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index 1f01549..987192f 100644
+index 21a8062..10671a8 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
 @@ -468,9 +468,10 @@ function moved(site, a, url) {
@@ -74,7 +74,7 @@ index 1f01549..987192f 100644
        renewed.set(key, { next, at: Date.now() })
        // saved only when WorkBuddy gave another token: a refresh that hands
        // back the same one changes nothing worth a save, and a save in a
-@@ -736,7 +755,7 @@ function merged(a, next) {
+@@ -737,7 +756,7 @@ function merged(a, next) {
    for (const k of TOKEN_FIELDS) if (k in next) out[k] = next[k]
    return out
  }
@@ -83,7 +83,7 @@ index 1f01549..987192f 100644
  
  // unsavedSignIns is the renewals whose save failed (saveRenewed), by site
  // and the refresh token each spent: while the store still holds that
-@@ -4091,7 +4110,7 @@ async function browserSignIn(site) {
+@@ -4092,7 +4111,7 @@ async function browserSignIn(site) {
          const q = encodeURIComponent(state.state)
          const token = await poll(site, `/v2/plugin/auth/token?state=${q}`, {}, [11217], deadline, signal, url.host)
          if (!token.accessToken) return { type: "failed", error: `${site.name} sent back no token` }
@@ -92,7 +92,7 @@ index 1f01549..987192f 100644
          const who = await poll(site, `/v2/plugin/login/account?state=${q}`, {
            Authorization: "Bearer " + a.access,
            "X-Domain": domainOf(site, a),
-@@ -4120,6 +4139,7 @@ function success(site, a, name) {
+@@ -4121,6 +4140,7 @@ function success(site, a, name) {
      domain: a.domain ?? "",
      ...(a.enterpriseId ? { enterpriseId: a.enterpriseId } : {}),
      ...(a.refreshExpiresAt ? { refreshExpiresAt: a.refreshExpiresAt } : {}),
@@ -100,7 +100,7 @@ index 1f01549..987192f 100644
      ...(a.tokenType ? { tokenType: a.tokenType } : {}),
    }
  }
-@@ -7455,6 +7475,7 @@ function makePlugin(site) {
+@@ -7456,6 +7476,7 @@ function makePlugin(site) {
        // doesn't call this. Desktop's sign-in has no expiry stored and is
        // renewed as before.
        refreshLead: LEAD_MS,

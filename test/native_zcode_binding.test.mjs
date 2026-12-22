@@ -334,7 +334,12 @@ test('a targeted reauthorization whose plugin answers for another provider saves
     const original = { type: 'oauth', uid: 'official-a', accountId: 'official-a', access: 'old', refresh: 'old', expires: 0, device };
     await rpc('import', { provider: 'synthetic', key, auth: original });
     const started = await rpc('authorize', { provider: 'synthetic', account: key, context: { expectedUid: 'official-a', device: nextDevice } });
-    await expect(rpc('callback', { session: started.session })).rejects.toThrow('the authorization provider changed');
+    // The refusal is caught by hand: with Bun 1.4.5 on Windows, awaiting
+    // expect(promise).rejects on this request loses the reply that settles it
+    // (oven-sh/bun#45473), and the case waits until it times out.
+    const refusal = await rpc('callback', { session: started.session }).then(() => null, error => error);
+    expect(refusal).toBeInstanceOf(Error);
+    expect(refusal.message).toBe('the authorization provider changed');
     expect(await saved()).toEqual({ [key]: original });
   }, 'synthetic', `async () => ({method:'auto', callback:async()=>({type:'success', provider:'elsewhere', access:'moved', refresh:'moved', expires:0, uid:'official-a'})})`);
 });

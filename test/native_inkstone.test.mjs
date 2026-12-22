@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { expect, setSystemTime, test } from 'bun:test';
 import { InkStoneAuthPlugin } from '../runtime/vendor/plugins/inkstone/index.mjs';
 import { createCatalog } from '../runtime/vendor/plugins/inkstone/lib/models.mjs';
 
@@ -143,5 +143,72 @@ test('the external Chromium switch adds nothing for an API key: one sign-in, no 
   } finally {
     globalThis.fetch=original;
     if (named === undefined) delete process.env.INKSTONE_BROWSER_CDP; else process.env.INKSTONE_BROWSER_CDP = named;
+  }
+});
+
+test('a key\'s models are free or rated as the console\'s public page prices them, read again after its ten minutes', async () => {
+  // InkStone 0.1.23 and 0.1.24 write no price in the plugin: a model is free, or has a rate (1000
+  // points = x1, to three significant digits), as the console's public models page prices it, not
+  // as any list of the plugin's does. The page is read again after its ten minutes while the key's
+  // own list is kept six hours, so a changed price reaches the list within minutes; nothing is free
+  // or rated before a read, and a failed read keeps the prices last read. Each later read is eleven
+  // minutes on, past the page's ten: the mocked clock goes on from where it is set.
+  const original = globalThis.fetch;
+  const minute = 60_000;
+  const glm = 'glm-5.3', s2 = 'intern-s2';
+  let page = null, pages = 0, lists = 0;
+  const priced = (free, paid) => ({data:{models:[
+    {id:glm, input_uncached_price:free[0], output_price:free[1]},
+    {id:s2, input_uncached_price:paid[0], output_price:paid[1]},
+    {id:decider, input_uncached_price:80, output_price:160},
+  ]}});
+  try {
+    globalThis.fetch = async url => {
+      if (url === base + '/models') {
+        lists++;
+        return Response.json({data:[{id:glm, input_modalities:[{type:'text'}]},
+          {id:s2, input_modalities:[{type:'text'},{type:'image'}]},{id:decider}]});
+      }
+      if (new URL(url).pathname.endsWith('/public/models')) {
+        pages++;
+        return page ? Response.json(page()) : new Response('', {status:503});
+      }
+      throw Error('unexpected network request');
+    };
+    const plugin = await InkStoneAuthPlugin();
+    const entry = {...await plugin.auth.methods[0].authorize({apiKey:key}), type:'api'};
+    const prices = async () => {
+      const models = await plugin.provider.models({}, {auth:entry});
+      expect(Object.keys(models)).toEqual([glm, s2, decider]);
+      return Object.fromEntries(Object.entries(models).map(([id, m]) => [id, {free:m.free, rate:m.rate}]));
+    };
+    // While the page can't be read, no model says free or rated: a failed read keeps no prices.
+    expect(await prices()).toEqual({[glm]:{}, [s2]:{}, [decider]:{}});
+    // The page answers: its prices are taken at the next read.
+    page = () => priced([0, 0], [4000, 8000]);
+    expect(await prices()).toEqual({[glm]:{free:true}, [s2]:{rate:4}, [decider]:{rate:0.08}});
+    const read = [pages, lists];
+    // The page changes its prices: within its ten minutes the list keeps the ones last read.
+    page = () => priced([2000, 5000], [0, 0]);
+    expect(await prices()).toEqual({[glm]:{free:true}, [s2]:{rate:4}, [decider]:{rate:0.08}});
+    expect([pages, lists]).toEqual(read);
+    // Past the page's ten minutes it is read again, and the list says the new prices; the key's own
+    // list isn't read again.
+    setSystemTime(new Date(Date.now() + 11 * minute));
+    expect(await prices()).toEqual({[glm]:{rate:2}, [s2]:{free:true}, [decider]:{rate:0.08}});
+    expect([pages, lists]).toEqual([read[0] + 1, read[1]]);
+    // A page that can't be read then keeps the prices last read.
+    setSystemTime(new Date(Date.now() + 11 * minute));
+    page = null;
+    expect(await prices()).toEqual({[glm]:{rate:2}, [s2]:{free:true}, [decider]:{rate:0.08}});
+    expect([pages, lists]).toEqual([read[0] + 2, read[1]]);
+    // A record without both prices is neither free nor rated.
+    setSystemTime(new Date(Date.now() + 11 * minute));
+    page = () => ({data:{models:[{id:glm, input_uncached_price:''}, {id:s2, output_price:0}]}});
+    expect(await prices()).toEqual({[glm]:{}, [s2]:{}, [decider]:{}});
+    expect([pages, lists]).toEqual([read[0] + 3, read[1]]);
+  } finally {
+    setSystemTime();
+    globalThis.fetch = original;
   }
 });

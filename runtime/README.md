@@ -57,6 +57,40 @@ for a minute, and when that read fails for a moment it keeps the last
 list it read for that account, for up to a day; a window's figures are
 the meter's either way. The list is kept in memory only.
 
+The pinned host, since Magpie `be52fb84a9`, starts a renewal under
+`auth.lock`, its own or a plugin's, only from `plugin-auth.json` as it is
+saved at that moment, never from its last good read or
+`plugin-auth.json.bak`: either can hold a refresh token another host
+spent since. A file that can't be read renews nothing: `auth.lock` runs
+nothing and throws, the host's own renewal keeps the sign-in and logs
+one warning, and an ask within half a minute of that failure is not
+tried again (`keepSignedIn` answers `waiting`). It adds no file and no
+read beyond the sign-in file itself. Since the same upstream change,
+the pinned WorkBuddy (`0.2.81`) and MiniMax (`0.2.26`) plugins renew
+nothing when that lock fails before it is held: WorkBuddy goes on with
+its current access token and tries again later; a MiniMax token still
+within its life goes on, and one past its end fails the request with
+the sign-in kept.
+
+The pinned TRAE plugin, since `0.2.83`, asks a Trae CN personal account's
+chat of Trae CN's agent task (`/api/agent/v3/create_agent_task` on the
+billing host, `agentv3.mjs`) when `llm_utils_chat` answers the account
+4011, and asks it first for an hour after the task has answered. The
+task carries the account's own token and chat device and the
+conversation as one prompt, sealed with a key that is Trae's own
+client's; it reads nothing of this computer and writes nothing. An
+enterprise seat, a Trae Global account and a turn carrying an image are
+not asked of it. The task's refusal of a request goes out as Trae's
+answer, in Trae's words and with Trae's status, not as the chat's 4011.
+
+The pinned InkStone plugin, since `0.1.23`, writes no price: a model's
+`free` and `rate` come from the console's public models page, which is
+read again every ten minutes, and a read that fails keeps the prices
+last read. Before any read nothing is marked free or rated. LoongPass
+reads those two fields as it does for every channel: a free model is
+left out of a plan's quota total and of the models a credit batch may
+be spent on.
+
 A native model hook can report plan-restricted IDs and display names alongside its callable list. The TRAE adapter derives both from the same authenticated catalog and plan read. The host sends the restrictions to the desktop account snapshot separately, so only eligible models enter native routing or client discovery.
 
 The external `bridge/` is a native Magpie plugin. Each local account grant exposes

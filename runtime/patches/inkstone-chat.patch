@@ -1,13 +1,13 @@
 diff --git a/runtime/vendor/plugins/inkstone/index.mjs b/runtime/vendor/plugins/inkstone/index.mjs
-index bff9c6a..ffa829a 100644
+index b57dabe..c0d8abc 100644
 --- a/runtime/vendor/plugins/inkstone/index.mjs
 +++ b/runtime/vendor/plugins/inkstone/index.mjs
 @@ -27,7 +27,7 @@ import {
    usersValidate,
    freeGrant,
  } from "./lib/protocol.mjs"
--import { DECISION_MODEL_ID, bootModels, createCatalog, decisionModel, liveRowsOf, publicRowsOf } from "./lib/models.mjs"
-+import { DECISION_MODEL_ID, createCatalog, decisionModel, liveRowsOf, publicRowsOf } from "./lib/models.mjs"
+-import { DECISION_MODEL_ID, bootModels, createCatalog, decisionModel, liveRowsOf, mergeModel, publicRowsOf } from "./lib/models.mjs"
++import { DECISION_MODEL_ID, createCatalog, decisionModel, liveRowsOf, mergeModel, publicRowsOf } from "./lib/models.mjs"
  import { systemOneFetch } from "./lib/decision.mjs"
  import { cardOf } from "./lib/quota.mjs"
  import { ensureKey, pruneKeys } from "./lib/keys.mjs"
@@ -124,7 +124,7 @@ index bff9c6a..ffa829a 100644
          const key = apiKeyOf(auth)
          if (!key) return {}
          try {
-@@ -647,10 +624,10 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {})
+@@ -654,10 +631,10 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {})
          } catch (e) {
            // A refused key calls nothing; a failed read keeps the known set.
            if (e?.refused || e?.status === 401 || e?.status === 403) return {}
@@ -137,7 +137,7 @@ index bff9c6a..ffa829a 100644
          }
        },
      },
-@@ -766,12 +743,12 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {})
+@@ -773,12 +750,12 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {})
          },
          {
            type: "api",
@@ -152,7 +152,7 @@ index bff9c6a..ffa829a 100644
                placeholder: "sk-...",
                validate: (v) => (normalizeApiKey(v) ? undefined : "API key is required"),
              },
-@@ -780,10 +757,10 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {})
+@@ -787,10 +764,10 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {})
              const key = normalizeApiKey(inputs?.apiKey)
              if (!key) return { type: "failed", error: "API key is required" }
              try {
@@ -167,7 +167,7 @@ index bff9c6a..ffa829a 100644
              }
              return {
                type: "success",
-@@ -869,7 +846,7 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {})
+@@ -876,7 +853,7 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {})
          const auth = await getAuth()
          const key = apiKeyOf(auth)
          if (!key) return {}
@@ -176,7 +176,7 @@ index bff9c6a..ffa829a 100644
        },
  
        /**
-@@ -907,10 +884,18 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {})
+@@ -914,10 +891,18 @@ export async function InkStoneAuthPlugin({ client, magpie } = {}, options = {})
        async usage(getAuth) {
          const auth = await getAuth()
          if (!auth) return { error: "not signed in" }
@@ -195,7 +195,7 @@ index bff9c6a..ffa829a 100644
  }
  
  /** Tests point ENDPOINTS at a local fake and replace the browser. */
-@@ -920,4 +905,3 @@ export const _internal = {
+@@ -927,4 +912,3 @@ export const _internal = {
    NPM,
    browserName,
  }
@@ -213,10 +213,10 @@ index 7962013..01a8635 100644
        body: systemOneBody(text),
        signal: init.signal ?? (isRequest ? input.signal : undefined),
 diff --git a/runtime/vendor/plugins/inkstone/lib/models.mjs b/runtime/vendor/plugins/inkstone/lib/models.mjs
-index fee3f9e..bd87645 100644
+index f42d4bd..602dad2 100644
 --- a/runtime/vendor/plugins/inkstone/lib/models.mjs
 +++ b/runtime/vendor/plugins/inkstone/lib/models.mjs
-@@ -88,12 +88,13 @@ export function publicRowsOf(payload) {
+@@ -97,12 +97,13 @@ export function publicRowsOf(payload) {
  export function normalizeLive(row) {
    if (!row || typeof row !== "object") return null
    const id = text(row.id) ?? text(row.model_id)
@@ -231,7 +231,7 @@ index fee3f9e..bd87645 100644
      features: list(row.supported_features ?? row.supportedFeatures) ?? [],
    }
  }
-@@ -227,6 +228,10 @@ export function createCatalog({ fetchLive, fetchMeta, refreshMs = 6 * 3600_000,
+@@ -241,6 +242,10 @@ export function createCatalog({ fetchLive, fetchMeta, refreshMs = 6 * 3600_000,
    }
  
    return {
@@ -242,7 +242,7 @@ index fee3f9e..bd87645 100644
      /** 最近一次成功的公共元数据（没有则 null）；boot 兜底用。 */
      async meta() {
        return meta()
-@@ -254,10 +259,15 @@ export function createCatalog({ fetchLive, fetchMeta, refreshMs = 6 * 3600_000,
+@@ -268,10 +273,15 @@ export function createCatalog({ fetchLive, fetchMeta, refreshMs = 6 * 3600_000,
              b.rawAt = Date.now()
              b.emptyAt = 0
            } else {
