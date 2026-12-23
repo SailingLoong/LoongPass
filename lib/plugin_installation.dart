@@ -6,9 +6,10 @@ import 'package:crypto/crypto.dart';
 /// Immutable installation of the application's bundled, pinned source tree.
 /// No package manager or upstream checkout is consulted at application startup.
 class PluginInstallation {
-  PluginInstallation._(this.codePath, this.manifest);
+  PluginInstallation._(this.codePath, this.manifest, this._bridgeFiles);
   final String codePath;
   final Map<String, dynamic> manifest;
+  final List<String> _bridgeFiles;
   String get hostPath => '$codePath/vendor/magpie/host.js';
   String get launcherPath => '$codePath/launcher.mjs';
   String get bridgePath => '${Directory(codePath).parent.parent.path}/bridge';
@@ -18,7 +19,7 @@ class PluginInstallation {
   Future<void> publishBridge() async {
     final directory = Directory(bridgePath);
     await directory.create(recursive: true);
-    for (final name in ['routing.mjs', 'index.mjs', 'package.json']) {
+    for (final name in _bridgeFiles) {
       final bytes = await File('$codePath/bridge/$name').readAsBytes();
       final target = File('$bridgePath/$name');
       if (await target.exists() &&
@@ -56,9 +57,14 @@ class PluginInstallation {
       }
       files[path] = bytes;
     }
+    // Publish in manifest order so the entry points are ready before package.json.
+    final bridgeFiles = <String>[];
     for (final file in manifest['localFiles'] as List) {
       final path = _path(file);
       files[path] = await readAsset('runtime/$path');
+      if (path.startsWith('bridge/')) {
+        bridgeFiles.add(path.substring('bridge/'.length));
+      }
     }
     final digest = sha256
         .convert(
@@ -94,7 +100,7 @@ class PluginInstallation {
         if (await stage.exists()) await stage.delete(recursive: true);
       }
     }
-    return PluginInstallation._(destination.path, manifest);
+    return PluginInstallation._(destination.path, manifest, bridgeFiles);
   }
 
   static String _path(Object? value) {
