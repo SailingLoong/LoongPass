@@ -1,8 +1,8 @@
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index f625567..72369e1 100644
+index c1a51b1..5b5d319 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -3790,7 +3790,9 @@ async function authorize({ provider, method, inputs, account, again, proxy, cont
+@@ -3817,7 +3817,9 @@ async function authorize({ provider, method, inputs, account, again, proxy, cont
    // opened (not OpenCode's) is a page the plugin's own CLI opened already:
    // Grok Build's `grok login` opens it on macOS and Windows, and magpie's
    // opening it too showed it twice (andyfmyth on X)
@@ -65,7 +65,7 @@ index 077fc6c..db386ab 100644
                    }
                  },
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index 7e35a0b..fae50bf 100644
+index 2949c61..8e99f12 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
 @@ -486,7 +486,7 @@ function accountOf(info) {
@@ -78,7 +78,7 @@ index 7e35a0b..fae50bf 100644
  const LEAD_MS = 10 * 60 * 1000 // and this close, magpie renews it ahead of time (auth.refresh)
  // REFRESH_LEAD_MS: a sign-in whose refresh token is this close to its own end
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index 402fae4..ab403fa 100644
+index 98400d2..2fadf83 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
 @@ -18,7 +18,7 @@ import { createGunzip, gzipSync } from "node:zlib"

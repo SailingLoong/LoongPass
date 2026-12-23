@@ -1,10 +1,10 @@
 # Compose native model and tool response transforms.
 # Source: https://github.com/magpie-community/plugins @ 836f2e4e4cd899318c422d67cc1b2b30baaf1e06
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
-index d602513..1e51f60 100644
+index f91685d..27d12fd 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
-@@ -4314,8 +4314,8 @@ export async function ZCodeAuthPlugin({ client, magpie } = {}, options = {}) {
+@@ -4321,8 +4321,8 @@ export async function ZCodeAuthPlugin({ client, magpie } = {}, options = {}) {
              let giftName = ""
              let asked = ""
              let renamed = false

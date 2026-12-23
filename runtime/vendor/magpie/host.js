@@ -1314,6 +1314,8 @@ function readAuth() {
 // change.
 function authCopy(key) {
   const all = readAuth()
+  const s = scope.getStore()
+  if (s && s.key === key) s.signIns = signInsOf(key) // what it saves next is of this one
   const v = key === undefined ? all : all[key]
   return v === undefined ? undefined : structuredClone(v)
 }
@@ -1508,6 +1510,15 @@ function changeAuth(change) {
   return run
 }
 
+// signIns counts the sign-ins this host saved at each account's key: one
+// made while a hook runs is newer than the one the hook read, and stays
+// when the hook saves the token it renewed from the old one (auth.set).
+// Told by counting, not by comparing tokens: two hooks of one account
+// that both renew go on saving over each other, the last one kept.
+const signIns = new Map()
+const signInsOf = (key) => signIns.get(key) ?? 0
+const signedIn = (key) => signIns.set(key, signInsOf(key) + 1)
+
 function checkDeviceBinding(all, key, binding, next) {
   for (const other of accountsOf(all, providerOf(key))) {
     if (other === key) continue
@@ -1547,6 +1558,7 @@ async function setAuth(key, info, { expected, add = false, dedup = false, again 
       }
     }
     all[key] = info
+    signedIn(key)
   })
   if (removed) {
     forgetAccount(removed)
@@ -1610,8 +1622,10 @@ function freshKey(provider, all = readAuth()) {
 
 // inScope runs fn for provider's account key. had is whether the account
 // was signed in as fn began: a hook's auth.set for one signed out while it
-// ran (a models list spending a rotating token) doesn't sign it in again.
-// A sign-in's steps (signIn) save whatever they are given.
+// ran (a models list spending a rotating token) doesn't sign it in again,
+// and one for an account signed in to again since the hook read it doesn't
+// go over the new sign-in (signIns). A sign-in's steps (signIn) save
+// whatever they are given.
 function inScope(provider, key, fn, signIn = false) {
   let had = false
   if (!signIn) {
@@ -1619,7 +1633,7 @@ function inScope(provider, key, fn, signIn = false) {
       had = key in readAuth()
     } catch {}
   }
-  return scope.run({ provider, key, had }, fn)
+  return scope.run({ provider, key, had, signIns: signInsOf(key) }, fn)
 }
 // opens.js names the plugin whose program it refused by this
 globalThis[Symbol.for("magpie.spawnedBy")] = () => scope.getStore()?.provider ?? ""
@@ -1730,8 +1744,9 @@ function makeClient() {
           let kept
           try {
             kept = await changeAuth((all) => {
-              // signed out while the hook ran: it stays signed out
-              if (had && !(key in all)) return false
+              // signed out while the hook ran: it stays signed out; and
+              // signed in to again, it keeps the new sign-in
+              if (had && (!(key in all) || signInsOf(key) !== s.signIns)) return false
               if (JSON.stringify(all[key]) === JSON.stringify(body)) return false
               again = key in all
               all[key] = body
@@ -1962,7 +1977,7 @@ async function loadPlugins(list) {
       continue
     }
     for (const x of r.got) hooks.push(x)
-    if (r.gateway) gatewayHooks.push({ spec: p.spec, options: p.options ?? {}, onRequest: r.gateway.onRequest,
+    if (r.gateway) gatewayHooks.push({ spec: p.spec, options: p.options ?? {}, declared: declaredOptions(p.target), onRequest: r.gateway.onRequest,
       onResponse: r.gateway.onResponse, onSignIn: r.gateway.onSignIn,
       state: { calls: 0, failures: 0, totalMillis: 0, lastOutcome: "idle", lastBytes: 0 } })
     if (!isPi) loaded.push({ spec: p.spec })
@@ -2026,9 +2041,21 @@ const GATEWAY_RUN_LIMIT = 128
 const GATEWAY_RUN_TTL = 15 * 60 * 1000
 // A hook's own timeout: gatewayTimeoutMs, an integer clamped to 100–30000
 // ms (a slow deep recall may take 20s, #5890), or 1000 when it isn't one.
+// The user's saved value wins; with none, the package's own
+// magpie.options.gatewayTimeoutMs, which its options editor shows and its
+// code assumes (Hindsight's 5000 was cut at 1000, plugins#2864).
 // Keep gatewayTimeout in gateway.go the same.
 const GATEWAY_HOOK_LEAST = 100, GATEWAY_HOOK_MOST = 30000
-const gatewayTimeout = (h) => Number.isInteger(h.options.gatewayTimeoutMs) ? Math.min(GATEWAY_HOOK_MOST, Math.max(GATEWAY_HOOK_LEAST, h.options.gatewayTimeoutMs)) : 1000
+const gatewayTimeout = (h) => {
+  const ms = Number.isInteger(h.options.gatewayTimeoutMs) ? h.options.gatewayTimeoutMs : h.declared?.gatewayTimeoutMs
+  return Number.isInteger(ms) ? Math.min(GATEWAY_HOOK_MOST, Math.max(GATEWAY_HOOK_LEAST, ms)) : 1000
+}
+// declaredOptions is a package's magpie.options: what it suggests before
+// the user saves any. A lone hook file has none.
+function declaredOptions(target) {
+  const o = readJSON(path.join(target, "package.json"))?.magpie?.options
+  return o && typeof o === "object" && !Array.isArray(o) ? o : {}
+}
 // The chain's budget: the hooks' timeouts summed within 2–10s, as before,
 // or the longest one's own timeout when that is longer, so a hook given
 // more than 10s gets it (at most 30s). gatewayBudget in gateway.go mirrors it.
@@ -4501,7 +4528,8 @@ async function load({ provider, account, proxy }) {
 //       account may spend),
 //     windows?: [{ name, used (percent, 0–100; left out: the plugin didn't
 //       say, which is no share and not 0%), resetsAt? (ISO or ms),
-//       resetSecs?, display?, amount? / limit? / unit? (the window's own
+//       startsAt? (ISO or ms: when the window began, for the mark of the
+//       time gone by on its meter), resetSecs?, display?, amount? / limit? / unit? (the window's own
 //       count, when it counts in amounts: amount of limit used, in unit,
 //       "credits"), span? (seconds the window runs), model? (a
 //       word in the ids of the only models it counts), models? / notModels?
@@ -4624,6 +4652,7 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
       ...(["account", "shared"].includes(w?.walletScope ?? u.walletScope) ? { walletScope: w?.walletScope ?? u.walletScope } : {}),
       used: w?.used == null ? null : Math.max(0, num(w?.used)), // past 100 when overspent; null: not said
       resetsAt: when(w?.resetsAt),
+      startsAt: when(w?.startsAt),
       resetSecs: Math.max(0, Math.round(num(w?.resetSecs))),
       display: text(w?.display),
       amount: quantity(w?.amount),

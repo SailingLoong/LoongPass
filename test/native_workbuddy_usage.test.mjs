@@ -192,3 +192,33 @@ test('WorkBuddy keeps an enterprise credit window\'s free-model exclusions throu
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+// WorkBuddy 0.2.84 (magpie-plugins#2877): WorkBuddy AI's window for deepseek-v4.1-flash, which its
+// credit meter doesn't show, is about 50M tokens a day since 2026-12-15, half of October's 1e8. Four
+// Free accounts were refused in 26 windows at 48,704,640 to 50,457,810 tokens. The window counts in +
+// cache_read + out; the card's figures are absolute.
+test('WorkBuddy AI\'s free-model window is counted against the 50M tokens accounts are refused at', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'loongpass-workbuddy-ai-cap-'));
+  try {
+    const runtime = process.env.LOONGPASS_USAGE_RUNTIME ?? resolve('runtime');
+    await cp(join(runtime, 'vendor/plugins/workbuddy'), join(directory, 'workbuddy'), { recursive: true });
+    const { _internal: { freeWindowOf, FREE_WINDOW_AI } } = await import(pathToFileURL(join(directory, 'workbuddy/index.mjs')).href);
+    expect(FREE_WINDOW_AI).toMatchObject({ provider: 'workbuddy-ai', model: 'deepseek-v4.1-flash', cap: 50_000_000, short: '~50M', unit: '' });
+    const account = 'me@example.invalid', now = Date.parse('2026-12-22T16:53:54+08:00');
+    const row = (inTokens, cacheRead, out) => ({ provider: 'workbuddy-ai', providerAccount: account, model: 'deepseek-v4.1-flash',
+      t: '2026-12-22T14:20:08+08:00', status: 200, in: inTokens, cache_read: cacheRead, out });
+    const window = (...rows) => freeWindowOf(rows, account, now);
+    const shape = { name: 'deepseek-v4.1-flash tokens (est.)', limit: 50_000_000, unit: '', resetsAt: '2026-12-23T06:20:08.000Z', span: 86400,
+      models: ['deepseek-v4.1-flash', 'deepseek-v4.1-flash-sg'], aside: true };
+    // 1,000,000 in, 3,600,000 cache read and 3,000,000 out: 7,600,000 tokens, 15.2% of 50,000,000
+    expect(await window(row(1_000_000, 3_600_000, 3_000_000))).toEqual({ ...shape, amount: 7_600_000, used: 15.2, display: '7.6M / ~50M' });
+    // the smallest, the first and the largest of what the four accounts had spent when refused:
+    // 100 × tokens / 50,000,000 each, and a sum over the cap is still only the sum, shown full
+    expect(await window(row(1_000_000, 37_704_640, 10_000_000))).toEqual({ ...shape, amount: 48_704_640, used: 97.40928, display: '48.7M / ~50M' });
+    expect(await window(row(1_000_000, 48_311_179, 0))).toEqual({ ...shape, amount: 49_311_179, used: 98.622358, display: '49.3M / ~50M' });
+    expect(await window(row(1_000_000, 49_457_810, 0))).toEqual({ ...shape, amount: 50_457_810, used: 100, display: '50.5M / ~50M' });
+    expect(await window(row(47_701_367, 0, 0))).toEqual({ ...shape, amount: 47_701_367, used: 95.402734, display: '47.7M / ~50M' });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

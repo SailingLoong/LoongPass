@@ -28,7 +28,7 @@ async function desktop(scenario = {}) {
       const initial = {uid: 'official-a', domain: 'www.workbuddy.cn', token: 'synthetic-a', expires: 4102444800000, ...scenario.initial};
       const save = a => writeFileSync(join(dir, 'workbuddy-desktop.info'), JSON.stringify({
         account: {uid: a.uid, nickname: 'Synthetic desktop'},
-        auth: {domain: a.domain, accessToken: a.token, refreshToken: '', expiresAt: a.expires},
+        auth: {domain: a.domain, accessToken: a.token, refreshToken: '', expiresAt: a.expires, ...scenario.file},
       }));
       save(initial);
       globalThis.fetch = async (input, init = {}) => {
@@ -40,6 +40,7 @@ async function desktop(scenario = {}) {
           if (scenario.slot) Object.assign(saved, scenario.slot);
           return Response.json({code: 401, message: 'synthetic refused'}, {status: 401, headers: {'www-authenticate': 'Bearer error="invalid_token"'}});
         }
+        if (url.pathname === '/v2/plugin/auth/token/refresh') return Response.json({code: 0, data: {accessToken: 'synthetic-renewed', expiresIn: 3600}});
         if (url.pathname === '/v1/messages') return Response.json({type: 'message', content: [{type: 'text', text: 'ok'}], stop_reason: 'end_turn'});
         if (url.pathname === '/v2/billing/meter/checkin-activity-status') return Response.json({code: 0, data: {active: true, today_checked_in: false}});
         if (url.pathname.startsWith('/billing/meter/')) return Response.json({code: 0, data: {}});
@@ -121,6 +122,25 @@ test('same desktop identity reads its newly rotated token and still serves infer
   expect(read.error).toBeUndefined()
   expect(read.result.status).toBe(200)
   expect(read.calls.map(c => c.token)).toEqual(['Bearer synthetic-rotated'])
+})
+
+// WorkBuddy 0.2.84 (magpie-plugins#2879): a sign-in file's times can be in seconds, as some files
+// and the tools that copy them have them. Read as milliseconds they were 1970: the desktop's token
+// was renewed at once, spending its refresh token. A number under 1e11 is seconds now.
+const inSeconds = Math.floor(Date.now() / 1000)
+test('a desktop sign-in whose token end is written in seconds is used while it lasts, not renewed at once', async () => {
+  const read = await desktop({ file: { refreshToken: 'synthetic-refresh', expiresAt: inSeconds + 30 * 86400, refreshExpiresAt: (inSeconds + 45 * 86400) * 1000 } })
+  expect(read.error).toBeUndefined()
+  expect(read.result.status).toBe(200)
+  // the token as the app wrote it; its refresh token isn't spent
+  expect(read.calls).toMatchObject([{ path: '/v1/messages', token: 'Bearer synthetic-a' }])
+})
+
+test('a desktop sign-in whose token has ended, written in seconds, is still renewed', async () => {
+  const read = await desktop({ file: { refreshToken: 'synthetic-refresh', expiresAt: inSeconds - 60, refreshExpiresAt: (inSeconds + 45 * 86400) * 1000 } })
+  expect(read.error).toBeUndefined()
+  expect(read.result.status).toBe(200)
+  expect(read.calls).toMatchObject([{ path: '/v2/plugin/auth/token/refresh' }, { path: '/v1/messages', token: 'Bearer synthetic-renewed' }])
 })
 
 for (const operation of ['fetch', 'usage']) {

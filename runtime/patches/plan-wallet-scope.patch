@@ -1,9 +1,9 @@
 # Carry observed plan names and wallet scope from native usage into LoongPass.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 624c56c..e11b7b4 100644
+index 522a44a..bb494d5 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -4566,6 +4566,8 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
+@@ -4594,6 +4594,8 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
          : null,
      windows: (Array.isArray(u.windows) ? u.windows : []).map((w) => ({
        name: text(w?.name),
@@ -11,12 +11,12 @@ index 624c56c..e11b7b4 100644
 +      ...(["account", "shared"].includes(w?.walletScope ?? u.walletScope) ? { walletScope: w?.walletScope ?? u.walletScope } : {}),
        used: w?.used == null ? null : Math.max(0, num(w?.used)), // past 100 when overspent; null: not said
        resetsAt: when(w?.resetsAt),
-       resetSecs: Math.max(0, Math.round(num(w?.resetSecs))),
+       startsAt: when(w?.startsAt),
 diff --git a/runtime/vendor/plugins/loomy/index.mjs b/runtime/vendor/plugins/loomy/index.mjs
-index 1120cb0..ef6cbda 100644
+index 963d0ef..340727f 100644
 --- a/runtime/vendor/plugins/loomy/index.mjs
 +++ b/runtime/vendor/plugins/loomy/index.mjs
-@@ -1457,7 +1457,7 @@ export async function LoomyAuthPlugin({ client } = {}) {
+@@ -1437,7 +1437,7 @@ export async function LoomyAuthPlugin({ client } = {}) {
            // no `signIn` on a clean read: that absence is how magpie takes an
            // expired mark back off the account (Loomy has no renewal, so a
            // "kept" here would leave a transient 401's lapse on forever)
@@ -26,10 +26,10 @@ index 1120cb0..ef6cbda 100644
            if (e?.signIn === "expired") return { error: lapsedText(a, e.message), signIn: "expired" }
            return { error: String(e?.message ?? e), signIn: "kept" }
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index 10671a8..cbf6572 100644
+index 269f0c7..15fbb60 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -7927,7 +7927,7 @@ function makePlugin(site) {
+@@ -7953,7 +7953,7 @@ function makePlugin(site) {
                if (w) out.windows.push(w)
              }
            }
