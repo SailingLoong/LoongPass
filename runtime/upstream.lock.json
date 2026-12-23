@@ -2,9 +2,10 @@
   "schema": 1,
   "localFiles": [
     "launcher.mjs",
-    "bridge/package.json",
-    "bridge/index.mjs",
     "bridge/routing.mjs",
+    "bridge/index.mjs",
+    "bridge/README.md",
+    "bridge/package.json",
     "patches/plugin-identity.patch",
     "patches/usage-precision.patch",
     "patches/host-usage.patch",

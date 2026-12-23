@@ -1,11 +1,40 @@
-import 'dart:io';
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/plugin_installation.dart';
+import 'temp_directory.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('publishes and restores the local Magpie README', () async {
+    final root = await createTestTempDir('loongpass-bridge-');
+    final installation = await PluginInstallation.prepare(
+      root.path,
+      (path) async => Uint8List.sublistView(await rootBundle.load(path)),
+    );
+    final bridge = installation.bridgePath;
+    final readme = File('$bridge/README.md');
+    final unlisted = File('${installation.codePath}/bridge/unlisted.txt');
+    await unlisted.writeAsString('extra');
+
+    await installation.publishBridge();
+    expect(await File('$bridge/package.json').exists(), isTrue);
+    expect(await File('$bridge/unlisted.txt').exists(), isFalse);
+    expect(await File('$bridge/launcher.mjs').exists(), isFalse);
+    expect(await readme.exists(), isTrue);
+    final bundled = await rootBundle.loadString('runtime/bridge/README.md');
+    expect(bundled.trim(), isNotEmpty);
+    expect(await readme.readAsString(), bundled);
+
+    await readme.delete();
+    await installation.publishBridge();
+    expect(await readme.readAsString(), bundled);
+  });
+
   test('installs the complete pinned packages and refuses a modified source', () async {
     final root = await Directory.systemTemp.createTemp('loongpass-install-');
     try {
