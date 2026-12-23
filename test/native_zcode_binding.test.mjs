@@ -3,6 +3,7 @@
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -210,7 +211,9 @@ test('reward context names the hold ZCode put on a suspended account, and only i
 });
 
 // reauthorize, when given, replaces the plugin's reauthorize hook, as a function expression.
-async function host(run, provider = 'synthetic', reauthorize) {
+// authHooks, when given, is text added to the fixture's auth object for the scratch directory: the
+// fixture is made with `client`, the hooks' own.
+async function host(run, provider = 'synthetic', reauthorize, authHooks = () => '') {
   const directory = await mkdtemp(join(temporary, 'host-'));
   const fixture = join(directory, 'fixture.mjs');
   const hook = reauthorize ?? `async (getAuth, context) => {
@@ -218,7 +221,8 @@ async function host(run, provider = 'synthetic', reauthorize) {
       if (context.expectedUid !== auth.uid) throw new Error('identity mismatch');
       return {method:'auto', callback:async()=>({...auth,type:'success',device:context.device??auth.device})};
     }`;
-  await writeFile(fixture, `export const Synthetic = async () => ({
+  await writeFile(fixture, `import {existsSync} from 'node:fs'; import {writeFile} from 'node:fs/promises';
+export const Synthetic = async ({client} = {}) => ({
     config: async c => { c.provider = { synthetic: { name: 'Synthetic', models: {} } }; },
     auth: { provider: 'synthetic', methods: [{ type: 'oauth', label: 'New', authorize: async inputs => {
       if (inputs !== undefined) throw new Error('no-prompt behavior changed');
@@ -226,6 +230,7 @@ async function host(run, provider = 'synthetic', reauthorize) {
     }}],
     rewardContext: async getAuth => ({ deviceMid: (await getAuth()).device }),
     reauthorize: ${hook},
+    ${authHooks(directory)}
   }});`);
   const entry = join(directory, 'entry.mjs');
   await writeFile(entry, `globalThis.fetch = async()=>{throw new Error('Network forbidden')}; await import(${JSON.stringify(pathToFileURL(join(runtime, 'vendor/magpie/host.js')).href)});`);
@@ -251,7 +256,7 @@ async function host(run, provider = 'synthetic', reauthorize) {
   try {
     const target = provider === 'zcode' ? join(temporary, 'zcode/index.mjs') : fixture;
     await rpc('init', { directory, authPath, plugins: [{ spec: provider, target }] });
-    await run({ rpc, saved: async () => JSON.parse(await readFile(authPath, 'utf8')) });
+    await run({ rpc, directory, saved: async () => JSON.parse(await readFile(authPath, 'utf8')) });
   } finally {
     child.stdin.end();
     const kill = setTimeout(() => child.kill(), 1000);
@@ -342,4 +347,89 @@ test('a targeted reauthorization whose plugin answers for another provider saves
     expect(refusal.message).toBe('the authorization provider changed');
     expect(await saved()).toEqual({ [key]: original });
   }, 'synthetic', `async () => ({method:'auto', callback:async()=>({type:'success', provider:'elsewhere', access:'moved', refresh:'moved', expires:0, uid:'official-a'})})`);
+});
+
+// The pinned host, since Magpie eeded8b33, counts the sign-ins it saves at each account's key: what
+// a plugin's hook saves (auth.set) is about the sign-in it read. An account signed in to again while
+// one of its hooks runs keeps the new sign-in: the token the hook renewed from the old one lands
+// after it and must not go over it, as it already must not for an account signed out meanwhile. A
+// hook that reads the sign-in after it was made saves as usual.
+test('a sign-in made while one of its hooks runs stays: the hook\'s renewed token is not saved over it', async () => {
+  const key = 'synthetic#held';
+  const original = { type: 'oauth', uid: 'official-a', accountId: 'official-a', access: 'old', refresh: 'rot-old', expires: 0 };
+  const untilExists = async path => {
+    for (let i = 0; !existsSync(path) && i < 400; i++) await Bun.sleep(5);
+    return existsSync(path);
+  };
+  await host(async ({ rpc, saved, directory }) => {
+    await rpc('import', { provider: 'synthetic', key, auth: original });
+    // the hook reads the sign-in there, says so, and the first time waits to be let go
+    const listing = rpc('usage', { provider: 'synthetic', account: key });
+    expect(await untilExists(join(directory, 'hold.in'))).toBe(true);
+    // signed in to again meanwhile, as the same account
+    await rpc('import', { provider: 'synthetic', key, auth: { ...original, access: 'new', refresh: 'rot-new' } });
+    await writeFile(join(directory, 'hold'), '');
+    await listing;
+    // the hook's token, renewed from the old sign-in, went over nothing
+    expect(await saved()).toEqual({ [key]: { ...original, access: 'new', refresh: 'rot-new' } });
+    // a later hook reads the new sign-in, and what it saves is kept
+    await rpc('usage', { provider: 'synthetic', account: key });
+    expect(await saved()).toEqual({ [key]: { ...original, access: 'new-spent', refresh: 'rot-new+' } });
+  }, 'synthetic', undefined, directory => `
+    usage: async getAuth => {
+      const auth = await getAuth();
+      const first = !existsSync(${JSON.stringify(join(directory, 'hold.in'))});
+      await writeFile(${JSON.stringify(join(directory, 'hold.in'))}, '');
+      while (first && !existsSync(${JSON.stringify(join(directory, 'hold'))})) await new Promise(resolve => setTimeout(resolve, 5));
+      await client.auth.set({ path: { id: 'synthetic' }, body: { ...auth, access: auth.access + '-spent', refresh: auth.refresh + '+' } });
+      return {};
+    },`);
+});
+
+// …and a hook that reads the sign-in only after it was made again saves what it renewed from that
+// one: the count is taken at the read, not only as the hook began.
+test('a hook that reads the sign-in after it was made again keeps saving over it', async () => {
+  const key = 'synthetic#late';
+  const original = { type: 'oauth', uid: 'official-a', accountId: 'official-a', access: 'old', refresh: 'rot-old', expires: 0 };
+  const untilExists = async path => {
+    for (let i = 0; !existsSync(path) && i < 400; i++) await Bun.sleep(5);
+    return existsSync(path);
+  };
+  await host(async ({ rpc, saved, directory }) => {
+    await rpc('import', { provider: 'synthetic', key, auth: original });
+    // this hook reads nothing until it is let go
+    const listing = rpc('usage', { provider: 'synthetic', account: key });
+    expect(await untilExists(join(directory, 'hold.in'))).toBe(true);
+    await rpc('import', { provider: 'synthetic', key, auth: { ...original, access: 'new', refresh: 'rot-new' } });
+    await writeFile(join(directory, 'hold'), '');
+    await listing;
+    // renewed from the new sign-in, the one it read: kept
+    expect(await saved()).toEqual({ [key]: { ...original, access: 'new-spent', refresh: 'rot-new+' } });
+  }, 'synthetic', undefined, directory => `
+    usage: async getAuth => {
+      await writeFile(${JSON.stringify(join(directory, 'hold.in'))}, '');
+      while (!existsSync(${JSON.stringify(join(directory, 'hold'))})) await new Promise(resolve => setTimeout(resolve, 5));
+      const auth = await getAuth();
+      await client.auth.set({ path: { id: 'synthetic' }, body: { ...auth, access: auth.access + '-spent', refresh: auth.refresh + '+' } });
+      return {};
+    },`);
+});
+
+// A hook that renews from the sign-in as the lock reads it, and so has none of its own to compare
+// by, keeps saving: nothing was made since its scope began, and the read under the lock is of the
+// file as it is now.
+test('a hook\'s save made from the sign-in as the lock reads it, with no read of its own, is kept', async () => {
+  const key = 'synthetic#locked';
+  const original = { type: 'oauth', uid: 'official-a', accountId: 'official-a', access: 'old', refresh: 'rot-old', expires: 0 };
+  await host(async ({ rpc, saved }) => {
+    await rpc('import', { provider: 'synthetic', key, auth: original });
+    await rpc('usage', { provider: 'synthetic', account: key });
+    expect(await saved()).toEqual({ [key]: { ...original, access: 'rotated', refresh: 'rot-old+' } });
+  }, 'synthetic', undefined, () => `
+    usage: async () => {
+      await client.auth.lock({ path: { id: 'synthetic' } }, async (stored) => {
+        await client.auth.set({ path: { id: 'synthetic' }, body: { ...stored, access: 'rotated', refresh: stored.refresh + '+' } });
+      });
+      return {};
+    },`);
 });

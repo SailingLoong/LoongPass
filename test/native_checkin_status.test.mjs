@@ -8,15 +8,17 @@ import { fileURLToPath } from 'node:url'
 const runtime = process.env.LOONGPASS_CHECKIN_RUNTIME || fileURLToPath(new URL('../runtime', import.meta.url))
 
 // `status` is the HTTP status of the status reply (500 with code 1406011050 is MiniMax Global's
-// subscribers-only refusal); `plan` answers the plan read that refusal leads to.
-async function native(provider, answer, { claim = false, failure = false, status, plan } = {}) {
+// subscribers-only refusal); `plan` answers the plan read that refusal leads to; `claimReply`
+// ({body, status}) answers the claim request; `blocked` is WorkBuddy's security refusal, whose
+// day's end is read from the plugin for fixed times.
+async function native(provider, answer, { claim = false, failure = false, status, plan, claimReply, blocked } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'loongpass-status-plugin-'))
   try {
     await mkdir(join(directory, 'home'))
     const runner = join(directory, 'fixture.mjs')
     await writeFile(runner, `
       import { pathToFileURL } from 'node:url';
-      const input = ${JSON.stringify({ provider, answer, claim, failure, status, plan })};
+      const input = ${JSON.stringify({ provider, answer, claim, failure, status, plan, claimReply, blocked })};
       const calls = [];
       const endpoints = {
         workbuddy: ['/v2/billing/meter/checkin-activity-status', '/v2/billing/meter/daily-checkin'],
@@ -40,7 +42,8 @@ async function native(provider, answer, { claim = false, failure = false, status
           'minimax-code-global': {data: {claim_result: 1, points: 12.5}},
           trae: {credits: 12.5},
         })[input.provider];
-        return Response.json(answer, input.status ? {status: input.status} : undefined);
+        const reply = index > 0 && input.claimReply ? input.claimReply : {body: answer, status: input.status};
+        return Response.json(reply.body, reply.status ? {status: reply.status} : undefined);
       };
       const names = {workbuddy: 'WorkBuddyAuthPlugin', 'workbuddy-ai': 'WorkBuddyAIAuthPlugin', minimax: 'MiniMaxCodeAuthPlugin',
         'minimax-code-global': 'MiniMaxCodeGlobalAuthPlugin', trae: 'TraeCNAuthPlugin'};
@@ -53,7 +56,9 @@ async function native(provider, answer, { claim = false, failure = false, status
       // the app version each WorkBuddy build asks as, to compare with its user agent
       const apps = module._internal.appOf ? {workbuddy: module._internal.appOf(module._internal.SITES.workbuddy),
         'workbuddy-ai': module._internal.appOf(module._internal.SITES['workbuddy-ai'])} : undefined;
-      process.stdout.write(JSON.stringify({result, error, calls, apps}));
+      const turned = input.blocked && module._internal.checkinRefused ? ['2026-12-22T14:31:00+08:00', '2026-12-22T23:59:59+08:00', '2026-12-23T00:00:00+08:00']
+        .map(iso => new Date(module._internal.checkinRefused(new Error(input.blocked), Date.parse(iso)).until).toISOString()) : undefined;
+      process.stdout.write(JSON.stringify({result, error, calls, apps, turned}));
     `)
     const child = Bun.spawn([process.execPath, runner, join(runtime, 'vendor/plugins', dirs[provider], 'index.mjs')], {
       cwd: directory, env: { ...process.env, HOME: join(directory, 'home') },
@@ -153,6 +158,45 @@ test('workbuddy builds: the check-in and its status read carry the desktop Elect
     expect(claimed.calls.map(c => c.agent)).toEqual([agent, agent])
   }
 })
+
+// WorkBuddy 0.2.83 (magpie-plugins#2845): WorkBuddy AI's security check turned an account's check-in
+// away on 2026-12-22, at every ask of that day, the desktop app's own included. Such a refusal is
+// now the day's failed answer with its end at the next Beijing midnight (LoongPass keeps that end
+// with the result), and is not asked again at once as a hiccup would be, whatever its status and
+// code. Any other refusal of WorkBuddy's is the failed answer it was, to be asked again later.
+const blocked = 'This check-in was blocked for security reasons. Please try again later.'
+const beijingMidnight = /T00:00:00\.000Z$/
+for (const [provider, site] of [['workbuddy', 'copilot.tencent.com'], ['workbuddy-ai', 'www.workbuddy.ai']]) {
+  const cases = [
+    ['a business error', { claim: true, claimReply: { body: { code: 4003, msg: blocked } } }, 2, true],
+    ['a server error', { claim: true, claimReply: { body: { code: 10000, msg: blocked }, status: 503 } }, 2, true],
+    ['the status read', { claim: true, status: 403, answer: { code: 4003, msg: blocked } }, 1, true],
+    // another refusal: failed as before, with no end said
+    ['another refusal', { claim: true, claimReply: { body: { code: 4003, msg: '活动太火爆' } } }, 2, false],
+  ]
+  for (const [name, options, asked, held] of cases) {
+    test(`${provider}: a check-in blocked for security is the day's failed answer, asked once (${name})`, async () => {
+      const before = Date.now()
+      const read = await native(provider, options.answer ?? eligible[provider], { ...options, blocked })
+      const after = Date.now()
+      expect(read.error).toBeUndefined()
+      expect(read.result).toEqual(held
+        ? { outcome: 'failed', message: blocked, until: expect.any(Number) }
+        : { outcome: 'failed', message: '活动太火爆' })
+      // the status read and one claim: a refusal held for the day is not asked again at once
+      expect(read.calls).toHaveLength(asked)
+      for (const call of read.calls) expect(call.host).toBe(site)
+      if (held) {
+        // the end is the next Beijing midnight: after now, a day away at most
+        expect(read.result.until).toBeGreaterThan(after)
+        expect(read.result.until - before).toBeLessThanOrEqual(24 * 3600_000)
+        expect(new Date(read.result.until + 8 * 3600_000).toISOString()).toMatch(beijingMidnight)
+        // the turn of the day itself belongs to the day after
+        expect(read.turned).toEqual(['2026-12-22T16:00:00.000Z', '2026-12-22T16:00:00.000Z', '2026-12-23T16:00:00.000Z'])
+      }
+    })
+  }
+}
 
 // MiniMax 0.2.21 (plugins#2450): the Global site made its daily check-in subscribers-only and
 // answers a free account's status with HTTP 500 and code 1406011050. That is no day to claim.

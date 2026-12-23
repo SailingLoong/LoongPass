@@ -1,10 +1,10 @@
 # Verified regional account identities and concurrency ownership for LoongPass.
 # Source: https://github.com/magpie-community/plugins @ 836f2e4e4cd899318c422d67cc1b2b30baaf1e06
 diff --git a/runtime/vendor/plugins/loomy/index.mjs b/runtime/vendor/plugins/loomy/index.mjs
-index ad92dc5..b4a6ea0 100644
+index c470287..acc5a8d 100644
 --- a/runtime/vendor/plugins/loomy/index.mjs
 +++ b/runtime/vendor/plugins/loomy/index.mjs
-@@ -1117,7 +1117,9 @@ export async function LoomyAuthPlugin({ client } = {}) {
+@@ -1097,7 +1097,9 @@ export async function LoomyAuthPlugin({ client } = {}) {
              if (codeOf(answer) !== OK) return { type: "failed", error: `登录失败：${messageOf(answer) || `code=${codeOf(answer)}`}` }
              const session = String(answer?.data?.session ?? "").trim()
              if (!session) return { type: "failed", error: "登录成功但上游没有返回 session" }
@@ -15,7 +15,7 @@ index ad92dc5..b4a6ea0 100644
              const now = Date.now()
              return {
                type: "success",
-@@ -1125,11 +1127,10 @@ export async function LoomyAuthPlugin({ client } = {}) {
+@@ -1105,11 +1107,10 @@ export async function LoomyAuthPlugin({ client } = {}) {
                access: session,
                expires: now + SESSION_TTL, // the session the client asks for is 14 days
                signedInAt: now,
@@ -31,7 +31,7 @@ index ad92dc5..b4a6ea0 100644
                source: "sms",
                ...(web.session ? { webSession: web.session } : {}),
              }
-@@ -1152,51 +1153,9 @@ export async function LoomyAuthPlugin({ client } = {}) {
+@@ -1132,51 +1133,9 @@ export async function LoomyAuthPlugin({ client } = {}) {
        },
        WEB_SESSION_PROMPT,
      ],
@@ -87,7 +87,7 @@ index ad92dc5..b4a6ea0 100644
  
    // the web session alone, for an account signed in already (#2764): its
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
-index b474c70..69c545b 100644
+index 89f12a6..35bcc3c 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
 @@ -14,7 +14,8 @@
@@ -150,7 +150,7 @@ index b474c70..69c545b 100644
          }
        }
      },
-@@ -2713,21 +2720,23 @@ function ownSignIn() {
+@@ -2720,21 +2727,23 @@ function ownSignIn() {
    const jwt = first(first(decrypt(key, store.zcodejwttoken)).replace(/^Bearer /, ""))
    const team = ownTeam(store, key)
    if (team) s = { ...team, jwt }
@@ -186,7 +186,7 @@ index b474c70..69c545b 100644
    return { ...s, user: who(info), uid: uidOf(info) }
  }
  
-@@ -2742,9 +2751,9 @@ function asZCode() {
+@@ -2749,9 +2758,9 @@ function asZCode() {
        const { value: own, refused } = askingStore(() => ownSignIn())
        if (!own) return { type: "failed", error: refused ? STORE_REFUSED : ownStoreUnreadable() ? UNREADABLE_SIGN_IN : "ZCode isn't signed in on this computer; sign in to ZCode, or sign in to Z.ai or BigModel here" }
        const { user, uid, ...s } = own
@@ -199,7 +199,7 @@ index b474c70..69c545b 100644
      },
    }
  }
-@@ -2766,12 +2775,8 @@ function stateOf(auth) {
+@@ -2773,12 +2782,8 @@ function stateOf(auth) {
        // send this account's requests as that one, and an expired session
        // says sign in again (EXPIRED) rather than borrowing another's.
        const own = ownSignIn()

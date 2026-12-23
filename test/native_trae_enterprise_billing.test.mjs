@@ -440,3 +440,28 @@ test('TRAE CN stops asking after three unanswered asks and passes Trae\'s last a
   expect(p.asks.every(ask => ask.origin === enterprise)).toBe(true);
   expect(p.saves).toEqual([]);
 }, 10_000);
+
+// Upstream 0.2.87 (magpie-plugins#2874, #2823): enterprise seats on the migrated DoubaoTeam (420)
+// and DoubaoFlagship (430) plans are refused when the console's authorization page is opened with
+// auth_from=solo ("TraeWork 已升级为全新的 TRAE"); the IDE's own channel, "trae", completes the
+// callback. A personal sign-in still opens Trae CN's page with "solo". The page is only read here:
+// each sign-in is ended without one, as a user closing the tab does.
+test('TRAE CN opens the enterprise console\'s authorization page with the IDE\'s auth_from, and the personal page with solo', async () => {
+  const hooks = await TraeCNAuthPlugin({ client: { auth: { set: async () => {} } } });
+  const { web, console } = trae.SITES['trae-cn'].hosts;
+  const ended = [];
+  for (const [method, origin, from] of [[hooks.auth.methods[0], web, 'solo'], [hooks.auth.methods[1], console, 'trae']]) {
+    const started = await method.authorize();
+    const u = new URL(started.url);
+    expect(u.origin).toBe(origin);
+    expect(u.pathname).toBe('/authorization');
+    // what the page checks before it calls back
+    expect(u.searchParams.get('auth_from')).toBe(from);
+    for (const k of ['login_trace_id', 'device_id', 'auth_callback_url']) expect(u.searchParams.get(k)).toBeTruthy();
+    const callback = new URL(u.searchParams.get('auth_callback_url'));
+    expect(callback.hostname).toBe('127.0.0.1');
+    await fetch(callback.href + '?error=x');
+    ended.push(await started.callback());
+  }
+  expect(ended).toEqual([{ type: 'failed', error: 'x' }, { type: 'failed', error: 'x' }]);
+});

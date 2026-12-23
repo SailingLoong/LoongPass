@@ -1,9 +1,9 @@
 # Verify the owner of a desktop paid entitlement before matching or reusing it.
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
-index 018e73e..0d934ee 100644
+index 11ff2b3..0d934ee 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
-@@ -2436,157 +2436,6 @@ function readJSON(path) {
+@@ -2436,164 +2436,6 @@ function readJSON(path) {
    }
  }
  
@@ -117,17 +117,23 @@ index 018e73e..0d934ee 100644
 -// project token each time; here its secret is read (located), as a sign-in
 -// here reads its own key's. The account's own (team null), of the family
 -// ZCode is on first, else Z.ai's, as ZCode lists them; one of another
--// account the profile names is left alone (meraki7304, #410).
--const LOCATION = "project-key-location:v1:"
+-// account the profile names is left alone (meraki7304, #410). ZCode 4.2
+-// writes the same entry as v2 — the array and the value keep their shape;
+-// both prefixes are read. An account whose v1 and v2 sit side by side has
+-// the v2 of them: it is what 4.2 wrote last, where the key now lives, and
+-// the v1 names what it replaced — so among one account's entries the v2
+-// goes first, the file's order kept within a version.
+-const LOCATION = /^project-key-location:v([12]):/
 -function ownLocation(store, key) {
 -  const set = readJSON(join(settingDir(), "setting.json"))
 -  const fams = set?.providerFamilyDomain === "bigmodel" ? ["bigmodel", "zai"] : ["zai", "bigmodel"]
 -  const found = []
 -  for (const [name, v] of Object.entries(store)) {
--    if (!name.startsWith(LOCATION)) continue
+-    const m = LOCATION.exec(name)
+-    if (!m) continue
 -    let at
 -    try {
--      at = JSON.parse(decodeURIComponent(name.slice(LOCATION.length)))
+-      at = JSON.parse(decodeURIComponent(name.slice(m[0].length)))
 -    } catch {
 -      continue
 -    }
@@ -138,13 +144,14 @@ index 018e73e..0d934ee 100644
 -    } catch {}
 -    const org = first(loc?.organizationId), project = first(loc?.projectId), apiKeyId = first(loc?.apiKeyId)
 -    if (!org || !project || !apiKeyId) continue
--    found.push({ site: at[1], origin: typeof at[0] === "string" ? at[0] : "", account: String(at[2] ?? ""), org, project, apiKeyId })
+-    found.push({ ver: Number(m[1]), site: at[1], origin: typeof at[0] === "string" ? at[0] : "", account: String(at[2] ?? ""), org, project, apiKeyId })
 -  }
 -  for (const site of fams) {
 -    const { token, ids } = familyToken(store, key, site)
 -    if (!token) continue
 -    const mine = found.filter((l) => l.site === site && (!ids.length || ids.includes(l.account)))
 -    if (!mine.length) continue
+-    mine.sort((a, b) => b.ver - a.ver)
 -    const l = mine[0]
 -    // the origin ZCode asked, when it is the site's own; else the site's API
 -    let origin = SITES[site].api
@@ -161,7 +168,7 @@ index 018e73e..0d934ee 100644
  // located gives a sign-in that has only ZCode's key location (ownLocation)
  // its key: the secret of the key it names, read as ZCode lists the
  // project's keys (BigModel's token bare, Z.ai's as a Bearer). Nothing is
-@@ -2724,44 +2573,32 @@ function ownSignIn() {
+@@ -2731,44 +2573,32 @@ function ownSignIn() {
    if (!store || typeof store !== "object") return null
    if (ownStoreLocked(store)) return null
    const key = secret()
@@ -227,7 +234,7 @@ index 018e73e..0d934ee 100644
  // asZCode is the sign-in "as ZCode": what it reads is ZCode's own.
  function asZCode() {
    return {
-@@ -2769,9 +2606,9 @@ function asZCode() {
+@@ -2776,9 +2606,9 @@ function asZCode() {
      instructions: "Uses the account the ZCode app is signed in to, and follows it while ZCode stays signed in to that account. ZCode 3.18 locks its sign-in with a key in the system's keychain (\"ZCode Credential Encryption\"): it is read once now, and your system may ask you to allow it.",
      method: "auto",
      async callback() {
@@ -240,7 +247,7 @@ index 018e73e..0d934ee 100644
        const { user, uid, ...s } = own
        if (!uid) return { type: "failed", error: "ZCode's selected account has no official user ID; sign in to Z.ai or BigModel here" }
        const state = { source: "zcode", device: anyDevice, ...s }
-@@ -2799,8 +2636,11 @@ function stateOf(auth) {
+@@ -2806,8 +2636,11 @@ function stateOf(auth) {
        const own = ownSignIn()
        // Display names can change and IDs can repeat across regions.
        if (own?.uid && own.site === s.site && own.uid === auth.uid && accountIdOf(own.site, own.uid) === auth.accountId) {

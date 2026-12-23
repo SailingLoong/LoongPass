@@ -1,10 +1,10 @@
 # Native usage precision, balances and seat ownership for LoongPass.
 # Source: https://github.com/magpie-community/plugins @ 836f2e4e4cd899318c422d67cc1b2b30baaf1e06
 diff --git a/runtime/vendor/plugins/loomy/index.mjs b/runtime/vendor/plugins/loomy/index.mjs
-index b4a6ea0..4bff611 100644
+index acc5a8d..885d0e0 100644
 --- a/runtime/vendor/plugins/loomy/index.mjs
 +++ b/runtime/vendor/plugins/loomy/index.mjs
-@@ -250,30 +250,13 @@ const WEB_ONLY_WAY = "在 magpie 这个账号那一行的 ⋯ › 重新登录 
+@@ -230,30 +230,13 @@ const WEB_ONLY_WAY = "在 magpie 这个账号那一行的 ⋯ › 重新登录 
  const NO_WEB_SESSION =
    `未签到：Loomy 的每日签到要用网页会话 loomy_web_session，这个账号没有。请在 loomy.xunfei.cn 网页登录，从浏览器 Cookie 复制 loomy_web_session 的值，${WEB_ONLY_WAY}（客户端登录的 session 不能代替它）`
  
@@ -41,7 +41,7 @@ index b4a6ea0..4bff611 100644
    if (dailyWallet) {
      // no span either: magpie reads a window with a span and no reset as
      // renewing a span from now, which would rank it again
-@@ -1406,7 +1389,7 @@ export async function LoomyAuthPlugin({ client } = {}) {
+@@ -1386,7 +1369,7 @@ export async function LoomyAuthPlugin({ client } = {}) {
            if (AUTH_CODES.has(code)) return { error: lapsedText(a, messageOf(payload) || `code=${code}`), signIn: "expired" }
            if (code !== OK) return { error: `积分查询失败：${messageOf(payload) || `code=${code}`}`, signIn: "kept" }
            const data = payload?.data?.data ?? payload?.data ?? {}
@@ -50,7 +50,7 @@ index b4a6ea0..4bff611 100644
            const permanent = toNum(data.balance)
            // this endpoint is a records list, so a reply without the balance
            // fields is a realistic case — "unknown" must not read as a
-@@ -1432,14 +1415,14 @@ export async function LoomyAuthPlugin({ client } = {}) {
+@@ -1412,14 +1395,14 @@ export async function LoomyAuthPlugin({ client } = {}) {
            const dailySpent = dailyLimit != null && dailyRemaining != null ? Math.min(dailyLimit, Math.max(0, dailyLimit - dailyRemaining)) : null
            const dailyWallet =
              dailyLimit != null && dailyRemaining != null
@@ -99,7 +99,7 @@ index 2b265ed..b9b40d4 100644
    }
  }
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index caf9850..1c1095d 100644
+index 4897182..41d7b39 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
 @@ -224,7 +224,7 @@ const SITES = {
@@ -144,7 +144,7 @@ index caf9850..1c1095d 100644
            if (windows.length) out.windows = windows
            return out
          },
-@@ -4804,13 +4801,13 @@ function seatUsageWindow(pool, used, until, money, unit, name = "Seat Usage") {
+@@ -5100,13 +5097,13 @@ function seatUsageWindow(pool, used, until, money, unit, name = "Seat Usage") {
    const w = {
      name,
      display: used === null ? `? / ${money(pool.limit)}` : `${money(used)} / ${money(pool.limit)}`,
@@ -161,7 +161,7 @@ index caf9850..1c1095d 100644
    }
    if (until) w.resetsAt = until
    return w
-@@ -4861,6 +4858,7 @@ function seatSpentOf(v, uid, field = "total_cost_currency") {
+@@ -5157,6 +5154,7 @@ function seatSpentOf(v, uid, field = "total_cost_currency") {
    const me = uid === undefined || uid === null || uid === "" ? null : String(uid)
    const ids = new Set(list.map((u) => (u?.user_id === undefined || u?.user_id === null ? "" : String(u.user_id))).filter((s) => s !== ""))
    let seats = list

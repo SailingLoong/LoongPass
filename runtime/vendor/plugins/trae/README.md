@@ -79,7 +79,9 @@ Each provider has a second way, **Trae CN enterprise account (browser)** or
 realm's enterprise console's own authorization page
 (`console.enterprise.trae.cn/authorization` or
 `console.enterprise.trae.ai/authorization`) with the same parameters and
-callback. There the seat signs in with its TRAE enterprise email and
+callback, except `auth_from=trae` (since 0.2.87; `auth_from=solo` is refused
+on migrated DoubaoTeam/DoubaoFlagship enterprise plans with "TraeWork 已升级为全新的
+TRAE", #2823). There the seat signs in with its TRAE enterprise email and
 password, the Doubao/Feishu tab, or the company's SSO. Since November 2026
 trae.cn's own page sends a signed-out browser to a Doubao/Feishu account
 sign-in (accounts.doubao.com) that has no way to an enterprise seat, so an
@@ -126,6 +128,67 @@ one. The US account's model requests go to `coreva-normal.trae.ai` and its
 usage page to `api-us-east.trae.ai`; the SG account uses
 `coresg-normal.trae.ai` and `api-sg-central.trae.ai`. Nothing has to be
 configured: the region rides in the saved sign-in.
+
+### Importing accounts from a file
+
+Since 0.2.90, magpie can bring accounts in from a JSON file instead of the
+browser: **Import accounts from a file…** on the provider, or
+`magpie accounts import trae-cn <file>…` (and `trae-global`). The hook is
+magpie's `auth.import`; OpenCode has none.
+
+The file is a JSON export of Trae accounts: a list, an object with `accounts`
+(or `bundle.accounts`), one account object, or magpie's own
+`plugin-auth.json` (only the entries kept under the provider's id,
+`trae-cn` / `trae-cn#…`, are read, so no other provider's tokens are sent to
+Trae):
+
+```json
+{
+  "accounts": [
+    {
+      "name": "账号516",
+      "token": "<Cloud-IDE-JWT>",
+      "refreshToken": "…",
+      "deviceId": "",
+      "machineId": "",
+      "enabled": true,
+      "cookies": [ … ]
+    }
+  ]
+}
+```
+
+- `token` (or `access` / `accessToken` / `access_token`) is the account's
+  Cloud-IDE-JWT; `refreshToken` (or `refresh` / `refresh_token`) its refresh
+  token. An entry with only a refresh token is exchanged for a pair at
+  `/cloudide/…`, as an older sign-in page's was. `name` (or `accountId` /
+  `screenName` / `nickname` / `email`) labels the account; the uid is the
+  JWT's `data.id`, and its end the JWT's `exp`, whatever the file says.
+- **Trae spends a refresh token when it renews with it.** Importing renews an
+  account at once, so the tool the file came from may have to sign that account
+  in again. An account that isn't tried (see the next point) keeps its tokens.
+- At most 100 accounts are taken at a time, and none is begun after 100
+  seconds; the last result says how many are left to import on their own.
+- `cookies` are not kept: the host they are for (`trae.cn` or `trae.ai`) only
+  says which realm the account belongs to, and a file brought in under the
+  other provider is a failed result naming the right one. An entry the export
+  marks `enabled: false` is left out, and the same account twice in one file is
+  imported once.
+- Each account gets a fresh device and its ECDSA P-256 key pair at import, as
+  a browser sign-in makes them (15-digit device id and 64-hex machine id for
+  Trae CN, 19 and 32 for Trae Global). An entry from a magpie export that
+  already carries its device and key keeps them.
+- A token that still lives is bound to the fresh device as the browser
+  sign-in binds it (`/trae/api/v3/oauth/ExchangeToken`, with the `DeviceProof`
+  its key signs); when Trae won't take that, the token is kept as it came. A
+  token that has run out (or nearly) is renewed first: bound to its device
+  where the site can, else at `/cloudide/api/v3/trae/oauth/ExchangeToken`, so
+  a dead refresh token is a failed result with Trae's words. Trae Global has
+  no device-bound exchange: its expired tokens are renewed at `/cloudide/…`.
+- `auth.same` matches two sign-ins by their Trae user id (`uid`), so importing
+  an account already signed in through the browser (or importing it again)
+  updates that account in place, keeping the name it had. A personal account
+  and an enterprise seat of one id stay two.
 
 ## Requests
 
@@ -565,10 +628,28 @@ client's key with its first 8 bytes XORed with a random salt (sent hex as
 additional data. The conversation goes as one prompt, the system's words as
 an always-applied rule, the tools as an MCP server named `client`; a call
 comes back as `run_mcp` and is unwrapped to the tool the model called.
+The task is an agent of Trae's own, whose prompt teaches the model Trae's
+built-in tools as well, so a model may call one that the agent asking never
+declared: `Task`, again and again, where DeepSeek Harness has `subagent`
+(0.2.89). So a prompt with tools ends with a note naming them, the same for the
+same tools, after any failed call the conversation already holds. And a call to
+an undeclared name is read back as the declared tool it plainly is: the one
+whose name differs only in case or punctuation, if it takes the very same
+arguments (`Read` for `read`), or for `Task` the one tool that starts an agent
+knowing only its prompt (never a fork, and neither when there are two), `query`
+going to `prompt`. Trae's own agent type and reply language are left out where
+the tool has no place for them. Any other call, or one missing something the
+tool requires, goes on as the model made it.
 Trae Global and enterprise seats don't use it. A turn that sends an image is
 not asked of the task (it takes a picture only uploaded, which the plugin
 doesn't do yet); images of earlier turns go as a placeholder line.
-`MAGPIE_TRAE_DEBUG=1` logs each task asked and how it answered.
+The task may answer one turn with several calls to the model, each with a
+`token_usage` of its own whose prompt holds what the turn has written so far.
+The turn's prompt, and what the cache read of it, are the first call's; its
+reply and reasoning are all the calls' together (plugins#2860, 0.2.88; the
+last call's alone went on before).
+`MAGPIE_TRAE_DEBUG=1` logs each task asked, how it answered and how its reply
+ended.
 
 ### When an ask doesn't become an answer
 
