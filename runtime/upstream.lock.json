@@ -40,11 +40,11 @@
   "sources": {
     "magpie": {
       "url": "https://github.com/yetone/magpie",
-      "commit": "62aa382dd4a01841dbd7c0322ab8d0e8b6c6d461"
+      "commit": "8d460b9d039940a4c347e7876c05571795a21bcc"
     },
     "plugins": {
       "url": "https://github.com/magpie-community/plugins",
-      "commit": "43c8848b9eb7cb32e67102a87d69309dc9a689cb"
+      "commit": "82c7390fdf92c1fdf46f1ab93ff0a5a4fbde175b"
     }
   },
   "bun": {
@@ -59,7 +59,7 @@
   "packages": [
     {
       "name": "workbuddy",
-      "spec": "@magpie-community/opencode-workbuddy-auth@0.2.84",
+      "spec": "@magpie-community/opencode-workbuddy-auth@0.2.85",
       "target": "vendor/plugins/workbuddy"
     },
     {
@@ -74,7 +74,7 @@
     },
     {
       "name": "trae",
-      "spec": "@magpie-community/opencode-trae-auth@0.2.90",
+      "spec": "@magpie-community/opencode-trae-auth@0.2.93",
       "target": "vendor/plugins/trae"
     },
     {
@@ -98,8 +98,8 @@
       "source": "magpie",
       "path": "internal/plugin/host.js",
       "target": "vendor/magpie/host.js",
-      "sha256": "0c74004ac849b4805d6c790f925154a5d70d513233ded1dd570b0c4b7bd7571b",
-      "upstreamSha256": "0cb7f5f8290d3cd00d49c268066a1e9ef3dd37a7a1767f56a8498021d9f55599"
+      "sha256": "d4147c73bc5ff4c65bb44de8e5074beeb32ac04ceb6f3a2c673981deb5b6ebcd",
+      "upstreamSha256": "894a2c9eaf21a18bf46afb2dd817578e08d3a8ebe333ea5721b9310232b96b38"
     },
     {
       "source": "magpie",
@@ -111,14 +111,14 @@
       "source": "plugins",
       "path": "packages/workbuddy/README.md",
       "target": "vendor/plugins/workbuddy/README.md",
-      "sha256": "6e9e2073670f8326d28c7d9e2f433dafc383a8b91b140d02e4a4d91e816e97a6"
+      "sha256": "704cbe81fabb6fc4855ccbdb37617b57a0dd725d804b314a9828deeb690b0aab"
     },
     {
       "source": "plugins",
       "path": "packages/workbuddy/index.mjs",
       "target": "vendor/plugins/workbuddy/index.mjs",
-      "sha256": "25575da3eec412c271bd4cc194db432c280d1d50a65b942191665d12b7477773",
-      "upstreamSha256": "c310d628153cf700113010a634745afa4d5d41ffb7a9e5f47c3221db0891733e"
+      "sha256": "480cf457e552a567c7f14e9b95accee1a26c00b859ee47189fafa662f59c8315",
+      "upstreamSha256": "2556d67660fc2211602e1cd1c29e1bf40dec32a7939c914823ebbcfc65473c0d"
     },
     {
       "source": "plugins",
@@ -136,7 +136,7 @@
       "source": "plugins",
       "path": "packages/workbuddy/package.json",
       "target": "vendor/plugins/workbuddy/package.json",
-      "sha256": "724aa09d15fff93ea11e2047291a2ee67d0f274a243c4f4af88183dd4eafa29e"
+      "sha256": "9d1e7edae8a6c9b9f64630ef0e6d92df020cc8969a1b7beec121131360d696f7"
     },
     {
       "source": "plugins",
@@ -246,20 +246,20 @@
       "source": "plugins",
       "path": "packages/trae/README.md",
       "target": "vendor/plugins/trae/README.md",
-      "sha256": "24e8e8c6989877a558bfd5dedb0334d8631cd25f0af210547a81872de64e04cd"
+      "sha256": "69aafbfa4dfef208fdfba0bdd51631cfb1726ec74b862203ab29ed9b1306a8ca"
     },
     {
       "source": "plugins",
       "path": "packages/trae/index.mjs",
       "target": "vendor/plugins/trae/index.mjs",
-      "sha256": "460b9ad582d1fd30249b2f526fc614be53e31df1fbad3e3d28927bd5f8e49c75",
-      "upstreamSha256": "1b162626a504e264dc01a66efa2c74faa298ce286bf2f0d3158b138a8bd184d9"
+      "sha256": "0cb086fb8a21a7428fb8a454c9c35a77a16b924affb582636f439a009c57e208",
+      "upstreamSha256": "1cfff068922faf761aad5d207859a27706b9165b4600c082ba7c8d111f339b96"
     },
     {
       "source": "plugins",
       "path": "packages/trae/agentv3.mjs",
       "target": "vendor/plugins/trae/agentv3.mjs",
-      "sha256": "abefd4d315efa1eae39e2fc1194067940318323fff21a5d374c4a04b4c7f778f"
+      "sha256": "7cd1c434c80d09d3f6491ae7b13db5ad90186634638c3a0b990dbcc239a53b0a"
     },
     {
       "source": "plugins",
@@ -277,7 +277,7 @@
       "source": "plugins",
       "path": "packages/trae/package.json",
       "target": "vendor/plugins/trae/package.json",
-      "sha256": "098c9c4d505194c25c67d81905de595f40e78ddc4fa6588c04c429b5c1d30abc"
+      "sha256": "a2e9af5d4de8e6920008655a350878a75166cd46c7d8ee5d006da0ff70221735"
     },
     {
       "source": "plugins",

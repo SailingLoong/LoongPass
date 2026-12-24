@@ -1,9 +1,9 @@
 # Carry native provider batch evidence and dated debit totals into the local usage snapshot.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index bb494d5..3688db2 100644
+index 7f59f1e..9498420 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -4569,9 +4569,18 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
+@@ -4791,9 +4791,18 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
    const num = (v) => (typeof v === "number" && isFinite(v) ? v : 0)
    const quantity = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null) // null: unknown, not zero
    const ids = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : [])
@@ -22,7 +22,7 @@ index bb494d5..3688db2 100644
      plan: text(u.plan),
      until: when(u.until),
      renew: u.renew === "auto" || u.renew === "off" ? u.renew : "",
-@@ -4611,7 +4620,7 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
+@@ -4833,7 +4842,7 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
        family: text(w?.family),
        pool: text(w?.pool),
        aside: !!w?.aside,
@@ -258,7 +258,7 @@ index 6684379..8e33af2 100644
 -export const _internal = { settleMs: SETTLE_MS, saidIn, SITES, MODELS, createToolRequest, postTool, makeTokenRequest, parseToolEnvelope, toolHttpError, signed, md5, parseModels, planWindows, membershipOf, usageOf, resetCards, resetsOf, useReset, RESET_ACTION, credits, creditsWindow, onCredits, requestModel, namingModel, ledgerBatches, variants, renewing, renewed, startDevice, pollDevice, checkinOf }
 +export const _internal = { settleMs: SETTLE_MS, saidIn, SITES, MODELS, createToolRequest, postTool, makeTokenRequest, parseToolEnvelope, toolHttpError, signed, md5, parseModels, planWindows, membershipOf, usageOf, resetCards, resetsOf, useReset, RESET_ACTION, credits, creditsWindow, onCredits, requestModel, namingModel, ledgerBatches, expiryLedger, variants, renewing, renewed, startDevice, pollDevice, checkinOf }
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index c0b2211..838d6a6 100644
+index bf527a8..e523555 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
 @@ -221,6 +221,7 @@ const SITES = {
@@ -273,8 +273,8 @@ index c0b2211..838d6a6 100644
                aside: true,
              }
              if (c.until) w.resetsAt = new Date(c.until).toISOString()
--            if (c.until && c.lapsing > 0) Object.assign(w, { runsOutAt: new Date(c.until).toISOString(), runsOut: round(c.lapsing) })
-+            if (c.until && c.lapsing > 0) Object.assign(w, { runsOutAt: new Date(c.until).toISOString(), runsOut: c.lapsing })
+-            if (c.until && c.lapsing > 0) Object.assign(w, { runsOutAt: new Date(c.until).toISOString(), runsOut: round(c.lapsing), ...(round(c.outlasts) > 0 ? { outlasts: round(c.outlasts) } : {}) })
++            if (c.until && c.lapsing > 0) Object.assign(w, { runsOutAt: new Date(c.until).toISOString(), runsOut: c.lapsing, ...(c.outlasts > 0 ? { outlasts: c.outlasts } : {}) })
              windows.push(w)
            }
            if (windows.length) out.windows = windows
@@ -291,12 +291,12 @@ index c0b2211..838d6a6 100644
            // English balance line beside it (yetone/magpie#694)
            const w = { name: "Credits", used: Math.max(0, Math.min(100, (c.used / c.limit) * 100)), amount: c.used, limit: c.limit, unit: "credits" }
            if (c.until) w.resetsAt = new Date(c.until).toISOString()
--          if (c.until && c.lapsing > 0) Object.assign(w, { runsOutAt: new Date(c.until).toISOString(), runsOut: round(c.lapsing) })
-+          if (c.until && c.lapsing > 0) Object.assign(w, { runsOutAt: new Date(c.until).toISOString(), runsOut: c.lapsing })
+-          if (c.until && c.lapsing > 0) Object.assign(w, { runsOutAt: new Date(c.until).toISOString(), runsOut: round(c.lapsing), ...(round(c.outlasts) > 0 ? { outlasts: round(c.outlasts) } : {}) })
++          if (c.until && c.lapsing > 0) Object.assign(w, { runsOutAt: new Date(c.until).toISOString(), runsOut: c.lapsing, ...(c.outlasts > 0 ? { outlasts: c.outlasts } : {}) })
            // no pack with credits left: they can come again with the next
            // day's check-in, so the window turns over then (OUT), and a
            // reading after a check-in or a pack bought, its reset later,
-@@ -5007,6 +5008,20 @@ const effortOf = (levels, effort) => {
+@@ -5018,6 +5019,20 @@ const effortOf = (levels, effort) => {
  // the soonest end of a pack that still has credits left and has not ended:
  // a spent daily pack or one already past its end changes nothing on the
  // account, so it does not name the date the credits turn over (#718, #1157).
@@ -318,10 +318,10 @@ index c0b2211..838d6a6 100644
  // free is whether a pack that still has credits left and has not ended was
  // given for nothing: Trae charged nothing for it (charge_amount 0, as the
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index 15fbb60..7aee0b7 100644
+index 68ba818..493bfe8 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -6391,6 +6391,30 @@ function endOf(p) {
+@@ -6395,6 +6395,30 @@ function endOf(p) {
    return 0
  }
  
@@ -352,7 +352,7 @@ index 15fbb60..7aee0b7 100644
  // runsOutOf is the soonest moment credits left in one of the account's
  // packages are lost, and how many (cdredfox on X): smart routing spends
  // the account whose credits expire first. Only packages the summary
-@@ -7902,6 +7926,7 @@ function makePlugin(site) {
+@@ -7917,6 +7941,7 @@ function makePlugin(site) {
            if (credits) {
              try {
                const packages = await packagesOf(site, a)

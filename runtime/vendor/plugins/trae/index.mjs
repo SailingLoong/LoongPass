@@ -12,7 +12,7 @@
 import { createDecipheriv, createHash, generateKeyPairSync, randomBytes, randomUUID, randomInt, sign } from "node:crypto"
 import { linkSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs"
 import { readFile } from "node:fs/promises"
-import { offeredOf, seal, v3Body, v3Headers, v3Parts, V3_PATH } from "./agentv3.mjs"
+import { flatten, offeredOf, seal, uploadImage, v3Body, v3Headers, v3Parts, V3_PATH } from "./agentv3.mjs"
 import { createServer, STATUS_CODES } from "node:http"
 import { homedir, release, version as osVersion } from "node:os"
 import { dirname, join } from "node:path"
@@ -233,7 +233,7 @@ const SITES = {
               aside: true,
             }
             if (c.until) w.resetsAt = new Date(c.until).toISOString()
-            if (c.until && c.lapsing > 0) Object.assign(w, { runsOutAt: new Date(c.until).toISOString(), runsOut: c.lapsing })
+            if (c.until && c.lapsing > 0) Object.assign(w, { runsOutAt: new Date(c.until).toISOString(), runsOut: c.lapsing, ...(c.outlasts > 0 ? { outlasts: c.outlasts } : {}) })
             windows.push(w)
           }
           if (windows.length) out.windows = windows
@@ -255,7 +255,7 @@ const SITES = {
           // English balance line beside it (yetone/magpie#694)
           const w = { name: "Credits", used: Math.max(0, Math.min(100, (c.used / c.limit) * 100)), amount: c.used, limit: c.limit, unit: "credits" }
           if (c.until) w.resetsAt = new Date(c.until).toISOString()
-          if (c.until && c.lapsing > 0) Object.assign(w, { runsOutAt: new Date(c.until).toISOString(), runsOut: c.lapsing })
+          if (c.until && c.lapsing > 0) Object.assign(w, { runsOutAt: new Date(c.until).toISOString(), runsOut: c.lapsing, ...(c.outlasts > 0 ? { outlasts: c.outlasts } : {}) })
           // no pack with credits left: they can come again with the next
           // day's check-in, so the window turns over then (OUT), and a
           // reading after a check-in or a pack bought, its reset later,
@@ -810,6 +810,9 @@ const taskRefusedRequest = (w, site) =>
 // whose agent task answered instead chats on the task before
 // llm_utils_chat is asked first again
 const V3_HOLD = 60 * 60 * 1000
+// UPLOAD_WAIT is how long the images of a turn have to go up before the
+// agent task is asked (agentv3.mjs)
+const UPLOAD_WAIT = 30_000
 const REFUSED_LONG = 30 * 60_000
 const REFUSED_REST = 30 * 60_000
 // span is a while as the error says it: minutes, then hours, then days
@@ -3007,10 +3010,10 @@ function ownCharge(record, usage) {
 // is asked again within the wait, and a turn that never moved reports nothing
 // rather than a false 0: its share is then taken with the next turn's, which
 // is what keeps a real cache hit from reading as a 0% miss.
-async function turnBilling(a, site, session, { usage = null, signal = null, wait = BILLING_WAIT.body } = {}) {
+async function turnBilling(a, site, session, { usage = null, signal = null, wait = BILLING_WAIT.body, fresh = false } = {}) {
   if (!session) return null
   const key = (a.uid || a.accountId || "") + "|" + session
-  const before = readings.get(key) ?? null
+  const before = fresh ? null : (readings.get(key) ?? null)
   const saw = before ? total(before) : null
   // Trae's commercial record updates fields asynchronously: input_token can
   // grow before cache_read_token and credits land (plugins#2565). Accepting
@@ -3018,11 +3021,14 @@ async function turnBilling(a, site, session, { usage = null, signal = null, wait
   // so require cacheRead or credits to have moved before calling it settled.
   // With no baseline, a record that isn't this turn's own charge (a
   // conversation this plugin hasn't read) reports nothing either way: it is
-  // only the baseline, and is taken at once rather than waited on.
+  // only the baseline, and is taken at once rather than waited on. A fresh
+  // single-turn session (askV3's random task.session_id) has no prior turns
+  // in it, so it always waits for cacheRead or credits and never needs the
+  // readings baseline map.
   const settled = (r) =>
     before
       ? (r.cacheRead ?? 0) > (before.cacheRead ?? 0) || (r.credits ?? 0) > (before.credits ?? 0)
-      : (r.cacheRead ?? 0) > 0 || (r.credits ?? 0) > 0 || !ownCharge(r, usage)
+      : (r.cacheRead ?? 0) > 0 || (r.credits ?? 0) > 0 || (!fresh && !ownCharge(r, usage))
   const moved = (r) => r && (saw === null || total(r) > saw)
   const deadline = Date.now() + wait
   let record = null
@@ -3049,10 +3055,10 @@ async function turnBilling(a, site, session, { usage = null, signal = null, wait
     // half-written becomes the baseline, so the next turn has one to take
     // its share from (what is still to come of this turn goes into it), and
     // this turn reports nothing.
-    if (saw === null && moved(record)) remember(key, record)
+    if (!fresh && saw === null && moved(record)) remember(key, record)
     return null
   }
-  remember(key, record)
+  if (!fresh) remember(key, record)
   const asked = Number(usage?.prompt_tokens) || 0
   const clampCache = (n) => (n == null ? null : asked > 0 ? Math.min(n, asked) : n)
   if (!before) {
@@ -3061,7 +3067,12 @@ async function turnBilling(a, site, session, { usage = null, signal = null, wait
     // has not read before, or one whose session names the turn (a caller that
     // names no conversation) - and is reported as it is. One that holds more
     // is the conversation's, and is only the baseline of the turns after it.
-    return ownCharge(record, usage) ? { credits: record.credits, cacheRead: clampCache(record.cacheRead) } : null
+    // A fresh session's turn of several calls is booked with every call's
+    // prompt together, while its usage has the first one's (turnUsage), so
+    // its cache is taken at that share: clamped alone, it would read as a
+    // prompt that came from the cache whole.
+    if (fresh && record.cacheRead != null && asked > 0 && record.input > asked) return { credits: record.credits, cacheRead: clampCache(Math.round((record.cacheRead * asked) / record.input)) }
+    return fresh || ownCharge(record, usage) ? { credits: record.credits, cacheRead: clampCache(record.cacheRead) } : null
   }
   const share = (now, then) => Math.max(0, (now ?? 0) - (then ?? 0))
   const cacheRead = record.cacheRead == null ? null : clampCache(share(record.cacheRead, before.cacheRead))
@@ -5029,12 +5040,19 @@ function datedEntitlements(v, now = Date.now()) {
 // paid plan's own pack (plans: the realm's [product_type, identity] table,
 // identity 0 being Free). A paid plan's pack is never counted free, so an
 // answer that left charge_amount at 0 on one can't make a paid account free.
+//
+// outlasts is the credits left in packs that end after until, at most all
+// that is left. The window's reset is until, and magpie takes everything
+// left as lost at a window's reset unless told what outlasts it, so 2.51
+// credits ending first made it hurry the other 300 too (#2910). A pack
+// naming no end it can read isn't counted, as in the WorkBuddy plugin.
 function credits(v, now = Date.now(), plans = []) {
   let limit = 0
   let used = 0
   let unlimited = false
   let soonest = 0
   let lapsing = 0
+  let dated = 0 // left in every live pack that names its end
   let free = false
   // a pack with credits left that hasn't ended (one naming no end counts)
   let live = false
@@ -5057,10 +5075,12 @@ function credits(v, now = Date.now(), plans = []) {
     // (#718: a TraeCode CN account's sign-in rewards are 31-day packs of
     // 100, one a day)
     const rest = l === -1 ? 0 : Math.max(0, l - Math.max(0, u))
+    dated += rest
     if (!soonest || end < soonest) (soonest = end), (lapsing = rest)
     else if (end === soonest) lapsing += rest
   }
-  return { limit, used, unlimited, until: soonest, lapsing, free, live }
+  const outlasts = Math.max(0, Math.min(dated - lapsing, limit - used))
+  return { limit, used, unlimited, until: soonest, lapsing, outlasts, free, live }
 }
 
 // drainedOf is whether a credits page has packs and none with credits left
@@ -6477,18 +6497,36 @@ const makePlugin = (site) => async ({ client }) => {
             // that was about this request (taskRefusedRequest) and not the
             // account, so the chat's 4011 isn't what goes out for it
             let v3Why = null
+            // v3Asked: whether the task was asked at all; an image that
+            // didn't go up leaves it unasked, which says nothing of whether
+            // it answers the account
+            let v3Asked = false
             const askV3 = async () => {
               triedV3 = true
               v3Why = null
               const dev = chatDevice(a, site)
-              const task = v3Body(req, dev, v3Model, { conv: session, effort: effortOf(levels, req.reasoning_effort ?? req.reasoningEffort) || "" })
-              if (!task) return null
-              const sealed = seal(JSON.stringify(task))
               const rid = randomUUID()
               const url = site.hosts.billing + V3_PATH
               const say = (what) => {
                 if (traeDebug()) console.error(`trae debug: request ${rid} (agent task, ${v3Model}) ${what}`)
               }
+              const flat = flatten(req.messages, { sees })
+              if (!flat) return null
+              // its images go up first, together: one that doesn't leaves
+              // the request to the chat, which takes them in the message
+              const up = AbortSignal.any([ac.signal, AbortSignal.timeout(UPLOAD_WAIT)])
+              let imageIds
+              try {
+                imageIds = await Promise.all(flat.images.map((image) => uploadImage(dev, site, image, { signal: up })))
+              } catch (e) {
+                if (ac.signal.aborted) throw e
+                say(`not asked, an image wasn't uploaded (${e?.message ?? e})`)
+                return null
+              }
+              const task = v3Body(req, dev, v3Model, { conv: session, effort: effortOf(levels, req.reasoning_effort ?? req.reasoningEffort) || "", flat, imageIds })
+              if (!task) return null
+              const sealed = seal(JSON.stringify(task))
+              v3Asked = true
               let ask
               try {
                 ask = await askTrae(url, { method: "POST", headers: v3Headers(dev, site, sealed), body: sealed.body, signal: ac.signal }, { signal: ac.signal, note: rid, open: (b) => v3Parts(sse(b), Array.isArray(req.tools) ? req.tools : [], { tokensOf, callId, offered: offeredOf(req) }) })
@@ -6515,7 +6553,11 @@ const makePlugin = (site) => async ({ client }) => {
               }
               say("answered")
               const answer = ask.done ? ask.held : chain(ask.held, ask.it)
-              const out = await openai(req, traeDebug() ? debugEnd(rid, answer, 0, 0) : answer, () => ac.abort(), site)
+              // Trae books each agent-v3 turn under its own fresh task.session_id
+              // rather than conversation_id (plugins#2904): read its settled charge
+              // and cache_read_token the same way llm_utils_chat does.
+              const bill = (usage) => turnBilling(a, site, task.session_id, { usage, signal: ac.signal, wait: req.stream ? BILLING_WAIT.stream : BILLING_WAIT.body, fresh: true })
+              const out = await openai(req, traeDebug() ? debugEnd(rid, answer, 0, 0) : answer, () => ac.abort(), site, 0, 0, bill)
               out.headers.set("X-Magpie-Sign-In", "renewed")
               return out
             }
@@ -6524,7 +6566,7 @@ const makePlugin = (site) => async ({ client }) => {
               if (out?.ok) return out
               // the task refusing this request (a model it doesn't have)
               // says nothing of the account: it still goes to the task first
-              if (!taskRefusedRequest(v3Why, site)) onV3.delete(who)
+              if (v3Asked && !taskRefusedRequest(v3Why, site)) onV3.delete(who)
             }
             const askedFrom = Date.now()
             const askedBefore = askedAt.get(who)

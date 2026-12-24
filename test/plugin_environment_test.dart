@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -193,15 +194,20 @@ void main() {
       Process? child;
       try {
         final source = File('${directory.path}/probe.mjs');
+        // The probe says it is done rather than ending the process itself: since Magpie 8d460b9d
+        // the pinned host refuses a process.exit from any other module and ends when its input
+        // closes, which is also how LoongPass's own stop ends it. It writes straight to the
+        // process's stdout, because the host keeps that for its answers and sends what a plugin
+        // prints to stderr.
         await source.writeAsString('''
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, writeSync } from 'node:fs';
 await import(${jsonEncode(File('runtime/vendor/magpie/host.js').absolute.uri.toString())});
 const bodies = [];
 for (const url of ['http://public.example.invalid/test', 'http://127.0.0.1:${direct.port}/test']) {
   bodies.push(await (await fetch(url, {signal: AbortSignal.timeout(5000)})).text());
 }
 writeFileSync('result.json', JSON.stringify(bodies));
-process.exit(0);
+writeSync(1, 'done\\n');
 ''');
         final inherited = {...Platform.environment}
           ..removeWhere((key, _) => key.toUpperCase().contains('PROXY'));
@@ -215,13 +221,20 @@ process.exit(0);
           includeParentEnvironment: false,
         );
         final errors = child.stderr.transform(utf8.decoder).join();
-        final output = child.stdout.drain<void>();
+        final said = Completer<void>();
+        child.stdout
+            .transform(utf8.decoder)
+            .transform(const LineSplitter())
+            .listen((line) {
+              if (line == 'done' && !said.isCompleted) said.complete();
+            });
+        await said.future.timeout(const Duration(seconds: 10));
+        await child.stdin.close();
         expect(
           await child.exitCode.timeout(const Duration(seconds: 10)),
           0,
           reason: await errors,
         );
-        await output;
         expect(
           jsonDecode(
             await File('${directory.path}/result.json').readAsString(),
