@@ -99,7 +99,7 @@ index 2b265ed..b9b40d4 100644
    }
  }
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index 4897182..41d7b39 100644
+index fc06524..8e070ea 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
 @@ -224,7 +224,7 @@ const SITES = {
@@ -129,7 +129,7 @@ index 4897182..41d7b39 100644
 -          const w = { name: "Credits", used: Math.max(0, Math.min(100, (c.used / c.limit) * 100)), amount: round(c.used), limit: round(c.limit), unit: "credits" }
 +          const w = { name: "Credits", used: Math.max(0, Math.min(100, (c.used / c.limit) * 100)), amount: c.used, limit: c.limit, unit: "credits" }
            if (c.until) w.resetsAt = new Date(c.until).toISOString()
-           if (c.until && c.lapsing > 0) Object.assign(w, { runsOutAt: new Date(c.until).toISOString(), runsOut: round(c.lapsing) })
+           if (c.until && c.lapsing > 0) Object.assign(w, { runsOutAt: new Date(c.until).toISOString(), runsOut: round(c.lapsing), ...(round(c.outlasts) > 0 ? { outlasts: round(c.outlasts) } : {}) })
            // no pack with credits left: they can come again with the next
 @@ -402,11 +402,8 @@ const SITES = {
            const out = { plan: "Enterprise", user: a.name || a.uid, signIn }
@@ -144,7 +144,7 @@ index 4897182..41d7b39 100644
            if (windows.length) out.windows = windows
            return out
          },
-@@ -5100,13 +5097,13 @@ function seatUsageWindow(pool, used, until, money, unit, name = "Seat Usage") {
+@@ -5120,13 +5117,13 @@ function seatUsageWindow(pool, used, until, money, unit, name = "Seat Usage") {
    const w = {
      name,
      display: used === null ? `? / ${money(pool.limit)}` : `${money(used)} / ${money(pool.limit)}`,
@@ -161,7 +161,7 @@ index 4897182..41d7b39 100644
    }
    if (until) w.resetsAt = until
    return w
-@@ -5157,6 +5154,7 @@ function seatSpentOf(v, uid, field = "total_cost_currency") {
+@@ -5177,6 +5174,7 @@ function seatSpentOf(v, uid, field = "total_cost_currency") {
    const me = uid === undefined || uid === null || uid === "" ? null : String(uid)
    const ids = new Set(list.map((u) => (u?.user_id === undefined || u?.user_id === null ? "" : String(u.user_id))).filter((s) => s !== ""))
    let seats = list

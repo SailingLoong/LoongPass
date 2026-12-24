@@ -91,10 +91,55 @@ test('a personal account never asks the console', async () => {
   }
 })
 
-test('a config without the cli agent asks no console list', async () => {
-  const sent = serve({ config: { code: 0, data: { models: plan.data.models } } })
-  expect(await _internal.liveModels(_internal.SITES.workbuddy, account())).toEqual([])
+// WorkBuddy 0.2.85 (plugins#2915): a cloud-hosted enterprise's /v3/config can hold its switches
+// alone, neither agents nor models, while the console lists its custom: ones. So the console's list
+// is asked of every enterprise account, and with no cli agent in the config the plugin's own list of
+// the plan's models is put before the console's. Before 0.2.85 the list was asked only when the
+// config had a cli agent, and such an enterprise's models were none.
+const noAgent = { code: 0, data: { models: plan.data.models } }
+
+test('a config without the cli agent asks a personal account no console list, and lists nothing', async () => {
+  const sent = serve({ config: noAgent })
+  expect(await _internal.liveModels(_internal.SITES.workbuddy, account({ enterpriseId: undefined }))).toEqual([])
   expect(sent.map(c => c.path)).toEqual(['/v3/config'])
+})
+
+const ownModels = site => _internal.SITES[site].models.map(([id, name, context, efforts, output]) => ({
+  id, name, context, output, images: !_internal.textOnly(_internal.SITES[site], id), ...(efforts ? { efforts } : {}),
+}))
+
+for (const [site, host] of Object.entries(sites)) {
+  test(`${site}: an enterprise account's config without the cli agent lists the plan's own models before the console's`, async () => {
+    const sent = serve({ config: noAgent })
+    const out = await _internal.liveModels(_internal.SITES[site], account())
+    expect(sent.map(c => [c.host, c.method, c.path])).toEqual([[host, 'GET', '/v3/config'], [host, 'GET', CONSOLE]])
+    // The console's own models come as ever, after the plan's; the plan's are the plugin's list of
+    // them, which before 0.2.85 stood in for the config's alone and so was shown by itself.
+    expect(out.slice(-2)).toEqual([
+      { id: qwen.id, name: 'qwen-plus', context: 128000, output: 8192, images: true, efforts: ['none', 'low', 'high'], effort: 'high' },
+      { id: air.id, name: 'glm-air', context: 64000, output: 4096, images: false },
+    ])
+    expect(out.slice(0, -2)).toEqual(ownModels(site))
+    if (site === 'workbuddy') {
+      // The plan's current Kimi (2026-12-24) is in WorkBuddy's own list, for an enterprise whose
+      // config names no models; WorkBuddy AI's list doesn't name it.
+      expect(out.filter(m => m.id.startsWith('kimi-k3.1-pro'))).toEqual([
+        { id: 'kimi-k3.1-pro', name: 'Kimi-K3.1-Pro', context: 1000000, output: 32000, images: true, efforts: ['low', 'high', 'max'] },
+        { id: 'kimi-k3.1-pro-highspeed', name: 'Kimi-K3.1-Pro-Highspeed', context: 1000000, output: 32000, images: true, efforts: ['low', 'high', 'max'] },
+      ])
+    } else expect(out.filter(m => m.id.startsWith('kimi-k3.1-pro'))).toEqual([])
+  })
+}
+
+test('an enterprise account\'s config without the cli agent lists its image models too, after the rest', async () => {
+  // LoongPass's own listing of WorkBuddy's image models (from the product config's tags) follows
+  // upstream's list of the plan's models, in a config that names no agent.
+  const id = 'hunyuan-image-alpha'
+  const sent = serve({ config: { code: 0, data: { models: [{ id, tags: ['text-to-image'] }, { id: id + '-edit', tags: ['image-to-image'] }] } } })
+  const out = await _internal.liveModels(_internal.SITES.workbuddy, account())
+  expect(sent.map(c => c.path)).toEqual(['/v3/config', CONSOLE])
+  expect(out.slice(0, -1).map(m => m.id)).toEqual([...ownModels('workbuddy').map(m => m.id), qwen.id, air.id])
+  expect(out.at(-1)).toMatchObject({ id, name: id, draws: true, images: true, editor: id + '-edit', free: false })
 })
 
 test('a custom: model the plan already lists stays where the plan put it, once', async () => {

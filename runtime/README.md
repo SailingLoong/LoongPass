@@ -83,6 +83,29 @@ write makes the count for each sign-in it saves, as upstream's two do.
 The same host passes a usage window's `startsAt` on; no packaged plugin
 says one, and LoongPass reads none.
 
+The pinned host, since Magpie `8d460b9d`, ends itself only by its own
+hand. Every plugin runs in the one process, so a plugin's call to
+`process.exit`, `process.reallyExit`, `process.abort`, `process.execve`
+or a `process.kill` whose signal would end or stop the process throws
+`PluginExit` in that plugin's code instead, is logged as that plugin's
+at most once a minute, and fails its load when it is asked while
+loading; a plugin that asks more than a thousand times before the event
+loop turns ends the process after all. A Worker and a program a plugin
+starts have a process of their own and end as ever. The same host sends
+a `loading` event before the plugins' loads begin; gives a program a
+plugin starts with the host's own folder, or through Bun's shell (`$`),
+the `plugin-work` folder under the host's folder, as it does one
+started with no folder; and takes `x-magpie-caller-elsewhere` off what a
+plugin sends on, as it does the other `x-magpie-*` headers. LoongPass's
+launcher calls `process.exit` only before it imports the host, no
+LoongPass patch calls one of these, and LoongPass forwards no `loading`
+event. A test's probe in the host's process ends as the app's own stop
+ends the host, by its input closing: one that calls `process.exit` is
+refused like a plugin's. Of the packaged plugins only InkStone's browser
+finder calls `process.kill`: on the browser it started or on that
+browser's process group, and to ask whether a process is there. The host
+lets those through as before.
+
 The pinned WorkBuddy plugin, since `0.2.83`, answers a check-in that
 WorkBuddy's security check turned away ("This check-in was blocked for
 security reasons. Please try again later.") as the day's failed one,
@@ -95,7 +118,15 @@ sign-in file whose times are in seconds (a number under 1e11) is read
 as seconds, where it was read as 1970 and the desktop's token renewed
 at once; and WorkBuddy AI's estimated window for `deepseek-v4.1-flash`
 is 50,000,000 tokens a day (`~50M`), measured there from 2026-12-15,
-where October's measurement gave 100,000,000.
+where October's measurement gave 100,000,000. Since `0.2.85` the plugin
+asks an enterprise account for the console's model list
+(`GET /console/enterprises/<id>/config/models`, as WorkBuddy's client
+does) whether or not the plan's config names the CLI agent: a
+cloud-hosted enterprise's config can name no models at all, and such
+an account's models were none. Its `custom:` models then follow the
+plugin's own list of the plan's models, which for WorkBuddy
+(CodeBuddy) names `kimi-k3.1-pro` and `kimi-k3.1-pro-highspeed` since
+this release.
 
 The pinned TRAE plugin, since `0.2.83`, asks a Trae CN personal account's
 chat of Trae CN's agent task (`/api/agent/v3/create_agent_task` on the
@@ -104,8 +135,8 @@ billing host, `agentv3.mjs`) when `llm_utils_chat` answers the account
 task carries the account's own token and chat device and the
 conversation as one prompt, sealed with a key that is Trae's own
 client's; it reads nothing of this computer and writes nothing. An
-enterprise seat, a Trae Global account and a turn carrying an image are
-not asked of it. The task's refusal of a request goes out as Trae's
+enterprise seat and a Trae Global account are not asked of it. The
+task's refusal of a request goes out as Trae's
 answer, in Trae's words and with Trae's status, not as the chat's 4011.
 Since `0.2.87` the enterprise browser sign-in opens the realm's
 enterprise console (Trae CN's or Trae international's) with the IDE's
@@ -118,7 +149,29 @@ and a call to a name the request didn't declare is read back as the
 declared tool it plainly is (`Read` for `read`; Trae's own `Task` as the
 one declared tool that starts a fresh agent). `0.2.90` adds an account
 import from a JSON file (`auth.import`, and `auth.same` by Trae user id
-and tenant); LoongPass calls neither.
+and tenant); LoongPass calls neither. Since `0.2.91` the Credits window
+says beside the credits that run out at its reset (`runsOutAt`,
+`runsOut`) those in packs that end after it (`outlasts`), both exactly;
+a pack that names no end counts in neither. LoongPass reads `runsOutAt`
+and `runsOut` and not `outlasts`. Since `0.2.92` a turn carrying an
+image is asked of the task too: Trae is asked, as the account's chat
+device, for a place to put a picture sent inline (a PNG, JPEG, WebP or
+GIF data URL); the picture goes to that place with the key Trae gave
+for it, never with the account's token, and Trae is told it is there;
+the task then names it by the id the store gives, and the prompt says
+`[Image #N]` where it stood. A picture given as a link, one of another
+kind, or one whose upload fails or takes over 30 seconds leaves the
+turn to `llm_utils_chat`, which takes it in the message as it is, and
+doesn't end the account's hour on the task. An id is kept an hour for
+the account and the picture, so one sent again isn't put up again.
+Upstream says the plugin's own upload code hasn't been tried on a real
+account: the calls are trae2api-hub's, tried there on two accounts.
+Since `0.2.93` what the task's turn read from the cache and its credits
+are read when the answer ends from Trae's session usage under the
+task's own session id, waiting up to 3 seconds, and go on the usage as
+`prompt_tokens_details.cached_tokens` and `credit`; a turn of several
+model calls takes the cache read at the first call's share of all they
+sent.
 
 The pinned InkStone plugin, since `0.1.23`, writes no price: a model's
 `free` and `rate` come from the console's public models page, which is

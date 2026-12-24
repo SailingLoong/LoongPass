@@ -205,18 +205,60 @@ test('TRAE CN turns a spent Credits window over at the next Beijing midnight, it
   expect(beside.windows[0]).toMatchObject({ amount: 110.1875, limit: 200.25, resetsAt: '2100-01-02T00:00:00.000Z' });
 });
 
+// Trae plugin 0.2.91 (magpie-plugins#2910): a pack can end after the window's reset, and the credits
+// left in such packs outlast it. The window says how many run out at the reset (runsOut, as before)
+// and how many outlast it (outlasts), both exactly: 2.51 credits ending first made magpie take the
+// other 300 as running out with them.
+test('TRAE CN keeps the exact credits that outlast the Credits window\'s reset beside the exact ones that run out', async () => {
+  // One pack ends at future with 100.125 - 97.609375 = 2.515625 left; another ends five days later
+  // with all 300.1015625 of its own. 2.515625 run out at the first end and 300.1015625 outlast it,
+  // whichever order Trae lists them in; 400.2265625 - 97.609375 = 302.6171875 are left in all.
+  const first = { ...pack(0, 0), usage: { credits_amount: 97.609375 } };
+  const later = {
+    ...pack(0, 0, (future + 5 * 86400000) / 1000),
+    entitlement_base_info: { ...pack(0, 0, (future + 5 * 86400000) / 1000).entitlement_base_info, quota: { credits_limit: 300.1015625 } },
+    usage: { credits_amount: 0 },
+  };
+  const [window] = (await traeUsage([later, first])).windows;
+  expect(window).toMatchObject({ amount: 97.609375, limit: 400.2265625, runsOut: 2.515625, outlasts: 300.1015625, free: true });
+  expect(window.limit - window.amount).toBe(302.6171875);
+  expect(window.runsOut + window.outlasts).toBe(302.6171875);
+  expect(window.runsOutAt).toBe('2100-01-01T00:00:00.000Z');
+  expect(window.resetsAt).toBe('2100-01-01T00:00:00.000Z');
+  // Both ending together, all that is left runs out then: nothing outlasts, as before 0.2.91.
+  const together = { ...later, entitlement_base_info: { ...later.entitlement_base_info, end_time: future / 1000 } };
+  const same = (await traeUsage([together, first])).windows[0];
+  expect(same.runsOut).toBe(302.6171875);
+  expect(same.runsOutAt).toBe('2100-01-01T00:00:00.000Z');
+  expect('outlasts' in same).toBe(false);
+  // A pack naming no end it can read counts in neither: its 50.5 - 10.0625 = 40.4375 are left, but
+  // aren't known to outlast anything.
+  const undated = { ...pack(0, 0), entitlement_base_info: { entitlement_id: 'fixture', product_type: 0, charge_amount: 0, quota: { credits_limit: 50.5 } } };
+  const beside = (await traeUsage([first, undated])).windows[0];
+  expect(beside).toMatchObject({ amount: 107.671875, limit: 150.625 });
+  expect(beside.runsOut).toBe(2.515625);
+  expect('outlasts' in beside).toBe(false);
+  // One pack alone: everything that runs out runs out together, so nothing outlasts.
+  const alone = (await traeUsage([pack(0, 0)])).windows[0];
+  expect(alone.runsOut).toBe(90.0625);
+  expect('outlasts' in alone).toBe(false);
+  // The enterprise seat's Credits window, beside the seat, says the same.
+  const seat = enterpriseUsage('trae-cn', [seatRow('seat-a', 0.0002)], 800.125, { user_entitlement_pack_list: [later, first] });
+  expect(seat.windows[1]).toMatchObject({ amount: 97.609375, limit: 400.2265625, runsOut: 2.515625, outlasts: 300.1015625, aside: true });
+});
+
 const seatRow = (uid, cost) => ({ ...(uid ? { user_id: uid } : {}), in_seat_detail: { chat_usage_details: [{ total_cost_currency: cost }] } });
 const creditsPage = () => ({ user_entitlement_pack_list: [{
   entitlement_base_info: { quota: { credits_limit: 100.125 }, end_time: future / 1000 },
   usage: { credits_amount: 10.0625 },
 }] });
 const usageArgs = () => ({ credits: trae.credits, round: n => Math.round(n * 100) / 100 });
-function enterpriseUsage(site, rows, limit = 800.125) {
+function enterpriseUsage(site, rows, limit = 800.125, credits = creditsPage()) {
   return trae.SITES[site].usage.ent.read({
     quota: { user_model_quota: { user_id: 'seat-a', seat_pool_currency_quota: limit } },
     spent: { user_usage_list: rows },
     core: { Data: { ResetTime: future } },
-    credits: creditsPage(),
+    credits,
   }, { uid: 'official-a', name: 'Synthetic' }, 'kept', usageArgs());
 }
 

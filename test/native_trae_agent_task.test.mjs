@@ -2,13 +2,21 @@
 // device, while its own client chats on as a SOLO agent. Upstream 0.2.83 asks such an account's chat
 // of Trae CN's agent task (create_agent_task) as the client does (magpie-plugins#2204); 0.2.84 asks
 // a model named with -max under that name; 0.2.85 lets the task's refusal of a request go out as
-// Trae's answer instead of the chat's 4011. The task is asked in agentv3.mjs.
+// Trae's answer instead of the chat's 4011; 0.2.92 puts a turn's inline pictures in Trae's store and
+// asks the task with their ids, a picture left unuploaded staying with the chat (plugins#2836);
+// 0.2.93 reads what the task's turn used from the record of the task's own session (plugins#2904).
+// The task is asked in agentv3.mjs.
 import { afterEach, expect, setSystemTime, test } from 'bun:test';
 import { TraeCNAuthPlugin, TraeGlobalAuthPlugin } from '../runtime/vendor/plugins/trae/opencode.mjs';
 import { _internal as trae } from '../runtime/vendor/plugins/trae/index.mjs';
 import { unseal, V3_PATH } from '../runtime/vendor/plugins/trae/agentv3.mjs';
 
 const chatPath = '/api/agent/v3/llm_utils_chat';
+// where Trae is asked for a place to put a picture, and told it is there; and where its record of
+// a session's use is read
+const placePath = '/api/ide/v1/get_resource_upload_url', therePath = '/api/ide/v1/commit_resource_upload_result';
+const billPath = '/api/v1/commercial/get_session_usage';
+const billing = 'https://api5-normal.mchost.guru', storeHost = 'https://store.example';
 const auth = { type: 'oauth', access: 'fixture', uid: 'test-personal', expires: Date.UTC(2100, 0, 1) };
 const limited = { code: 4011, message: 'limited' };
 const refused = { code: 4001, message: 'config item is empty' };
@@ -24,45 +32,92 @@ function events(rows) {
 const refusedByChat = () => events([['error', limited]]);
 const taskAnswer = text => events([['output', { response: text }], ['turn_completion', { finish_reason: 'end_turn' }]]);
 
+// imageStore is Trae's store for a turn's pictures (0.2.92): asked for a place, it names one on its
+// own host with the key that takes the picture there; told the picture is there, it may rename it.
+// Each picture gets the next place. put answers the picture's upload, there the telling.
+function imageStore({ put = () => new Response(null, { status: 200 }), there = () => Response.json({ Result: { success_oids: [] } }) } = {}) {
+  const calls = { place: [], put: [], there: [] };
+  let places = 0;
+  const handle = async (input, init) => {
+    const { origin, pathname } = new URL(input);
+    const headers = new Headers(init.headers);
+    if (origin === storeHost) {
+      calls.put.push({ pathname, headers, bytes: Buffer.from(init.body).toString('base64') });
+      return put();
+    }
+    const body = JSON.parse(init.body);
+    if (pathname === placePath) {
+      calls.place.push({ origin, headers, body });
+      return Response.json({ session_key: 'sk', store_infos: [{ auth: `key-${++places}`, store_uri: `store/${places}` }], upload_hosts: [storeHost] });
+    }
+    calls.there.push({ origin, headers, body });
+    return there();
+  };
+  return { calls, handle };
+}
+const PIXEL = 'data:image/png;base64,';
+// a user's turn asking about a picture; the picture here is the first nine bytes of a PNG
+const asking = url => [{ type: 'text', text: 'what colour?' }, { type: 'image_url', image_url: { url } }];
+const sees = { model: 'doubao-seed-1.8', content: asking(PIXEL + 'iVBORw0KGgox') };
+
 // The chat answers chatReply (4011 unless said) and the agent task taskReply; every request of
-// either is kept, the task's body unsealed.
-async function provider(taskReply, { chatReply = refusedByChat, models, Plugin = TraeCNAuthPlugin } = {}) {
-  const chats = [], tasks = [], others = [];
+// either is kept, the task's body unsealed. With a store, pictures are taken (their calls kept
+// there); with bill, Trae's record of a session's use answers it, a function of the request and of
+// how many were made before it. order is the order everything was asked in.
+async function provider(taskReply, { chatReply = refusedByChat, models, Plugin = TraeCNAuthPlugin, store = null, bill = null } = {}) {
+  const chats = [], tasks = [], others = [], bills = [], order = [];
   globalThis.fetch = async (input, init) => {
+    const { origin, pathname } = new URL(input);
+    if (store && (pathname === placePath || pathname === therePath || origin === storeHost)) {
+      order.push(origin === storeHost ? `PUT ${pathname}` : pathname);
+      return store.handle(input, init);
+    }
+    if (bill && pathname === billPath) {
+      const body = JSON.parse(init.body);
+      bills.push({ origin, headers: new Headers(init.headers), body });
+      order.push(billPath);
+      // bill is Trae's record of the session's use, or a function giving it
+      const reply = typeof bill === 'function' ? bill(body, bills.length) : bill;
+      return reply instanceof Response ? reply : Response.json(reply);
+    }
     if (String(input).endsWith(V3_PATH)) {
       // recorded whatever its host: Trae Global has no billing host to ask it on
-      let origin;
-      try { origin = new URL(input).origin; } catch { origin = String(input); }
       const headers = new Headers(init.headers);
-      const pin = headers.get('x-request-pin'), at = headers.get('x-requested-at');
-      tasks.push({ origin, headers, body: JSON.parse(unseal(init.body, pin, at)) });
+      const pin = headers.get('x-request-pin'), asked = headers.get('x-requested-at');
+      tasks.push({ origin, headers, body: JSON.parse(unseal(init.body, pin, asked)) });
+      order.push(V3_PATH);
       return taskReply();
     }
-    const { origin, pathname } = new URL(input);
     if (pathname === '/api/ide/v1/batch_get_detail_param') {
       return Response.json({ function_configs: [{ function: 'chat_v3', config_info_list: models ?? [{ config_name: 'glm-5' }] }] });
     }
     if (pathname === chatPath) {
       chats.push({ origin, device: new Headers(init.headers).get('x-device-id') });
+      order.push(chatPath);
       return chatReply();
     }
     others.push(pathname);
     throw new Error(`Unexpected request ${pathname}`);
   };
   const hooks = await Plugin({ client: { auth: { set: async () => {} } } });
-  async function chat(record = auth, { model = 'glm-5', content = 'hello', tools, toolChoice } = {}) {
+  // messages are the request's conversation, the one user turn of content unless said; a streamed
+  // answer is read into its chunks
+  async function chat(record = auth, { model = 'glm-5', content = 'hello', messages = [{ role: 'user', content }], tools, toolChoice, stream = false } = {}) {
     const loader = await hooks.auth.loader(async () => record);
     const response = await loader.fetch(loader.baseURL + '/chat/completions', {
-      method: 'POST', body: JSON.stringify({ model, messages: [{ role: 'user', content }],
+      method: 'POST', body: JSON.stringify({ model, messages, ...(stream ? { stream: true } : {}),
         ...(tools ? { tools } : {}), ...(toolChoice !== undefined ? { tool_choice: toolChoice } : {}) }),
     });
     const text = await response.text();
     let json;
-    try { json = JSON.parse(text); } catch {}
+    if (stream) json = text.split('\n').filter(line => line.startsWith('data: {')).map(line => JSON.parse(line.slice(6)));
+    else {
+      try { json = JSON.parse(text); } catch {}
+    }
     return { status: response.status, signIn: response.headers.get('X-Magpie-Sign-In'), text, json };
   }
   const counts = () => [chats.length, tasks.length];
-  return { hooks, chat, chats, tasks, others, counts };
+  return { hooks, chat, chats, tasks, others, bills, order, counts };
 }
 
 test('TRAE CN asks a personal sign-in\'s 4011 of its agent task, as the account\'s chat device, and answers with the task\'s reply', async () => {
@@ -144,12 +199,111 @@ test('TRAE CN keeps the chat\'s 4011 when the agent task refuses the account as 
   expect(p.counts()).toEqual([2, 2]);
 });
 
-test('TRAE CN leaves a turn carrying an image to the chat: the agent task is asked of none', async () => {
-  const p = await provider(() => taskAnswer('from the task'));
-  const answer = await p.chat(auth, { content: [{ type: 'text', text: 'hello' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,AA==' } }] });
-  expect(answer.status).toBe(429);
-  expect(p.tasks).toEqual([]);
-  expect(p.chats).toHaveLength(1);
+// Upstream 0.2.92 (plugins#2836): Trae's client puts a turn's pictures in Trae's store before it
+// asks its agent task, and names them by the id the store gives. The plugin does the same as the
+// account's chat device, so a turn with an inline picture is asked of the task too. Before, such a
+// turn was left to llm_utils_chat, which takes the picture in the message as it is.
+test('TRAE CN puts a turn\'s inline picture in Trae\'s store as the account, then asks the agent task with its id', async () => {
+  const store = imageStore({ there: () => Response.json({ data: { results: [{ override_resource_id: 'renamed' }] } }) });
+  const p = await provider(() => taskAnswer('from the task'), { store });
+  const answer = await p.chat(auth, sees);
+  expect(answer.status).toBe(200);
+  expect(JSON.parse(answer.text).choices[0].message.content).toBe('from the task');
+  // the chat first, as ever; the task once its picture is up and Trae told so
+  expect(p.order).toEqual([chatPath, placePath, 'PUT /store/1', therePath, V3_PATH]);
+  const [place] = store.calls.place;
+  expect(place.origin).toBe(billing);
+  // asked as the account's chat device, a plain JSON call: no sealed body, so no pin
+  expect(place.headers.get('Authorization')).toBe('Cloud-IDE-JWT fixture');
+  expect(place.headers.get('Accept')).toBe('application/json');
+  expect(place.headers.get('X-Request-Pin')).toBeNull();
+  expect(place.headers.get('X-Device-Id')).toBe(p.tasks[0].headers.get('X-Device-Id'));
+  expect(place.body.targets[0]).toMatch(/^[0-9a-f-]{36}\.png$/);
+  expect(place.body.biz_type).toBe('image');
+  // the picture goes to the store's own host with the key Trae gave for its place, never the account's token
+  const [put] = store.calls.put;
+  expect(put.pathname).toBe('/store/1');
+  expect(put.bytes).toBe('iVBORw0KGgox');
+  expect(put.headers.get('Authorization')).toBe('key-1');
+  expect(put.headers.get('Content-Type')).toBe('image/png');
+  // the CRC-32 of those nine bytes, as eight hex digits
+  expect(put.headers.get('Content-CRC32')).toBe('521d8f4f');
+  expect(put.headers.get('X-Cloudide-Token')).toBeNull();
+  expect(store.calls.there[0].body).toEqual({ oids: ['store/1'], success_oids: ['store/1'], session_key: 'sk', biz_type: 'image' });
+  // the task takes the picture by the id Trae renamed it to, in the prompt's order
+  const prompt = 'User: what colour?\n[Image #1]';
+  const body = p.tasks[0].body;
+  expect(body.user_input.messages).toEqual([{ type: 'text', text_content: prompt }, { type: 'image', image_id: 'renamed' }]);
+  expect(JSON.parse(body.query)).toEqual([{ type: 'text', data: { content: prompt } }, { type: 'image', data: { image_id: 'renamed' } }]);
+  expect(JSON.parse(body.render_context.variables).input).toBe(prompt);
+  // the same picture again within the hour goes by the id it has: put up once, the task asked again
+  expect((await p.chat(auth, sees)).status).toBe(200);
+  expect(store.calls.place).toHaveLength(1);
+  expect(p.tasks).toHaveLength(2);
+  expect(p.tasks[1].body.user_input.messages[1]).toEqual({ type: 'image', image_id: 'renamed' });
+  // the id is the account's own: another account's turn puts the same picture up again
+  expect((await p.chat({ ...auth, uid: 'test-personal-2' }, sees)).status).toBe(200);
+  expect(store.calls.place).toHaveLength(2);
+  expect(p.tasks).toHaveLength(3);
+  expect(p.tasks[2].body.user_input.messages[1]).toEqual({ type: 'image', image_id: 'renamed' });
+  expect(p.others).toEqual([]);
+});
+
+test('TRAE CN names the picture as Trae renamed it, or by its place when Trae doesn\'t say: a telling that fails doesn\'t undo the upload', async () => {
+  for (const [picture, there, id] of [
+    ['iVBORw0KGgoy', () => Response.json({ data: { results: [{ override_resource_id: 'renamed' }] } }), 'renamed'],
+    ['iVBORw0KGgoz', () => new Response('down', { status: 503 }), 'store/1'],
+  ]) {
+    const store = imageStore({ there });
+    const p = await provider(() => taskAnswer('from the task'), { store });
+    expect((await p.chat(auth, { ...sees, content: asking(PIXEL + picture) })).status).toBe(200);
+    expect(p.tasks[0].body.user_input.messages[1]).toEqual({ type: 'image', image_id: id });
+  }
+});
+
+test('TRAE CN leaves a turn whose picture can\'t go up with the chat, and the task stays first for the account', async () => {
+  // a linked picture and one in a kind the upload doesn't take are not uploaded; the store refuses the third
+  const store = imageStore({ put: () => new Response('no', { status: 403 }) });
+  const p = await provider(() => taskAnswer('from the task'), { store });
+  expect((await p.chat()).status).toBe(200);
+  expect(p.counts()).toEqual([1, 1]);
+  for (const content of [
+    asking('https://example.com/a.png'), asking('data:image/svg+xml;base64,PHN2Zz4='), asking(PIXEL + 'iVBORw0KGgo0'),
+  ]) {
+    const answer = await p.chat(auth, { ...sees, content });
+    expect(answer.status).toBe(429);
+    expect(JSON.parse(answer.text).error.message).toBe('Trae CN: limited (code 4011)');
+  }
+  // the chat took each, and the task was asked of none of them: a task not asked says nothing of
+  // whether it still answers the account, so the hour in which it goes first is not ended
+  expect(p.chats).toHaveLength(4);
+  expect(p.tasks).toHaveLength(1);
+  expect(store.calls.place).toHaveLength(1);
+  expect((await p.chat()).status).toBe(200);
+  expect(p.counts()).toEqual([4, 2]);
+});
+
+test('TRAE CN asks the agent task for a model that takes no picture with the note that one was there, and puts nothing up', async () => {
+  // glm-5 takes text only, as Trae's own list says of it
+  const store = imageStore();
+  const p = await provider(() => taskAnswer('from the task'), { store });
+  expect((await p.chat(auth, { ...sees, model: 'glm-5' })).status).toBe(200);
+  expect(store.calls.place).toEqual([]);
+  expect(p.tasks).toHaveLength(1);
+  expect(p.tasks[0].body.user_input.messages).toEqual([{ type: 'text', text_content: 'User: what colour?\n[an image, which this model can\'t see]' }]);
+});
+
+test('TRAE CN puts up the user\'s newest pictures and none of an earlier turn\'s, which the prompt names as sent before', async () => {
+  const store = imageStore();
+  const p = await provider(() => taskAnswer('from the task'), { store });
+  const turn = (text, url) => ({ role: 'user', content: [{ type: 'text', text }, { type: 'image_url', image_url: { url } }] });
+  const answer = await p.chat(auth, { ...sees, messages: [
+    turn('first', PIXEL + 'iVBORw0KGgo1'), { role: 'assistant', content: 'an earlier answer' }, turn('and now', PIXEL + 'iVBORw0KGgo2'),
+  ] });
+  expect(answer.status).toBe(200);
+  const prompt = 'User: first\n[历史图片（早前轮次已发过，本轮未重新附上）]\n\nAssistant: an earlier answer\n\nUser: and now\n[Image #1]';
+  expect(p.tasks[0].body.user_input.messages).toEqual([{ type: 'text', text_content: prompt }, { type: 'image', image_id: 'store/1' }]);
+  expect(store.calls.put.map(c => c.bytes)).toEqual(['iVBORw0KGgo2']);
 });
 
 test('TRAE CN asks the agent task for a model named with -max under that name', async () => {
@@ -177,7 +331,11 @@ test('Trae Global\'s 4011 is not asked of an agent task', async () => {
 const counted = (prompt, completion, reasoning, more = {}) => ['token_usage', { name: '', prompt_tokens: prompt,
   completion_tokens: completion, total_tokens: prompt + completion, cache_creation_input_tokens: 0, cache_read_input_tokens: 0,
   reasoning_tokens: reasoning, prompt_tokens_total: 0, completion_tokens_total: 0, cluster: 'normal_context', ...more }];
-const usageOf = async (...counts) => (await (await provider(() => events([['thought', { thought: 'ok' }], ...counts, ['turn_completion', { task_completion: true }]]))).chat()).json.usage;
+// Trae's books refuse the record of a task's session: nothing is waited for and the count is the
+// stream's own
+const noRecord = () => Response.json({}, { status: 404 });
+const taskCounted = (...counts) => events([['thought', { thought: 'ok' }], ...counts, ['turn_completion', { task_completion: true }]]);
+const usageOf = async (...counts) => (await (await provider(() => taskCounted(...counts), { bill: noRecord })).chat()).json.usage;
 
 test('TRAE CN counts a turn the agent task answered with several model calls as all of them, on the first one\'s prompt', async () => {
   // the turn of plugins#2860: 5377 + 10901 = 16278 written, 5332 + 9713 = 15045 of it thought, 198631 + 16278 = 214909 in all
@@ -192,6 +350,63 @@ test('TRAE CN counts a turn the agent task answered with several model calls as 
   const one = { prompt_tokens: 5480, completion_tokens: 44056, total_tokens: 49536, completion_tokens_details: { reasoning_tokens: 42350 }, magpie_cache_unknown: true };
   expect(await usageOf(counted(5480, 44056, 42350))).toEqual(one);
   expect(await usageOf(counted(5480, 100, 90), counted(5480, 44056, 42350))).toEqual(one);
+});
+
+// Upstream 0.2.93 (plugins#2904): Trae books each agent task's turn under the task's own session,
+// not the conversation's, so what the turn used is read from that session's record when the answer
+// ends, as a llm_utils_chat turn's is from its conversation's: the cache it read and the credits it
+// spent go on the usage, and the count no longer says its cache unknown.
+// Trae's record of a task's session, as its commercial host gives it
+const record = ({ credits, cache, input, output }) => ({ user_usage_group_by_session: {
+  credits_by_source: { trae: credits }, extra_info: { cache_read_token: cache, input_token: input, output_token: output } } });
+
+for (const stream of [false, true]) {
+  test(`TRAE CN reads an agent task turn's cache read and credits from the record of the task's own session (${stream ? 'streamed' : 'one body'})`, async () => {
+    const p = await provider(() => taskCounted(counted(198631, 5377, 5332)), { bill: record({ credits: '302.51', cache: 190000, input: 198631, output: 5377 }) });
+    const answer = await p.chat(auth, { stream });
+    expect(answer.status).toBe(200);
+    expect(answer.signIn).toBe('renewed');
+    const usage = stream ? answer.json.findLast(chunk => chunk.usage).usage : answer.json.usage;
+    expect(usage).toEqual({
+      prompt_tokens: 198631, completion_tokens: 5377, total_tokens: 204008, completion_tokens_details: { reasoning_tokens: 5332 },
+      prompt_tokens_details: { cached_tokens: 190000 }, credit: 302.51, credits: 302.51,
+    });
+    // asked of the billing host for the task's session, with the account's token, once the task answered
+    expect(p.bills).toHaveLength(1);
+    expect(p.bills[0].origin).toBe(billing);
+    expect(p.bills[0].headers.get('Authorization')).toBe('Cloud-IDE-JWT fixture');
+    expect(p.bills[0].body).toEqual({ session_id: p.tasks[0].body.session_id });
+    expect(p.tasks[0].body.session_id).toMatch(/^[0-9a-f]{24}$/);
+    expect(p.order).toEqual([chatPath, V3_PATH, billPath]);
+  });
+}
+
+test('TRAE CN takes an agent task turn of several model calls\' cache read at the first call\'s share of all they sent, and all its credits', async () => {
+  // Both calls sent 198631 + 204168 = 402799 prompt tokens, of which the record says 150500 came
+  // from the cache. At the first call's 198631 that is 150500 × 198631 / 402799 = 74215.59, so 74216;
+  // taken as it is it would read as a cache of more than the turn's own prompt.
+  const p = await provider(() => taskCounted(counted(198631, 5377, 5332), counted(204168, 10901, 9713)),
+    { bill: record({ credits: '302.51', cache: 150500, input: 402799, output: 16278 }) });
+  const usage = (await p.chat()).json.usage;
+  expect(usage).toEqual({
+    prompt_tokens: 198631, completion_tokens: 16278, total_tokens: 214909, completion_tokens_details: { reasoning_tokens: 15045 },
+    prompt_tokens_details: { cached_tokens: 74216 }, credit: 302.51, credits: 302.51,
+  });
+  expect(p.bills[0].body).toEqual({ session_id: p.tasks[0].body.session_id });
+});
+
+test('TRAE CN waits for the task turn\'s record to hold its cache read and credits, and doesn\'t take a half-written one', async () => {
+  // the first read has the tokens alone, the record still being written; the next has the rest
+  const half = { user_usage_group_by_session: { credits_float: 0, extra_info: { cache_read_token: 0, input_token: 2210, output_token: 250 } } };
+  const whole = record({ credits: '0.18', cache: 1800, input: 2210, output: 250 });
+  const p = await provider(() => taskCounted(counted(1000, 200, 150), counted(1210, 50, 10)), { bill: (body, reads) => Response.json(reads === 1 ? half : whole) });
+  const usage = (await p.chat()).json.usage;
+  // 1800 of the 2210 both calls sent, at the first one's 1000: 814.48, so 814
+  expect(usage).toEqual({
+    prompt_tokens: 1000, completion_tokens: 250, total_tokens: 1250, completion_tokens_details: { reasoning_tokens: 160 },
+    prompt_tokens_details: { cached_tokens: 814 }, credit: 0.18, credits: 0.18,
+  });
+  expect(p.bills).toHaveLength(2);
 });
 
 // Upstream 0.2.89: Trae's task is an agent of Trae's own, whose server gives the model Trae's built-in
