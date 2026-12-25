@@ -106,6 +106,21 @@ finder calls `process.kill`: on the browser it started or on that
 browser's process group, and to ask whether a process is there. The host
 lets those through as before.
 
+The pinned host, since Magpie `448656ebfd`, listens for `SIGTERM`
+itself, as a stopping service sends to each of its processes, and ends
+with 143: at once when no renewal is under way, and once every one under
+way has saved its sign-in. A renewal counts in the `renewing` event,
+which LoongPass forwards, only while it holds the account's lock: one
+waiting for its lock has asked the vendor nothing, and a host that is
+stopping starts none. A `SIGTERM` a plugin sends the process for a
+listener of its own ends nothing. LoongPass's Dart sends the host a
+`SIGTERM` only when its output can't be read, when the host is lost
+either way; the app's own stop closes the host's input, as before. The
+same host's `usage` RPC takes `timed`, for a read magpie makes by
+itself, and hands it to the plugin's usage hook as `{ timed: true }`;
+every other read hands the hook the read's `signal` alone, as before.
+LoongPass's reads send no `timed`.
+
 The pinned WorkBuddy plugin, since `0.2.83`, answers a check-in that
 WorkBuddy's security check turned away ("This check-in was blocked for
 security reasons. Please try again later.") as the day's failed one,
@@ -127,6 +142,37 @@ an account's models were none. Its `custom:` models then follow the
 plugin's own list of the plan's models, which for WorkBuddy
 (CodeBuddy) names `kimi-k3.1-pro` and `kimi-k3.1-pro-highspeed` since
 this release.
+Since `0.2.86` the plugin renews a day-old sign-in before a request
+one at a time per site, five minutes apart, and logs each renewal in
+magpie's log with the first eight hex of the account key's digest and
+its access token's age, which name no account and no token;
+LoongPass's own renewals of browser grants (`workbuddy-renewal.patch`)
+go through `auth.refresh` and are not staggered. Since `0.2.87`
+WorkBuddy AI has a second estimated window, `kimi-k3.2-flash`'s: about
+25,000,000 tokens (`~25M`) in five hours, counted from LoongPass's own
+ledger as the `deepseek-v4.1-flash` one is, and shown only while the
+account's model list names the model free. Since `0.2.88` a usage
+read that says `timed` keeps the card's lists (the paid and free
+packages and the model list) for half an hour and asks for the
+resource summary alone; any other read, LoongPass's among them, asks
+for the packages each time, and the card's dated packages
+(`creditBatches`) are dated from the lists as last read. Since
+`0.2.89` only WorkBuddy's words that a sign-in can't come back mark
+it gone and answer its requests signed out: `invalid_grant`, or
+"revoked" with code 12153 or on a 401. Code 12153 is any failed
+renewal, a passing fault's too: any other refusal keeps the access
+token, is asked again after a wait, and marks nothing, where one
+passing 12153 signed the account out until it was signed in again.
+The mark in the state file says `gone: true`; one kept by a version
+before `0.2.89` in other words is dropped when read. Since `0.2.90`
+an access token refused right after a renewal doesn't sign the
+account out either: the answer says `kept`, the sign-in is renewed
+again after a wait, and six such refusals in a row need a sign-in. A
+good answer says `renewed`, which takes magpie's mark off the account,
+where it said `kept`, which leaves one on. A check-in found already
+claimed or done is a good answer and has the lists read again;
+LoongPass's read-only `checkinStatus` hook shares that function, so
+one found done counts too.
 
 The pinned TRAE plugin, since `0.2.83`, asks a Trae CN personal account's
 chat of Trae CN's agent task (`/api/agent/v3/create_agent_task` on the

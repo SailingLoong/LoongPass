@@ -63,10 +63,10 @@ index 7a23c4c..6e70292 100644
    for (const row of items) {
      const node = str(row?.node_id)
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index 76968c7..f041f22 100644
+index 713da86..f9b41d7 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -6538,9 +6538,9 @@ function modelOf(site, provider, m) {
+@@ -6872,9 +6872,9 @@ function modelOf(site, provider, m) {
        temperature: true,
        reasoning: !!m.efforts?.length,
        attachment: !!m.images,
@@ -78,7 +78,7 @@ index 76968c7..f041f22 100644
        interleaved: false,
      },
      release_date: "",
-@@ -6794,6 +6794,17 @@ async function liveModels(site, a) {
+@@ -7150,6 +7150,17 @@ async function liveModels(site, a) {
        id, name, context, output, images: !textOnly(site, id), ...(efforts ? { efforts } : {}),
      })))
    }
@@ -96,7 +96,7 @@ index 76968c7..f041f22 100644
    // tell apart models the config names alike: deepseek-v4.1-flash and
    // deepseek-v4.1-flash-sg are both "Deepseek-V4.1-Flash". The bare name
    // goes to the model whose id the others' start with, whatever the
-@@ -7660,6 +7671,22 @@ function makePlugin(site) {
+@@ -8089,6 +8100,22 @@ function makePlugin(site) {
                }
                if (!list.some((m) => m.id === model && m.free)) return notFree(site, model)
              }
@@ -119,7 +119,7 @@ index 76968c7..f041f22 100644
              // a chat that names no effort is asked at the model's default,
              // as WorkBuddy's client asks it (withDefaultEffort); with no
              // list to read (effortList) the chat goes as it came
-@@ -7857,6 +7884,15 @@ function makePlugin(site) {
+@@ -8298,6 +8325,15 @@ function makePlugin(site) {
              }
              // renewed here: a mark the account had comes off
              if (res.status >= 400) return explained(res,native && !nativeOf(site, model) && [400, 404, 500].includes(res.status) ? messagesHint(site, model) : "")

@@ -319,7 +319,11 @@ for (const name of ["kill", "_kill"]) {
   process[name] = function (pid, signal) {
     const how = leaving ? "" : endsUs(pid, signal)
     if (how) refuse(how)
-    return ends[name].call(process, pid, signal)
+    const sent = ends[name].call(process, pid, signal)
+    const term = signal == null || signal === "SIGTERM" || signal === os.constants.signals.SIGTERM
+    // true from kill, 0 from _kill, when it went
+    if (term && (sent === true || sent === 0) && [process.pid, -process.pid, 0].includes(Number(pid))) ownTerm = true
+    return sent
   }
 }
 
@@ -335,7 +339,8 @@ function endsUs(pid, signal) {
   const all = os.constants.signals
   const name = signal == null ? "SIGTERM" : typeof signal === "number" ? Object.keys(all).find((k) => all[k] === signal) : String(signal)
   if (!Object.hasOwn(all, name ?? "") || IGNORED.has(name)) return ""
-  const heard = process.platform !== "win32" && name !== "SIGKILL" && name !== "SIGSTOP" && process.listenerCount(name) > 0
+  // not by the host's own (endTold), which ends it for every plugin
+  const heard = process.platform !== "win32" && name !== "SIGKILL" && name !== "SIGSTOP" && process.listeners(name).some((f) => f !== endTold)
   if (heard && who !== "process.ppid" && who !== "-1") return ""
   return `process.kill(${who}, "${name}")`
 }
@@ -4391,21 +4396,62 @@ function renewal(provider, key) {
   pending++ // the host doesn't leave in the middle of it
   r = renew(provider, key, a).finally(() => {
     renewing.delete(key)
-    // nor does magpie stop it in the middle of one (host.go's stop)
-    tellRenewing()
     done()
   })
   renewing.set(key, r)
-  tellRenewing()
   return r
 }
 
-// tellRenewing tells magpie how many renewals are under way: magpie's own
-// (renewing) and those a plugin makes in a request under the account's
-// renewal lock (renewLocking), which a stopped host is let finish alike.
-function tellRenewing() {
-  send({ event: "renewing", count: renewing.size + renewLocking })
+// renewsNow runs fn holding the renewal lock of the account at key: magpie's
+// own renewal (renew), or one a plugin makes in a request (underRenewLock).
+// While it runs the vendor may have spent the old token and the new one not
+// be saved yet, so the host doesn't exit, nor magpie kill it, in the middle
+// of one (host.go's stop, told by the count): one only waiting for its lock
+// has asked the vendor nothing and isn't counted. A host being stopped
+// starts none: with several accounts due, the time a stop allows would run
+// out in the middle of a later one.
+let renewsUnderWay = 0
+async function renewsNow(key, fn) {
+  const unlock = await lockRenew(key)
+  if (stopping()) {
+    unlock()
+    throw new Error("magpie is stopping; the sign-in is not renewed now")
+  }
+  pending++
+  renewsUnderWay++
+  tellRenewing()
+  try {
+    return await fn()
+  } finally {
+    unlock()
+    renewsUnderWay--
+    tellRenewing()
+    if (told && !renewsUnderWay) leave(143)
+    done()
+  }
 }
+
+function tellRenewing() {
+  send({ event: "renewing", count: renewsUnderWay })
+}
+
+// told is set once the system asked this process itself to end: systemd
+// stopping a magpie service sends its SIGTERM to every process of the
+// service, the host among them, which ended there and then in the middle of
+// a renewal. It ends once the renewals under way are saved, at once with none.
+// One a plugin sends itself, for a listener of its own, ends nothing.
+let told = false
+let ownTerm = false
+const stopping = () => closed || told
+function endTold() {
+  if (ownTerm) {
+    ownTerm = false
+    return
+  }
+  told = true
+  if (!renewsUnderWay) leave(143)
+}
+process.on("SIGTERM", endTold)
 
 // fresh renews the sign-in at key when it is due, waiting at most
 // RENEW_WAIT for it: a renewal that takes longer goes on, and is kept when
@@ -4567,11 +4613,9 @@ async function authNow() {
 // again. When the file can't be read as it is now, fn isn't run and the
 // lock throws: a plugin renews nothing then. What fn saves (auth.set) is
 // saved before the lock is let go.
-// It counts as a renewal while it runs: the host doesn't exit, nor magpie
-// kill it, in the middle of one. Called again for the same account within
-// fn, or from magpie's own renewal (auth.refresh, which holds the lock
-// already), it runs fn at once.
-let renewLocking = 0
+// It counts as a renewal while it runs (renewsNow). Called again for the
+// same account within fn, or from magpie's own renewal (auth.refresh, which
+// holds the lock already), it runs fn at once.
 const renewHeld = new AsyncLocalStorage() // the accounts whose lock is held here
 const heldWith = (key) => new Set([...(renewHeld.getStore() ?? []), key])
 
@@ -4581,29 +4625,17 @@ async function underRenewLock(key, fn) {
     return v === undefined ? undefined : structuredClone(v)
   }
   if (renewHeld.getStore()?.has(key)) return fn(await stored())
-  const unlock = await lockRenew(key)
-  pending++
-  renewLocking++
-  tellRenewing()
-  try {
-    return await renewHeld.run(heldWith(key), async () => fn(await stored()))
-  } finally {
-    unlock()
-    renewLocking--
-    tellRenewing()
-    done()
-  }
+  return renewsNow(key, () => renewHeld.run(heldWith(key), async () => fn(await stored())))
 }
 
 async function renew(provider, key, a) {
   const was = readAuth()[key]
   const at = renewAt(a, was)
   if (!at || Date.now() < at) return // renewed meanwhile
-  const unlock = await lockRenew(key)
   try {
-    await renewLocked(provider, key, a, was)
-  } finally {
-    unlock()
+    await renewsNow(key, () => renewLocked(provider, key, a, was))
+  } catch (e) {
+    if (!stopping()) throw e // else the sign-in goes on as it is
   }
 }
 
@@ -4802,31 +4834,35 @@ async function load({ provider, account, proxy }) {
 // (plugins#1923), with the user there if Google asks them to sign in.
 // usageCmdOnly says the read is magpie's ten-minute auto-read of the
 // account agy is on: agy-cli runs `agy usage` alone on the agy it picks,
-// or answers { notRead: true } without running `agy -p /usage`.
-async function usage({ provider, account, proxy, printOnly, asked, usageCmdOnly }, signal) {
-  return via.run(proxy ?? "", () => usageOf(provider, account, signal, printOnly === true, asked === true, usageCmdOnly === true))
+// or answers { notRead: true } without running `agy -p /usage`. timed says
+// magpie reads by itself (the menu bar, an alert, routing, the open page):
+// workbuddy may keep what seldom changes for a while then (#2156), and
+// reads everything without it.
+async function usage({ provider, account, proxy, printOnly, asked, usageCmdOnly, timed }, signal) {
+  return via.run(proxy ?? "", () => usageOf(provider, account, signal, printOnly === true, asked === true, usageCmdOnly === true, timed === true))
 }
 
 // usageOptions are the options a usage hook is handed: none when there
 // is nothing to say, as before any was
-function usageOptions(signal, printOnly, asked = false, usageCmdOnly = false) {
-  if (signal === undefined && !printOnly && !asked && !usageCmdOnly) return undefined
+function usageOptions(signal, printOnly, asked = false, usageCmdOnly = false, timed = false) {
+  if (signal === undefined && !printOnly && !asked && !usageCmdOnly && !timed) return undefined
   return {
     ...(signal === undefined ? {} : { signal }),
     ...(printOnly ? { printOnly: true } : {}),
     ...(asked ? { asked: true } : {}),
     ...(usageCmdOnly ? { usageCmdOnly: true } : {}),
+    ...(timed ? { timed: true } : {}),
   }
 }
 
-async function usageOf(provider, account, signal, printOnly = false, asked = false, usageCmdOnly = false) {
+async function usageOf(provider, account, signal, printOnly = false, asked = false, usageCmdOnly = false, timed = false) {
   const a = auths().get(provider)?.auth
   if (typeof a?.usage !== "function") throw new Error(`${provider}'s plugin doesn't tell its usage`)
   const key = accountKey(provider, account)
   if (!readAuth()[key]) throw new Error("not signed in")
   await fresh(provider, key)
   const p = await infoOf(provider, key)
-  const u = (await inScope(provider, key, () => a.usage(async () => authCopy(key), JSON.parse(JSON.stringify(p)), usageOptions(signal, printOnly, asked, usageCmdOnly)))) ?? {}
+  const u = (await inScope(provider, key, () => a.usage(async () => authCopy(key), JSON.parse(JSON.stringify(p)), usageOptions(signal, printOnly, asked, usageCmdOnly, timed)))) ?? {}
   const when = (v) => {
     if (v === undefined || v === null || v === "") return ""
     const d = new Date(typeof v === "number" && v < 1e11 ? v * 1000 : v)

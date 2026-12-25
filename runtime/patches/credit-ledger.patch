@@ -1,9 +1,9 @@
 # Carry native provider batch evidence and dated debit totals into the local usage snapshot.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 7f59f1e..9498420 100644
+index 869fc89..17cb0d1 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -4791,9 +4791,18 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
+@@ -4827,9 +4827,18 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
    const num = (v) => (typeof v === "number" && isFinite(v) ? v : 0)
    const quantity = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null) // null: unknown, not zero
    const ids = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : [])
@@ -22,7 +22,7 @@ index 7f59f1e..9498420 100644
      plan: text(u.plan),
      until: when(u.until),
      renew: u.renew === "auto" || u.renew === "off" ? u.renew : "",
-@@ -4833,7 +4842,7 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
+@@ -4869,7 +4878,7 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
        family: text(w?.family),
        pool: text(w?.pool),
        aside: !!w?.aside,
@@ -318,11 +318,11 @@ index bf527a8..e523555 100644
  // free is whether a pack that still has credits left and has not ended was
  // given for nothing: Trae charged nothing for it (charge_amount 0, as the
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index 68ba818..493bfe8 100644
+index 1d0804d..60ec9d3 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -6395,6 +6395,30 @@ function endOf(p) {
-   return 0
+@@ -6729,6 +6729,30 @@ function heldTo(lapse, w) {
+   return lapse && left > 0 ? { ...lapse, runsOut: Math.min(lapse.runsOut, left) } : null
  }
  
 +// Account packages are individually dated. A status-filtered list of current
@@ -352,10 +352,10 @@ index 68ba818..493bfe8 100644
  // runsOutOf is the soonest moment credits left in one of the account's
  // packages are lost, and how many (cdredfox on X): smart routing spends
  // the account whose credits expire first. Only packages the summary
-@@ -7917,6 +7941,7 @@ function makePlugin(site) {
-           if (credits) {
-             try {
-               const packages = await packagesOf(site, a)
+@@ -8366,6 +8390,7 @@ function makePlugin(site) {
+               // lists read a while ago never say more is lost than the
+               // summary has left; credits it doesn't list aren't held to it
+               const lapse = (w, ...of) => (kept && !pack.unsummed ? heldTo(runsOutOf(sum, packages, Date.now(), ...of), w) : runsOutOf(sum, packages, Date.now(), ...of)) ?? {}
 +              out.creditBatches = datedPackages(sum, packages, site)
                Object.assign(credits, cycleOf(sum, packages) ?? {})
                const ofPlan = planCodes(sum, site)

@@ -1,9 +1,9 @@
 # Carry observed plan names and wallet scope from native usage into LoongPass.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index e79653c..7f59f1e 100644
+index 934e1f7..869fc89 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -4816,6 +4816,8 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
+@@ -4852,6 +4852,8 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
          : null,
      windows: (Array.isArray(u.windows) ? u.windows : []).map((w) => ({
        name: text(w?.name),
@@ -26,18 +26,18 @@ index 963d0ef..340727f 100644
            if (e?.signIn === "expired") return { error: lapsedText(a, e.message), signIn: "expired" }
            return { error: String(e?.message ?? e), signIn: "kept" }
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index 9db0604..68ba818 100644
+index 033eb69..1d0804d 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -7968,7 +7968,7 @@ function makePlugin(site) {
+@@ -8417,7 +8417,7 @@ function makePlugin(site) {
                if (w) out.windows.push(w)
              }
            }
 -          return { ...out, signIn: said }
 +          return { ...out, walletScope: "account", signIn: said }
          } catch (e) {
+           relist(a) // back from a failure, all of it is read
            if (e?.signIn === "expired" && auth?.source !== "desktop") return { error: refusedText(site, auth, e?.why ?? e?.message ?? String(e)), signIn: "expired" }
-           return { error: e?.message ?? String(e), signIn: "kept" }
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
 index 500dbd3..f0884ea 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs

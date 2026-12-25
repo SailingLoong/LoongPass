@@ -1,7 +1,8 @@
-// WorkBuddy 0.2.72: a sign-in WorkBuddy said is gone (code 12153, "refresh token revoked" on a
-// 401, or invalid_grant) is held signed out. Its requests are answered without being sent, its
-// usage card and its assisted check-in (辅助签到) say so, and a restart keeps the mark through the
-// state file LoongPass names. A network error, a 429 or a 5xx on a renewal marks nothing.
+// WorkBuddy 0.2.72: a sign-in WorkBuddy said is gone is held signed out. Its requests are answered
+// without being sent, its usage card and its assisted check-in (辅助签到) say so, and a restart
+// keeps the mark through the state file LoongPass names. A network error, a 429 or a 5xx on a
+// renewal marks nothing. The words that say it (0.2.89): invalid_grant, or "revoked" with code
+// 12153 or on a 401; the code alone is any failed renewal, a passing fault's too.
 import { afterAll, afterEach, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
@@ -67,7 +68,7 @@ const firstAt = message => {
 
 afterEach(() => {
   globalThis.fetch = realFetch
-  for (const map of ['renewing', 'renewed', 'refusedRefresh', 'aheadHeld']) _internal[map].clear()
+  for (const map of ['renewing', 'renewed', 'refusedRefresh', 'aheadHeld', 'unsure', 'failed', 'agedTurns', 'answeredAt', 'refusedAt', 'refusedAnew']) _internal[map]?.clear()
 })
 
 test('a sign-in WorkBuddy said is gone is answered signed out, unsent, on every later request', async () => {
@@ -180,7 +181,9 @@ test('the account signed in again is sent as any other', async () => {
     const calls = serve({ good: ['fresh'], refresh: revoked })
     const res = await ask(signedIn({ access: 'fresh', refresh: 'r9' }))
     expect(res.status).toBe(200)
-    expect(res.headers.get('X-Magpie-Sign-In')).toBe('kept')
+    // A good answer says "renewed" since 0.2.90, which takes magpie's mark off the account; it
+    // said "kept", which leaves one on, and the account stayed signed out in magpie's eye.
+    expect(res.headers.get('X-Magpie-Sign-In')).toBe('renewed')
     expect(sent(calls, '/v2/chat/completions')).toHaveLength(1)
     expect(sent(calls, REFRESH)).toHaveLength(0)
   }
@@ -215,7 +218,9 @@ test('the mark kept in the state file holds digests only, and leaves when the ac
     expect(seen.key).toMatch(/^[0-9a-f]{64}$/)
     const kept = JSON.parse(seen.kept).sites.workbuddy.invalid
     expect(Object.keys(kept)).toEqual([seen.key])
-    expect(kept[seen.key]).toEqual({ at: 1790000000000, reason: REVOKED, tokens: expect.stringMatching(/^[0-9a-f]{64}$/) })
+    // gone: WorkBuddy's word, not the code alone (0.2.89); a mark without it in words that don't
+    // say so is dropped when read, its tokens tried again.
+    expect(kept[seen.key]).toEqual({ at: 1790000000000, reason: REVOKED, tokens: expect.stringMatching(/^[0-9a-f]{64}$/), gone: true })
     // The account, its tokens and the site's name are in the file only as the two digests.
     for (const word of ['access-word-9f31', 'refresh-word-57ac', 'uid-7421', 'www.workbuddy.cn']) expect(seen.kept).not.toContain(word)
     expect(seen.marked).toEqual({ at: 1790000000000, reason: REVOKED })
@@ -257,5 +262,90 @@ test('the mark kept in the state file holds digests only, and leaves when the ac
     expect(later.calls).toEqual([])
   } finally {
     await rm(root, { recursive: true, force: true })
+  }
+})
+
+// WorkBuddy 0.2.89: 12153 is WorkBuddy's code for "the refresh failed", with the answer of the
+// service behind it in its text, a passing fault's too. Only the words that the sign-in can't come
+// back (invalid_grant, or "revoked" with the code or on a 401) mark the account and answer its
+// requests signed out. Any other refusal keeps the access token, is asked again after a wait, and
+// marks nothing: one passing 12153 used to sign the account out until it was signed in again.
+test('a renewal refused in 12153 without the words that the sign-in is gone keeps the account, and is asked again after a wait', async () => {
+  // the token service down for a moment, said in WorkBuddy's code for a failed refresh
+  const passing = 'refresh token failed:503 Service Unavailable'
+  // A token minted two days ago to live 30: its renewal is asked ahead of a request.
+  const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url')
+  const iat = Math.floor(Date.now() / 1000) - 2 * 86_400
+  const jwt = `${b64({ alg: 'none' })}.${b64({ iat, exp: iat + 30 * 86_400 })}.x`
+  const aged = signedIn({ access: jwt, expires: (iat + 30 * 86_400) * 1000, refresh: 'r-pass' })
+  const calls = serve({ good: [jwt], refresh: () => Response.json({ code: 12153, msg: passing }, { status: 503 }) })
+  // The renewal is refused once, and the request goes through with the current access token.
+  const first = await ask(aged)
+  expect([first.status, first.headers.get('X-Magpie-Sign-In')]).toEqual([200, 'renewed'])
+  expect(sent(calls, REFRESH)).toHaveLength(1)
+  expect(sent(calls, '/v2/chat/completions').map(c => c.token)).toEqual([jwt])
+  // Within the wait the renewal isn't asked again, and the account's requests go on being sent.
+  expect((await ask(aged)).status).toBe(200)
+  expect(sent(calls, REFRESH)).toHaveLength(1)
+  expect(sent(calls, '/v2/chat/completions')).toHaveLength(2)
+  // Nothing marks the account: the refusal is one to ask again after a wait, not WorkBuddy's
+  // word that the sign-in is gone.
+  const key = 'workbuddy\nr-pass'
+  expect(_internal.signInGone(_internal.unsure.get(key).e)).toBe(false)
+  expect(_internal.unsure.get(key)).toMatchObject({ n: 1, same: 1 })
+  expect(_internal.failed.get(key).n).toBe(1)
+  expect(_internal.refusedRefresh.size).toBe(0)
+  expect(_internal.invalidAt(_internal.SITES.workbuddy, aged)).toBeUndefined()
+  // The chat's good answer is noted for the account (0.2.86), as a later refusal's log line tells when its last one was.
+  expect(_internal.answeredAt.get('workbuddy\n' + _internal.invalidKey(aged))).toMatchObject({ what: 'a chat' })
+})
+
+// WorkBuddy 0.2.90: WorkBuddy has refused an access token right after giving it out for a renewal,
+// on a moment's fault: one such answer doesn't say the sign-in is gone. The account is kept (the
+// answer says "kept"; it said "expired" and marked the account), the sign-in is renewed again
+// after a wait, and six refusals in a row need a sign-in.
+test('a token WorkBuddy refuses right after renewing it keeps the account, which is renewed again after a wait', async () => {
+  const realNow = Date.now
+  let clock = realNow(), mints = 0
+  Date.now = () => clock
+  try {
+    // each renewal gives another token, each of which WorkBuddy's front door refuses
+    const calls = serve({ refresh: () => Response.json({ code: 0, data: { accessToken: `mint-${++mints}`, refreshToken: `rotated-${mints}`, expiresAt: later() } }) })
+    const sets = []
+    const chat = () => sent(calls, '/v2/chat/completions').map(c => c.token)
+    const state = res => [res.status, res.headers.get('X-Magpie-Sign-In')]
+    // The old token is refused, the sign-in renewed and saved, and the new token refused too: a
+    // 401 that keeps the account.
+    const first = await ask(signedIn(), sets)
+    expect(state(first)).toEqual([401, 'kept'])
+    expect(await said(first)).toContain('it refused the token renewed for it too; tried again after a wait')
+    expect(chat()).toEqual(['old', 'mint-1'])
+    expect(sent(calls, REFRESH)).toHaveLength(1)
+    expect(sets[0].body).toMatchObject({ access: 'mint-1', refresh: 'rotated-1' })
+    expect(_internal.refusedRefresh.size).toBe(0)
+    expect(_internal.answeredAt.get('workbuddy\n' + _internal.invalidKey(signedIn()))).toMatchObject({ what: 'a renewal' })
+    // Within the wait the renewed token's refusal is answered without renewing again.
+    expect(state(await ask(signedIn({ access: 'mint-1', refresh: 'rotated-1' }), sets))).toEqual([401, 'kept'])
+    expect(sent(calls, REFRESH)).toHaveLength(1)
+    // After each wait it is renewed again, and refused anew: kept, four times more.
+    for (const n of [2, 3, 4, 5]) {
+      clock += 31 * 60_000
+      const res = await ask(signedIn({ access: `mint-${n - 1}`, refresh: `rotated-${n - 1}` }), sets)
+      expect(state(res), `the ${n}th renewal`).toEqual([401, 'kept'])
+    }
+    expect(sent(calls, REFRESH)).toHaveLength(5)
+    // The sixth refusal in a row says the account needs a sign-in: expired from then on, and
+    // nothing is renewed for it again.
+    clock += 31 * 60_000
+    const sixth = await ask(signedIn({ access: 'mint-5', refresh: 'rotated-5' }), sets)
+    expect(state(sixth)).toEqual([401, 'expired'])
+    expect(await said(sixth)).toContain('it refused the token renewed for it too, 6 times in a row')
+    expect(state(await ask(signedIn({ access: 'mint-6', refresh: 'rotated-6' }), sets))).toEqual([401, 'expired'])
+    // each of the six renewals once, each token asked with once more after its renewal
+    expect(chat()).toEqual(['old', 'mint-1', 'mint-1', 'mint-1', 'mint-2', 'mint-2', 'mint-3', 'mint-3', 'mint-4', 'mint-4', 'mint-5', 'mint-5', 'mint-6', 'mint-6'])
+    expect(sent(calls, REFRESH)).toHaveLength(6)
+    expect(sets).toHaveLength(6)
+  } finally {
+    Date.now = realNow
   }
 })
