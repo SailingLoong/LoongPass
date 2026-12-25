@@ -222,3 +222,135 @@ test('WorkBuddy AI\'s free-model window is counted against the 50M tokens accoun
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+// WorkBuddy 0.2.88: the lists behind the card (the paid and free packages and the model list) stand
+// for half an hour for a read magpie makes by itself (timed), which then asks for the resource
+// summary alone. Any other read, LoongPass's among them, asks for the packages each time and for
+// the model list when its minute is over. The card's dated packages (creditBatches, LoongPass's
+// credit ledger) come from the lists as last read for a timed one, and a check-in found already
+// done (0.2.90) has the next read ask for all of them again: its credits are a package of their own.
+test('WorkBuddy asks a timed read for the summary alone while its lists are under half an hour old, and dates the packages it kept', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'loongpass-workbuddy-timed-'));
+  const realFetch = globalThis.fetch, realNow = Date.now;
+  const SUMMARY = '/billing/meter/get-user-resource-summary', PAID = '/billing/meter/get-user-resource-paid-packages';
+  const FREE = '/billing/meter/get-user-resource-free-packages', CONFIG = '/v3/config';
+  const STATUS = '/v2/billing/meter/checkin-activity-status';
+  const PLAN = 'TCACA_code_002_AkiJS3ZHF5';
+  // 2027-01-15T00:00:00+08:00: when the package's credits are lost
+  const ends = Date.parse('2027-01-15T00:00:00+08:00');
+  const start = Date.parse('2026-12-26T12:00:00+08:00'), minute = 60_000;
+  let clock = start;
+  const reads = [];
+  Date.now = () => clock;
+  globalThis.fetch = async url => {
+    const path = new URL(String(url instanceof Request ? url.url : url)).pathname;
+    reads.push(path);
+    const ok = data => Response.json({ code: 0, msg: 'OK', data });
+    if (path === SUMMARY) return ok({ IsPaidUser: false, Packages: [{ PackageCode: PLAN, CycleTotalCapacity: '560', CycleUsedCapacity: '100' }] });
+    if (path === PAID) return ok({ TotalCount: 1, Accounts: [{ PackageCode: PLAN, CycleCapacitySizePrecise: '560', CycleCapacityRemainPrecise: '460',
+      Status: 0, ResourceId: 'pack-1', DeductionEndTime: ends }] });
+    if (path === FREE) return ok({ TotalCount: 0, Accounts: [] });
+    if (path === CONFIG) return ok({ agents: [{ name: 'cli', models: ['deepseek-v4.1-flash'] }], models: [{ id: 'deepseek-v4.1-flash', credits: 'x0.00' }] });
+    if (path === STATUS) return ok({ active: true, today_checked_in: true, today_credit: 12.5 });
+    return new Response('', { status: 404 });
+  };
+  try {
+    const runtime = process.env.LOONGPASS_USAGE_RUNTIME ?? resolve('runtime');
+    await cp(join(runtime, 'vendor/plugins/workbuddy'), join(directory, 'workbuddy'), { recursive: true });
+    const { WorkBuddyAIAuthPlugin, _internal } = await import(pathToFileURL(join(directory, 'workbuddy/index.mjs')).href);
+    expect(_internal.LISTS_KEPT).toBe(30 * 60_000);
+    const hooks = await WorkBuddyAIAuthPlugin({ client: { auth: { set: async () => {} }, app: { log: async () => {} } } });
+    const auth = { type: 'oauth', access: 'timed-access', refresh: 'timed-refresh', expires: Date.parse('2100-01-01T00:00:00Z'), uid: 'uid-timed', domain: 'www.workbuddy.ai' };
+    const read = async (options) => { reads.length = 0; const out = await hooks.auth.usage(async () => auth, 'workbuddy-ai', options); return { out, asked: [...reads] }; };
+    // the package as the card dates it: 560 issued, 460 left
+    const dated = [{ id: 'pack-1', at: '2027-01-14T16:00:00.000Z', unit: 'credits', issued: 560, remaining: 460 }];
+    // LoongPass's read (no timed): the summary and the three lists
+    const first = await read({ signal: new AbortController().signal });
+    expect(first.asked).toEqual([SUMMARY, PAID, FREE, CONFIG]);
+    expect(first.out.windows[0]).toMatchObject({ name: 'Credits', amount: 100, limit: 560 });
+    expect(first.out.creditBatches).toEqual(dated);
+    // the same minute: the packages again, the model list standing for its minute
+    expect((await read({})).asked).toEqual([SUMMARY, PAID, FREE]);
+    clock = start + 2 * minute;
+    expect((await read({})).asked).toEqual([SUMMARY, PAID, FREE, CONFIG]);
+    // a read magpie makes by itself: the summary alone, within the half hour, the card as it was
+    for (const minutes of [0, 10, 29]) {
+      clock = start + (2 + minutes) * minute;
+      const timed = await read({ timed: true });
+      expect(timed.asked).toEqual([SUMMARY]);
+      expect(timed.out.windows[0]).toMatchObject({ name: 'Credits', amount: 100, limit: 560 });
+      expect(timed.out.creditBatches).toEqual(dated);
+    }
+    // past it everything is read again
+    clock = start + 33 * minute;
+    expect((await read({ timed: true })).asked).toEqual([SUMMARY, PAID, FREE, CONFIG]);
+    // a check-in status that finds the day done is a good answer of the account's, and has the
+    // lists read again: the credits it gave are a package of their own
+    const site = _internal.SITES['workbuddy-ai'];
+    expect(await hooks.auth.checkinStatus(async () => auth)).toMatchObject({ outcome: 'done', credit: 12.5 });
+    expect(_internal.answeredAt.get(`${site.id}\n${_internal.invalidKey(auth)}`)).toMatchObject({ what: 'a check-in' });
+    expect((await read({ timed: true })).asked).toEqual([SUMMARY, PAID, FREE, CONFIG]);
+    expect((await read({ timed: true })).asked).toEqual([SUMMARY]);
+  } finally {
+    Date.now = realNow;
+    globalThis.fetch = realFetch;
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+// WorkBuddy 0.2.87 (magpie-plugins#2877's second window): WorkBuddy AI has an estimated window for
+// kimi-k3.2-flash too, about 25M tokens in five hours (eleven Free accounts were refused at
+// 24,915,440 to 25,622,150). It is counted like deepseek's, in + cache_read + out from LoongPass's
+// own ledger of the account's calls, on its model's rows alone, and is a card only while the day's
+// model list still names the model free.
+test('WorkBuddy AI\'s kimi-k3.2-flash window is counted against the 25M tokens of its five hours', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'loongpass-workbuddy-kimi-cap-'));
+  try {
+    const runtime = process.env.LOONGPASS_USAGE_RUNTIME ?? resolve('runtime');
+    await cp(join(runtime, 'vendor/plugins/workbuddy'), join(directory, 'workbuddy'), { recursive: true });
+    const { _internal: { freeWindowOf, aiWindowApplies, KIMI_WINDOW_AI, AI_WINDOWS, FREE_WINDOW_AI } } = await import(pathToFileURL(join(directory, 'workbuddy/index.mjs')).href);
+    expect(KIMI_WINDOW_AI).toEqual({
+      provider: 'workbuddy-ai', model: 'kimi-k3.2-flash', aliases: [], cap: 25e6, span: 5 * 3600 * 1000,
+      name: 'kimi-k3.2-flash tokens (est.)', refusedName: 'kimi-k3.2-flash tokens', short: '~25M', unit: '',
+    });
+    // each WorkBuddy AI window its own card, deepseek's first as before
+    expect(AI_WINDOWS).toEqual([FREE_WINDOW_AI, KIMI_WINDOW_AI]);
+    expect(FREE_WINDOW_AI.span).toBeUndefined();
+    const account = 'me@example.invalid';
+    const at = '2026-12-24T14:20:08+08:00';
+    const row = (inTokens, cacheRead, out, over = {}) => ({ provider: 'workbuddy-ai', providerAccount: account, model: 'kimi-k3.2-flash',
+      t: at, status: 200, in: inTokens, cache_read: cacheRead, out, ...over });
+    const kimi = (...rows) => freeWindowOf(rows, account, Date.parse('2026-12-24T15:53:54+08:00'), KIMI_WINDOW_AI);
+    // 14:20:08 in Beijing opens the window: it ends five hours on, at 19:20:08
+    const shape = { name: 'kimi-k3.2-flash tokens (est.)', limit: 25_000_000, unit: '', resetsAt: '2026-12-24T11:20:08.000Z', span: 18000,
+      models: ['kimi-k3.2-flash'], aside: true };
+    // 1,000,000 in, 23,400,000 cache read and 515,440 out: 24,915,440 tokens, the least the accounts were refused at:
+    // 100 × 24,915,440 / 25,000,000 = 99.66176
+    expect(kimi(row(1_000_000, 23_400_000, 515_440))).toEqual({ ...shape, amount: 24_915_440, used: 99.66176, display: '24.9M / ~25M' });
+    // the most: 100 × 25,622,150 / 25,000,000 = 102.4886, past 100 shown as 100 and the sum full
+    expect(kimi(row(622_150, 25_000_000, 0))).toEqual({ ...shape, amount: 25_622_150, used: 100, display: '25.6M / ~25M' });
+    // 2,000,000: 100 × 2,000,000 / 25,000,000 = 8
+    expect(kimi(row(2_000_000, 0, 0))).toEqual({ ...shape, amount: 2_000_000, used: 8, display: '2.0M / ~25M' });
+    // another model's rows don't count, in either window
+    const deepseek = row(47_701_367, 0, 0, { model: 'deepseek-v4.1-flash' });
+    expect(kimi(deepseek)).toBeNull();
+    expect(freeWindowOf([row(1_000_000, 23_400_000, 515_440)], account, Date.parse('2026-12-24T15:53:54+08:00'))).toBeNull();
+    // a request five hours after the first opens the next window, counted from itself
+    const later = row(1_000_000, 0, 0, { t: '2026-12-24T19:25:00+08:00' });
+    expect(freeWindowOf([row(1_000_000, 23_400_000, 515_440), later], account, Date.parse('2026-12-24T19:30:00+08:00'), KIMI_WINDOW_AI))
+      .toEqual({ ...shape, amount: 1_000_000, used: 4, display: '1.0M / ~25M', resetsAt: '2026-12-24T16:25:00.000Z' });
+    // past its end (19:20:08) the window is spent by nothing: a new one opens at the next request
+    expect(freeWindowOf([row(1_000_000, 23_400_000, 515_440)], account, Date.parse('2026-12-24T19:21:08+08:00'), KIMI_WINDOW_AI)).toBeNull();
+    // a refusal still in force is the card, with the reset WorkBuddy named: five hours after the first request
+    const refused = row(0, 0, 0, { status: 429, t: '2026-12-24T19:10:00+08:00', err: 'kimi-k3.2-flash tokens exceeded; will reset at 2026-12-24 19:20:08 UTC+8' });
+    expect(freeWindowOf([row(1_000_000, 23_400_000, 515_440), refused], account, Date.parse('2026-12-24T19:15:00+08:00'), KIMI_WINDOW_AI))
+      .toEqual({ name: 'kimi-k3.2-flash tokens', used: 100, display: '', resetsAt: '2026-12-24T11:20:08.000Z', span: 18000, models: ['kimi-k3.2-flash'], refused: true });
+    // a card only while the day's model list has the model free; with no list read it applies
+    expect(aiWindowApplies(null, KIMI_WINDOW_AI)).toBe(true);
+    expect(aiWindowApplies([{ id: 'kimi-k3.2-flash', free: true }], KIMI_WINDOW_AI)).toBe(true);
+    expect(aiWindowApplies([{ id: 'kimi-k3.2-flash', free: false }], KIMI_WINDOW_AI)).toBe(false);
+    expect(aiWindowApplies([{ id: 'deepseek-v4.1-flash', free: true }], KIMI_WINDOW_AI)).toBe(false);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

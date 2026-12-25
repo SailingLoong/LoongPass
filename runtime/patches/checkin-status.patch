@@ -1,9 +1,9 @@
 
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 7b2afeb..57190f0 100644
+index 893e7c5..e148843 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -3763,6 +3763,7 @@ function rowOf(id, a, keys, stored, p, own) {
+@@ -3768,6 +3768,7 @@ function rowOf(id, a, keys, stored, p, own) {
      checkin: typeof a.auth.checkin === "function",
      calls: typeof a.auth.calls === "function",
      actions: typeof a.auth.action === "function",
@@ -11,7 +11,7 @@ index 7b2afeb..57190f0 100644
      // its sign-ins are renewed in the background as they come due, so
      // long before expires (keepSignedIn)
      renews: keepsAlive(a.auth),
-@@ -4893,13 +4894,47 @@ async function actionOf(provider, account, id, signal) {
+@@ -4929,13 +4930,47 @@ async function actionOf(provider, account, id, signal) {
  // a failure. An action_required stands for the day, as a captcha does,
  // until the user presses Check in now after acting.
  // Run in the account's scope, a token it renews is saved to that account.
@@ -62,7 +62,7 @@ index 7b2afeb..57190f0 100644
    const a = auths().get(provider)?.auth
    if (typeof a?.checkin !== "function") throw new Error(`${provider}'s plugin doesn't check in`)
    const key = accountKey(provider, account)
-@@ -4908,13 +4943,15 @@ async function checkinOf(provider, account) {
+@@ -4944,13 +4979,15 @@ async function checkinOf(provider, account) {
    const p = await infoOf(provider, key)
    let r
    try {
@@ -79,7 +79,7 @@ index 7b2afeb..57190f0 100644
    // shown to the user as plain text beside the outcome (a captcha's says
    // where to answer it, plugins#2220), so held to an action's 300
    const message = typeof r.message === "string" ? r.message.slice(0, 300) : ""
-@@ -4923,9 +4960,9 @@ async function checkinOf(provider, account) {
+@@ -4959,9 +4996,9 @@ async function checkinOf(provider, account) {
    const until = Number.isFinite(t) && t > 0 ? new Date(t).toISOString() : ""
    if (!checkinOutcomes.includes(r.outcome)) {
      const said = r.outcome === undefined || r.outcome === null ? "no outcome" : JSON.stringify(r.outcome)
@@ -91,7 +91,7 @@ index 7b2afeb..57190f0 100644
  }
  
  // ---- calls made outside magpie -------------------------------------------------
-@@ -5217,6 +5254,7 @@ const handlers = {
+@@ -5253,6 +5290,7 @@ const handlers = {
    checkin,
    calls,
    action,
@@ -234,10 +234,10 @@ index 8e070ea..8ecc03b 100644
        // requests, models and usage ask; the check before each request
        // stays for OpenCode, which doesn't call this
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index a6e4e63..e3e7cb2 100644
+index 937e155..62f1639 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -4715,7 +4715,7 @@ function checkinRefused(e, now = Date.now()) {
+@@ -4988,7 +4988,7 @@ function checkinRefused(e, now = Date.now()) {
  // was true). Transient upstream failures are asked again twice (the
  // bounded retry quota-hub observed on the billing endpoint; callers may
  // shorten the waits for a test).
@@ -246,7 +246,7 @@ index a6e4e63..e3e7cb2 100644
    let status
    try {
      status = await meter(site, a, "/v2/billing/meter/checkin-activity-status")
-@@ -4726,13 +4726,16 @@ async function checkinOf(site, a, { waits = [0, 0] } = {}) {
+@@ -4999,13 +4999,16 @@ async function checkinOf(site, a, { waits = [0, 0] } = {}) {
      if (vendorSaid(e)) return checkinRefused(e)
      throw e
    }
@@ -263,7 +263,7 @@ index a6e4e63..e3e7cb2 100644
    const paths = ["/v2/billing/meter/daily-checkin"]
    for (let attempt = 0; ; attempt++) {
      let i = 0
-@@ -7252,6 +7255,27 @@ function makePlugin(site) {
+@@ -7621,6 +7624,32 @@ function makePlugin(site) {
    // each is the run's and the next's: kept in STATE_FILE (keep), as digests
    // for the system prompts (digestOf)
    return async ({ client, magpie }) => {
@@ -286,12 +286,17 @@ index a6e4e63..e3e7cb2 100644
 +      if (e?.signIn === "expired") return { outcome: "ineligible", message: refusedText(site, auth, e?.why ?? e?.message ?? String(e)) }
 +      throw e
 +    }
-+    return await checkinOf(site, a, { waits: [2000, 4000], readOnly })
++    const got = await checkinOf(site, a, { waits: [2000, 4000], readOnly })
++    if (got.outcome === "claimed" || got.outcome === "done") {
++      answered(site, a, "a check-in")
++      relist(a) // its credits are a package of their own
++    }
++    return got
 +  }
    // each account's list as last read, for FREE_ONLY: {at, list}
    const lists = new Map()
    const listKey = (a) => `${a.uid ?? ""}|${a.enterpriseId ?? ""}|${a.source === "key" ? a.key : ""}`
-@@ -7464,26 +7488,8 @@ function makePlugin(site) {
+@@ -7888,31 +7917,8 @@ function makePlugin(site) {
        // and magpie's 1-minute backoff, where a returned failed waits the
        // full 30 minutes (magpie-community/plugins#149). checkinOf returns
        // an outcome only for answers it read and classified.
@@ -313,7 +318,12 @@ index a6e4e63..e3e7cb2 100644
 -          if (e?.signIn === "expired") return { outcome: "ineligible", message: refusedText(site, auth, e?.why ?? e?.message ?? String(e)) }
 -          throw e
 -        }
--        return await checkinOf(site, a, { waits: [2000, 4000] })
+-        const got = await checkinOf(site, a, { waits: [2000, 4000] })
+-        if (got.outcome === "claimed" || got.outcome === "done") {
+-          answered(site, a, "a check-in")
+-          relist(a) // its credits are a package of their own
+-        }
+-        return got
 -      },
 +      checkin: (getAuth) => checkin(getAuth),
 +      checkinStatus: (getAuth) => checkin(getAuth, true),

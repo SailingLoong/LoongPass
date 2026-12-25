@@ -252,7 +252,7 @@ test('WorkBuddy renews nothing when the renewal lock fails before it is held, an
   // Upstream 0.2.81: a lock that fails before its function runs (magpie couldn't read the sign-in as
   // saved now) is thrown on, not run without the lock, which spent a refresh token another host had
   // just spent and saved (plugins#2156). The renewal counts as failed: the access token goes on.
-  const { WorkBuddyAuthPlugin } = await import(join(runtime, 'vendor/plugins/workbuddy/index.mjs'))
+  const { WorkBuddyAuthPlugin, _internal } = await import(join(runtime, 'vendor/plugins/workbuddy/index.mjs'))
   const realFetch = globalThis.fetch
   const base = Date.now()
   const unreadable = "plugin-auth.json can't be read (it doesn't parse); not renewed now, so no refresh token is spent twice"
@@ -287,10 +287,12 @@ test('WorkBuddy renews nothing when the renewal lock fails before it is held, an
     expect(calls.length).toBeGreaterThan(0)
     expect(calls.some(c => c.pathname === '/v2/plugin/auth/token/refresh')).toBe(false)
     expect(calls.every(c => c.auth === 'Bearer ' + grant.access)).toBe(true)
-    expect(logs).toEqual([{
-      service: 'workbuddy', level: 'warn',
-      message: `renewing the WorkBuddy sign-in ahead of its end failed: ${unreadable}; its current access token is kept, and renewal is tried again after a wait`,
-    }])
+    // Since 0.2.86 the line also says which sign-in it is about, as the first 8 hex of its key's
+    // digest and its access token's age (issued 26 days before, to live 28): no account and no token.
+    const message = `renewing the WorkBuddy sign-in ahead of its end failed: ${unreadable}; its current access token is kept, and renewal is tried again after a wait (sign-in ${_internal.invalidKey(grant).slice(0, 8)}, its access token issued 624.0 h ago)`
+    expect(logs).toEqual([{ service: 'workbuddy', level: 'warn', message }])
+    expect(_internal.invalidKey(grant)).toMatch(/^[0-9a-f]{64}$/)
+    for (const word of [grant.access, grant.refresh, grant.uid]) expect(message).not.toContain(word)
   } finally {
     globalThis.fetch = realFetch
   }
@@ -390,6 +392,115 @@ test('WorkBuddy spends a refused refresh token once and leaves a slot replaced a
       _internal.renewed.delete('workbuddy\n' + token)
       _internal.renewing.delete('workbuddy\n' + token)
       _internal.aheadHeld.delete('workbuddy\n' + token)
+    }
+  }
+})
+
+// WorkBuddy 0.2.89: a refresh refused in 12153 without the words that the sign-in is gone keeps
+// the access token and is asked again after a wait; it marks nothing. A slot replaced meanwhile is
+// still reported as the account having changed once the wait is over: nothing is taken or saved.
+test('WorkBuddy keeps an account whose renewal a passing 12153 refused, and still reports a slot replaced meanwhile', async () => {
+  const { _internal } = await import(join(runtime, 'vendor/plugins/workbuddy/index.mjs'))
+  const site = _internal.SITES.workbuddy
+  const realFetch = globalThis.fetch
+  const realNow = Date.now
+  const base = Date.now()
+  const passing = 'refresh token failed:503 Service Unavailable'
+  const mine = {
+    type: 'oauth', uid: 'uid-passing', domain: 'www.workbuddy.cn', access: longJwt(base, 'passing'),
+    refresh: 'passing-refresh', expires: base + 2 * day, tokenObtainedAt: base - 26 * day,
+  }
+  const other = { ...mine, uid: 'uid-other', access: 'other-access', refresh: 'other-refresh' }
+  let stored = mine
+  const spent = [], logs = []
+  let saves = 0, locks = 0
+  globalThis.fetch = async (input, init = {}) => {
+    const { pathname } = new URL(String(input))
+    if (pathname !== '/v2/plugin/auth/token/refresh') throw Error('Unexpected path: ' + pathname)
+    spent.push(new Headers(init.headers).get('x-refresh-token'))
+    return Response.json({ code: 12153, msg: passing }, { status: 503 })
+  }
+  const client = {
+    auth: {
+      set: async () => { saves++ },
+      lock: async (_opts, fn) => { locks++; return fn(structuredClone(stored)) },
+    },
+    app: { log: async ({ body }) => { logs.push(body) } },
+  }
+  try {
+    // The renewal is refused once: the access token goes on, nothing is marked, and the log
+    // says so, naming the sign-in by its digest and its token's age, and no token.
+    const key = 'workbuddy\npassing-refresh'
+    const message = `renewing the WorkBuddy sign-in ahead of its end failed: WorkBuddy: ${passing} (HTTP 503, code 12153); its current access token is kept, and renewal is tried again after a wait (sign-in ${_internal.invalidKey(mine).slice(0, 8)}, its access token issued 624.0 h ago)`
+    expect(await _internal.fresh(site, client, structuredClone(mine))).toMatchObject({ access: mine.access, refresh: 'passing-refresh' })
+    expect(spent).toEqual(['passing-refresh'])
+    expect(logs).toEqual([{ service: 'workbuddy', level: 'warn', message }])
+    expect(_internal.signInGone(_internal.unsure.get(key).e)).toBe(false)
+    expect(_internal.refusedRefresh.size).toBe(0)
+    // Within the wait nothing is asked: no lock is taken and no token spent, whoever holds the slot.
+    stored = other
+    const getAuth = async () => structuredClone(stored)
+    expect(await _internal.fresh(site, client, structuredClone(mine), getAuth)).toMatchObject({ access: mine.access })
+    expect([locks, spent.length, saves]).toEqual([1, 1, 0])
+    // Past the wait, the slot holds another account: that is said before anything is taken or saved.
+    Date.now = () => realNow() + 2 * 60_000
+    await expect(_internal.fresh(site, client, structuredClone(mine), getAuth)).rejects.toThrow('WorkBuddy account changed; sign in again for this account')
+    expect([locks, saves]).toEqual([2, 0])
+    expect(spent).toEqual(['passing-refresh'])
+  } finally {
+    Date.now = realNow
+    globalThis.fetch = realFetch
+    for (const token of ['passing-refresh', 'other-refresh']) {
+      for (const map of ['refusedRefresh', 'renewed', 'renewing', 'aheadHeld', 'unsure', 'failed']) _internal[map]?.delete('workbuddy\n' + token)
+    }
+  }
+})
+
+// WorkBuddy 0.2.86: a sign-in renewed before a request for its age alone (a day old, with weeks
+// left) goes one at a time per site: another's use right after goes on with the token it has, and
+// its next use five minutes on renews it. Before, a start with several such accounts renewed them
+// all at once.
+test('WorkBuddy renews day-old sign-ins one at a time, five minutes apart', async () => {
+  const { _internal } = await import(join(runtime, 'vendor/plugins/workbuddy/index.mjs'))
+  const site = _internal.SITES.workbuddy
+  const realFetch = globalThis.fetch
+  const realNow = Date.now
+  const base = Date.now()
+  // A token minted a day ago to live 28 days: old enough to be renewed, weeks from its end.
+  const dayOld = (tag) => ['e30', Buffer.from(JSON.stringify({
+    iat: Math.floor((base - day) / 1000), exp: Math.floor((base + 27 * day) / 1000), tag,
+  })).toString('base64url'), 'fixture'].join('.')
+  const account = (n) => ({ type: 'oauth', uid: `uid-${n}`, domain: 'www.workbuddy.cn', access: dayOld(n), refresh: `${n}-refresh`, expires: base + 27 * day, tokenObtainedAt: base - day })
+  const first = account('first'), second = account('second')
+  const spent = []
+  globalThis.fetch = async (input, init = {}) => {
+    const { pathname } = new URL(String(input))
+    if (pathname !== '/v2/plugin/auth/token/refresh') throw Error('Unexpected path: ' + pathname)
+    const token = new Headers(init.headers).get('x-refresh-token')
+    spent.push(token)
+    return Response.json({ code: 0, data: { accessToken: longJwt(Date.now(), token), refreshToken: 'rotated-' + token, expiresAt: Date.now() + 28 * day } })
+  }
+  const client = { auth: { set: async () => {}, lock: async (_opts, fn) => fn() }, app: { log: async () => {} } }
+  try {
+    expect([_internal.ahead(first), _internal.ahead(second)]).toEqual([true, true])
+    // The first one's use renews it; the second's, right after, goes on with its token.
+    expect(await _internal.fresh(site, client, structuredClone(first))).toMatchObject({ refresh: 'rotated-first-refresh' })
+    expect(await _internal.fresh(site, client, structuredClone(second))).toMatchObject({ access: second.access, refresh: 'second-refresh' })
+    expect(spent).toEqual(['first-refresh'])
+    // Four minutes on, the second one's turn hasn't come.
+    Date.now = () => realNow() + 4 * 60_000
+    expect(await _internal.fresh(site, client, structuredClone(second))).toMatchObject({ refresh: 'second-refresh' })
+    expect(spent).toEqual(['first-refresh'])
+    // Five minutes on, the second one's use renews it.
+    Date.now = () => realNow() + 5 * 60_000 + 1000
+    expect(await _internal.fresh(site, client, structuredClone(second))).toMatchObject({ refresh: 'rotated-second-refresh' })
+    expect(spent).toEqual(['first-refresh', 'second-refresh'])
+  } finally {
+    Date.now = realNow
+    globalThis.fetch = realFetch
+    _internal.agedTurns?.clear()
+    for (const token of ['first-refresh', 'second-refresh']) {
+      for (const map of ['renewed', 'renewing', 'aheadHeld', 'refusedRefresh', 'unsure', 'failed']) _internal[map]?.delete('workbuddy\n' + token)
     }
   }
 })
