@@ -1,7 +1,7 @@
 # Account admission before native catalog/renewal hooks.
 # Source: https://github.com/yetone/magpie @ f534245f1c0893c5eaaa5b2a1c918ff27085a9c3
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 1062cec..8489033 100644
+index 2e7ec62..558a14d 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
 @@ -3645,7 +3645,7 @@ function tiersOf(v) {

@@ -63,7 +63,7 @@ index 7a23c4c..6e70292 100644
    for (const row of items) {
      const node = str(row?.node_id)
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index 713da86..f9b41d7 100644
+index 9f1c1de..7dadd9f 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
 @@ -6872,9 +6872,9 @@ function modelOf(site, provider, m) {

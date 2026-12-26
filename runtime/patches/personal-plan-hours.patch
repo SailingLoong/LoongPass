@@ -1,5 +1,5 @@
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index c076e79..9d72080 100644
+index e34eb0c..dcf9e26 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
 @@ -1091,6 +1091,41 @@ function unsaid(input, init) {
@@ -53,7 +53,7 @@ index c076e79..9d72080 100644
    ;[input, init] = unsaid(input, init)
    ;[input, init] = whileSigningIn(input, init)
    const r = reach.getStore()
-@@ -5266,12 +5303,12 @@ async function fetchAs(id, record, key, params) {
+@@ -5372,12 +5409,12 @@ async function fetchAs(id, record, key, params) {
      // the fetch is owned since its message was read: an abort that came while
      // this setup was awaiting must not let the upstream start
      checkFetch(record)

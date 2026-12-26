@@ -1,5 +1,5 @@
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 81a7b60..c076e79 100644
+index 3aba6fb..e34eb0c 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
 @@ -4044,7 +4044,9 @@ async function authorize({ provider, method, inputs, account, again, proxy, cont
@@ -65,7 +65,7 @@ index 077fc6c..db386ab 100644
                    }
                  },
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index 767cd12..8df4bd2 100644
+index 7491fba..1791188 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
 @@ -486,7 +486,7 @@ function accountOf(info) {
@@ -78,7 +78,7 @@ index 767cd12..8df4bd2 100644
  const LEAD_MS = 10 * 60 * 1000 // and this close, magpie renews it ahead of time (auth.refresh)
  // REFRESH_LEAD_MS: a sign-in whose refresh token is this close to its own end
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index d3799fa..0f6dc37 100644
+index 1bcd3a2..6e5d22e 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
 @@ -18,7 +18,7 @@ import { createGunzip, gzipSync } from "node:zlib"

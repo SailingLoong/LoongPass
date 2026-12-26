@@ -4,7 +4,11 @@
 // a model named with -max under that name; 0.2.85 lets the task's refusal of a request go out as
 // Trae's answer instead of the chat's 4011; 0.2.92 puts a turn's inline pictures in Trae's store and
 // asks the task with their ids, a picture left unuploaded staying with the chat (plugins#2836);
-// 0.2.93 reads what the task's turn used from the record of the task's own session (plugins#2904).
+// 0.2.93 reads what the task's turn used from the record of the task's own session (plugins#2904);
+// 0.2.94 ends the note that listed the tools at the end of the prompt (#2956); by 0.2.95 Trae's own
+// agent loop stays out of the answer (#2965, #2966), a call the model wrote as text is read back as
+// the call, and a declared tool is found under a name in any letters; 0.2.96 leads the prompt with
+// the system prompt (#3011); 0.2.97 answers access_rejected as a limit waiting won't clear (#2998).
 // The task is asked in agentv3.mjs.
 import { afterEach, expect, setSystemTime, test } from 'bun:test';
 import { TraeCNAuthPlugin, TraeGlobalAuthPlugin } from '../runtime/vendor/plugins/trae/opencode.mjs';
@@ -114,7 +118,8 @@ async function provider(taskReply, { chatReply = refusedByChat, models, Plugin =
     else {
       try { json = JSON.parse(text); } catch {}
     }
-    return { status: response.status, signIn: response.headers.get('X-Magpie-Sign-In'), text, json };
+    return { status: response.status, signIn: response.headers.get('X-Magpie-Sign-In'), retryAfter: response.headers.get('retry-after'),
+      type: response.headers.get('content-type'), text, json };
   }
   const counts = () => [chats.length, tasks.length];
   return { hooks, chat, chats, tasks, others, bills, order, counts };
@@ -427,28 +432,126 @@ const AS_SUBAGENT = { description: 'Find the callers', prompt: 'List every calle
 const call = (name, args) => events([['tool_call', { toolcall_id: 'c1', tool_name: name, arguments: JSON.stringify(args) }], ['turn_completion', { finish_reason: 'tool_calls' }]]);
 const called = answer => answer.json.choices[0].message.tool_calls.map(c => [c.function.name, JSON.parse(c.function.arguments)]);
 
-test('TRAE CN ends the agent task\'s prompt with the tools the request declares, and lists them as its client\'s', async () => {
+test('TRAE CN lists the tools the request declares under their own names, and asks the agent task with the conversation alone as its prompt', async () => {
   const p = await provider(() => taskAnswer('sunny'));
-  const note = 'Available tools: weather.\nOnly these can be run in this conversation. Call one through run_mcp, with server_name "client" and tool_name exactly as written here. A call to any other name fails, even if an earlier turn made one.';
   expect((await p.chat(auth, { tools: [WEATHER] })).status).toBe(200);
   const body = p.tasks[0].body;
-  expect(body.user_input.messages.map(m => m.text_content)).toEqual(['User: hello\n\n' + note]);
-  expect(JSON.parse(body.query)).toEqual([{ type: 'text', data: { content: 'User: hello\n\n' + note } }]);
-  expect(JSON.parse(body.render_context.variables).input).toBe('User: hello\n\n' + note);
+  // 0.2.94: no note at the end of the prompt; a tool is offered under its own name, and Trae's
+  // model finds it by that (0.2.96: the system prompt, when there is one, leads the prompt)
+  expect(body.user_input.messages.map(m => m.text_content)).toEqual(['User: hello']);
+  expect(JSON.parse(body.query)).toEqual([{ type: 'text', data: { content: 'User: hello' } }]);
+  expect(JSON.parse(body.render_context.variables).input).toBe('User: hello');
+  expect(body.raw_rules).toEqual([]);
   expect(body.mcp_tool_name).toEqual({ client: ['weather'] });
   expect(body.mcp_tool_list).toEqual([{ server_name: 'client', defer_loading_server_name: 'client',
-    tools: [{ name: 'weather', full_label: 'client_weather', description: 'Get the weather', input_schema: JSON.stringify(WEATHER.function.parameters) }] }]);
-  // the tools held back (tool_choice none) are none: no list, no note
+    tools: [{ name: 'weather', full_label: 'weather', description: 'Get the weather', input_schema: JSON.stringify(WEATHER.function.parameters) }] }]);
+  await p.chat(auth, { tools: [WEATHER], messages: [{ role: 'system', content: 'You are terse.' }, { role: 'user', content: 'hello' }] });
+  expect(p.tasks[1].body.user_input.messages.map(m => m.text_content)).toEqual(['You are terse.\n\nUser: hello']);
+  expect(p.tasks[1].body.raw_rules).toEqual([]);
+  // a tool named like one of Trae's own loop tools is the client's, under client_<name>; a client
+  // tool already named so keeps its name
+  const agent = tool('Agent', 'Launch a subagent', { description: said }, ['description']);
+  const clientAgent = tool('client_Agent', 'The client\'s own', { description: said }, ['description']);
+  await p.chat(auth, { tools: [WEATHER, agent] });
+  expect(p.tasks[2].body.mcp_tool_list[0].tools.map(t => [t.name, t.full_label])).toEqual([['weather', 'weather'], ['Agent', 'client_Agent']]);
+  await p.chat(auth, { tools: [agent, clientAgent] });
+  expect(p.tasks[3].body.mcp_tool_list[0].tools.map(t => [t.name, t.full_label])).toEqual([['Agent', 'client_client_Agent'], ['client_Agent', 'client_Agent']]);
+  // the tools held back (tool_choice none) are none: no list
   await p.chat(auth, { tools: [WEATHER], toolChoice: 'none' });
-  expect(p.tasks[1].body).toMatchObject({ mcp_tool_list: [], mcp_tool_name: {} });
-  expect(p.tasks[1].body.user_input.messages.map(m => m.text_content)).toEqual(['User: hello']);
+  expect(p.tasks[4].body).toMatchObject({ mcp_tool_list: [], mcp_tool_name: {} });
+  expect(p.tasks[4].body.user_input.messages.map(m => m.text_content)).toEqual(['User: hello']);
   // a named choice offers that tool alone
   const calc = tool('calc', 'Calculate', { expression: said }, ['expression']);
   await p.chat(auth, { tools: [WEATHER, calc], toolChoice: { type: 'function', function: { name: 'calc' } } });
-  const named = p.tasks[2].body;
+  const named = p.tasks[5].body;
   expect(named.mcp_tool_name).toEqual({ client: ['calc'] });
   expect(named.mcp_tool_list[0].tools.map(t => t.name)).toEqual(['calc']);
-  expect(named.user_input.messages.map(m => m.text_content)).toEqual(['User: hello\n\n' + note.replace('Available tools: weather.', 'Available tools: calc.')]);
+  expect(named.user_input.messages.map(m => m.text_content)).toEqual(['User: hello']);
+});
+
+// Trae's gate on the shape of a request (plugins#2998): from 2026-12-26 Trae CN answers 4011
+// access_rejected to a request that doesn't come from its own app. 0.2.97 answers it as a limit that
+// waiting won't clear, in a limit's form so a client waits rather than signing in again: the sign-in
+// is kept, and the chat's refusal is asked of the agent task as any 4011 is.
+test('TRAE CN answers Trae\'s access_rejected, of the chat and of the agent task, as a limit waiting won\'t clear, and keeps the sign-in', async () => {
+  const rejected = { code: 4011, message: 'access_rejected [U002]' };
+  const said = 'Trae CN: access_rejected [U002] (code 4011): Trae CN answers this to requests that don\'t come from its own app, so it isn\'t a rate limit and waiting won\'t clear it. '
+    + 'It has met every account reported since 2026-12-26 (plugins#2998): signing in again or another Trae CN account didn\'t help, and Trae\'s own app still worked. '
+    + 'Use another provider\'s model here meanwhile.';
+  for (const reply of [() => Response.json(rejected, { status: 403 }), () => events([['error', rejected]])]) {
+    for (const stream of [false, true]) {
+      const p = await provider(reply, { chatReply: reply });
+      const a = await p.chat(auth, { stream });
+      // 1800 is REFUSED_REST: half an hour, the answer says so itself
+      expect([a.status, a.signIn, a.retryAfter, a.type]).toEqual([429, 'kept', '1800', 'application/json']);
+      expect(JSON.parse(a.text)).toEqual({ error: { message: said, type: 'rate_limit_error', code: null } });
+      expect(p.counts()).toEqual([1, 1]);
+    }
+  }
+});
+
+// Since plugins#2965 and #2966 Trae's own agent loop stays out of the answer: the discovery step it
+// takes before the model sees the client's tools (ToolSearch, then DeferExecuteTool to load them), a
+// sub-agent's run, and a tool its cloud runs itself. The thoughts held after a user's step are
+// dropped with the ToolSearch step they led to; before a DeferExecuteTool step the thought text
+// stays, its reasoning doesn't.
+test('TRAE CN keeps Trae\'s own agent loop out of an agent task\'s answer', async () => {
+  const step = (role, names) => ['history', { history_data: { messages: { raw_messages: [{ role, tool_calls: names.map(name => ({ function_call: { name } })) }] } } }];
+  const thought = (thought, reasoning_content, more = {}) => ['thought', { thought, reasoning_content, ...more }];
+  const end = ['turn_completion', { finish_reason: 'end_turn' }];
+  const answer = async rows => (await (await provider(() => events(rows))).chat(auth, { tools: [WEATHER] })).json.choices[0];
+  expect(await answer([
+    step('assistant', ['ToolSearch']), thought('I will look for the tools', 'tools must be found'),
+    step('assistant', ['ToolSearch', 'DeferExecuteTool']), thought('Loading the tools', 'deferred loading now'),
+    ['tool_call', { toolcall_id: 'x1', tool_name: 'web_search', arguments: '{"query":"weather"}', require_local_execution: false }],
+    step('user', []),
+    thought('sub-agent thinking', 'sub reasoning', { parent_agent_run_id: 'sub-1' }),
+    ['tool_call', { toolcall_id: 'ToolSearch-1', tool_name: 'ToolSearch', arguments: '{"query":"weather"}' }],
+    thought('Let me check the weather.'), ['output', { response: 'It is sunny in Paris.' }], end,
+  ])).toEqual({ index: 0, message: { role: 'assistant', content: 'I will look for the toolsLoading the toolsLet me check the weather.It is sunny in Paris.',
+    reasoning_content: 'tools must be founddeferred loading now' }, finish_reason: 'stop' });
+  // held after the user's step, then a discovery step: dropped, with its reasoning
+  const dropped = await answer([step('user', []), thought('Let me look that up.', 'thinking about it'), step('assistant', ['ToolSearch']), ['output', { response: 'Hi.' }], end]);
+  expect([dropped.message.content, 'reasoning_content' in dropped.message, dropped.finish_reason]).toEqual(['Hi.', false, 'stop']);
+  // held, then the answer: kept
+  const kept = await answer([step('user', []), thought('Let me look that up.', 'thinking about it'), ['output', { response: 'Hi.' }], end]);
+  expect([kept.message.content, kept.message.reasoning_content]).toEqual(['Let me look that up.Hi.', 'thinking about it']);
+  // held, then the tools' loading: the thought stays as progress, its reasoning goes
+  const loading = await answer([step('user', []), thought('Loading your tools.', 'quiet reasoning'), step('assistant', ['ToolSearch', 'DeferExecuteTool']), ['output', { response: 'Hi.' }], end]);
+  expect([loading.message.content, 'reasoning_content' in loading.message]).toEqual(['Loading your tools.Hi.', false]);
+});
+
+// plugins#2962 (by 0.2.95): a model may write its call as the answer's text instead of a tool call.
+// The chat's own reader takes those out as the text streams, and leaves an example in a code fence
+// or backticks as it is. With no tool to call, the text is the answer as it stands.
+test('TRAE CN reads a call the agent task wrote as text as the call, and leaves an example in a code fence as text', async () => {
+  const invoke = '<invoke name="weather"><parameter name="city">Paris</parameter></invoke>';
+  const written = text => events([['output', { response: text }], ['turn_completion', { finish_reason: 'end_turn' }]]);
+  const answer = async (text, tools) => (await (await provider(() => written(text))).chat(auth, { tools })).json.choices[0];
+  const call = await answer('Checking now.\n' + invoke + '\nThere.', [WEATHER]);
+  expect([call.message.content, call.finish_reason]).toEqual(['Checking now.\nThere.', 'tool_calls']);
+  expect(call.message.tool_calls).toHaveLength(1);
+  expect([call.message.tool_calls[0].type, call.message.tool_calls[0].function]).toEqual(['function', { name: 'weather', arguments: '{"city":"Paris"}' }]);
+  const example = 'As:\n```\n' + invoke + '\n```\nDone.';
+  const fenced = await answer(example, [WEATHER]);
+  expect([fenced.message.content, 'tool_calls' in fenced.message, fenced.finish_reason]).toEqual([example, false, 'stop']);
+  const plain = await answer('Checking now.\n' + invoke + '\nThere.');
+  expect([plain.message.content, 'tool_calls' in plain.message, plain.finish_reason]).toEqual(['Checking now.\n' + invoke + '\nThere.', false, 'stop']);
+});
+
+// 0.2.95: a declared tool is found under a name that differs in its letters' case and the - and _
+// between them, letters of any script, so 读取2 is never 写入2; a name that is no declared tool's
+// goes on as called.
+test('TRAE CN finds a declared tool under the name a caller gives it, whatever the script of its letters', () => {
+  const fn = name => ({ type: 'function', function: { name } });
+  expect(trae.toolNamed('Read-File', [fn('读取'), fn('read_file')])).toBe('read_file');
+  expect(trae.toolNamed('写入', [fn('读取'), fn('read')])).toBe('写入');
+  expect(trae.toolNamed('读取-2', [fn('写入_2'), fn('读取_2')])).toBe('读取_2');
+  expect(trae.toolNamed('读取2', [fn('读取_2'), fn('读取2_')])).toBe('读取2');
+  // a name of its own: Trae's own loop's, or one nothing declared
+  expect(trae.toolNamed('Agent', [fn('client_Agent')])).toBe('Agent');
+  expect(trae.toolNamed('client_Agent', [fn('Agent'), fn('client_Agent')])).toBe('client_Agent');
+  expect(trae.toolNamed('读取', [fn('写入')])).toBe('读取');
 });
 
 test('TRAE CN reads a call the agent task made to an undeclared name back as the declared tool it plainly is', async () => {

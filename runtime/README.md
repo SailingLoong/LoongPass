@@ -119,6 +119,32 @@ either way; the app's own stop closes the host's input, as before. The
 same host's `usage` RPC takes `timed`, for a read magpie makes by
 itself, and hands it to the plugin's usage hook as `{ timed: true }`;
 every other read hands the hook the read's `signal` alone, as before.
+
+The pinned host, since Magpie `9484360ea8`, names a renewal's lock by
+its holder's process start too (`born`), which magpie hands over at
+`init`: while that very process runs the lock is its own however long
+the vendor takes, where one held over a minute used to be anyone's. A
+holder gone is taken over at once, as before; a lock from another
+place, or one naming no start, is judged by its age (a minute), or by
+two minutes of its being unchanged. A renewal that can't get its lock
+in 35 seconds isn't made a second time: the host logs one warning
+(`<provider>: auth.refresh: the sign-in is being renewed by another
+process of magpie's; not renewed a second time`), `keepSignedIn`
+answers `{ due: true, renewed: false, waiting: false, gone: false,
+error }`, the request goes on with the token it has, and an ask within
+half a minute of that answers `waiting: true`. To learn another
+process's start the host sends magpie a `born` event and reads the
+answer from a `born` message on its input, two seconds at most.
+LoongPass's Dart passes no `born` to `init`, answers no `born` ask and,
+as before, drops an event it doesn't forward: a lock of LoongPass's
+host names no start, so another magpie judges it by its age, and a lock
+that names a start is left to the live process it names for ten awake
+minutes. A host waiting for a lock ends by its input's closing once
+the wait is over (35 seconds at most). The same host takes
+`x-magpie-caller-api` off what a plugin sends on, as it does the other
+`x-magpie-caller-*` headers, and, asked by `init` (`rest`), gives its
+memory back (`Bun.shrink`) once it has had no call to answer for a
+while: LoongPass passes no `rest`, so its host rests never.
 LoongPass's reads send no `timed`.
 
 The pinned WorkBuddy plugin, since `0.2.83`, answers a check-in that
@@ -172,7 +198,10 @@ good answer says `renewed`, which takes magpie's mark off the account,
 where it said `kept`, which leaves one on. A check-in found already
 claimed or done is a good answer and has the lists read again;
 LoongPass's read-only `checkinStatus` hook shares that function, so
-one found done counts too.
+one found done counts too. Since `0.2.91` a browser sign-in that never
+finished, where the page said the user was signed in without asking,
+says to sign in again and open the sign-in page in a private window,
+where it said to sign out on the page or use one.
 
 The pinned TRAE plugin, since `0.2.83`, asks a Trae CN personal account's
 chat of Trae CN's agent task (`/api/agent/v3/create_agent_task` on the
@@ -217,7 +246,34 @@ are read when the answer ends from Trae's session usage under the
 task's own session id, waiting up to 3 seconds, and go on the usage as
 `prompt_tokens_details.cached_tokens` and `credit`; a turn of several
 model calls takes the cache read at the first call's share of all they
-sent.
+sent. Since `0.2.94` the task's prompt is the conversation alone: the
+note that ended it, naming the tools, is gone (models read it as part
+of the conversation). By `0.2.95` Trae's own agent loop stays out of
+the answer (the thoughts before a `ToolSearch` step dropped with their
+reasoning, before a `DeferExecuteTool` step without it; a sub-agent's
+events and a tool Trae's cloud runs itself left out, and their calls
+passed on no more); each declared tool is offered under its own name,
+a tool named like one of Trae's own loop tools (`ToolSearch`,
+`DeferExecuteTool`, `Agent`, `SendMessage`, `new_context`, `run_mcp`)
+as `client_<name>`; an enterprise seat is told by its token (its id,
+user id or email), and one whose token says nothing by its device, so
+two seats on one device no longer share a conversation id, a renewal
+or a billing baseline; a call the model wrote as the answer's text is
+read back as the call, an example in a code fence or backticks left as
+text; and a declared tool is found under a name that differs in its
+letters' case and the `-` and `_` between them. The package carries
+`THIRD_PARTY_NOTICES.md`: trae2api-hub's MIT notice, whose calls and
+readings the plugin's are. Since `0.2.96` the system prompt leads
+the prompt, in the prompt itself (`raw_rules` is empty), so a long one
+reaches the model. Since `0.2.97` `access_rejected`, Trae CN's 4011
+for a request that doesn't come from its own app, is answered as 429
+with `Retry-After: 1800`, a `rate_limit_error` whose message says it
+isn't a rate limit and waiting won't clear it, and the sign-in kept.
+Upstream's issue #2998 reports that from 2026-12-26 Trae CN answers
+`access_rejected [U002]` to every `create_agent_task` that doesn't
+carry both `X-Helios` and `X-Medusa`, which `0.2.97` doesn't send: on a
+real account a Trae CN personal account's chat is refused until
+upstream's fix (`plugins#3026`) is pinned here.
 
 The pinned InkStone plugin, since `0.1.23`, writes no price: a model's
 `free` and `rate` come from the console's public models page, which is
