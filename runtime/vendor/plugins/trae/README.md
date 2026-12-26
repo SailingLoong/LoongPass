@@ -111,6 +111,14 @@ One enterprise sign-in has since been seen to name
 from that console (see Usage). The tenant and login-type fields are still
 kept and never sent.
 
+An enterprise seat's sign-in carries no uid or name (the console's
+`userInfo` returns neither). Since 0.2.94 the account a `conversation_id`
+is made for, and the per-account state beside it, come from the id (or
+email) the seat's token names, else its device: two enterprise seats no
+longer share one `conversation_id` (or one remembered console refusal /
+renewal). Trae is reported to answer 4011 to the second seat that uses one
+(plugins#2967).
+
 Such a seat chats on that console, where a chat bills the seat pool. Not
 every tenant's console takes chats: one that answers 4245 marks the
 account, and from then on it chats on the consumer gateway, which takes
@@ -630,21 +638,74 @@ is a user-asked update and is never held (plugins#2905).
 The task's body is sealed as the client seals it: AES-256-GCM under the
 client's key with its first 8 bytes XORed with a random salt (sent hex as
 `X-Request-Pin`), the request time in seconds (`X-Requested-At`) as the
-additional data. The conversation goes as one prompt, the system's words as
-an always-applied rule, the tools as an MCP server named `client`; a call
-comes back as `run_mcp` and is unwrapped to the tool the model called.
+additional data. The conversation goes as one prompt, the system's words at
+its top, the tools as an MCP server named `client`; a call comes back as
+`run_mcp` and is unwrapped to the tool the model called. Up to 0.2.95 the
+system's words went as an always-applied rule (`raw_rules`), which Trae
+leaves out when it is long: a contributor measured on Trae CN that 70,000
+characters arrived and 90,000 didn't, so a coding agent's system prompt, or
+Claude Code's auto-mode rules, never reached the model (plugins#3011,
+0.2.96).
+
 The task is an agent of Trae's own, whose prompt teaches the model Trae's
 built-in tools as well, so a model may call one that the agent asking never
 declared: `Task`, again and again, where DeepSeek Harness has `subagent`
-(0.2.89). So a prompt with tools ends with a note naming them, the same for the
-same tools, after any failed call the conversation already holds. And a call to
-an undeclared name is read back as the declared tool it plainly is: the one
-whose name differs only in case or punctuation, if it takes the very same
-arguments (`Read` for `read`), or for `Task` the one tool that starts an agent
-knowing only its prompt (never a fork, and neither when there are two), `query`
-going to `prompt`. Trae's own agent type and reply language are left out where
-the tool has no place for them. Any other call, or one missing something the
-tool requires, goes on as the model made it.
+(0.2.89). A call to an undeclared name is read back as the declared tool it
+plainly is: the one whose name differs only in case or punctuation, if it
+takes the very same arguments (`Read` for `read`), or for `Task` the one tool
+that starts an agent knowing only its prompt (never a fork, and neither when
+there are two), `query` going to `prompt`. Trae's own agent type and reply
+language are left out where the tool has no place for them. Any other call,
+or one missing something the tool requires, goes on as the model made it.
+0.2.89 to 0.2.93 also ended a prompt with tools with a note naming them and
+telling the model to call one through `run_mcp`. 0.2.94 sends no such note:
+models were reported to read it as part of the conversation and repeat it in
+their reasoning, and it contradicted a client whose own prompt says to call
+its tools directly. DeepSeek Harness in PTC mode then kept making calls Trae
+refused, until the turn failed with `consecutive invalid tool call 5 times`
+(plugins#2956). The tools still go as the MCP server `client`, and a
+`run_mcp` call is still unwrapped.
+
+Since 0.2.94 the task's answer is the client's own turn only (plugins#2965,
+#2966). The task runs its own loop in the same stream: a discovery step that
+loads the client's tools (`ToolSearch`, then `DeferExecuteTool`), sub-agents
+(events carrying `parent_agent_run_id`) and tools its cloud runs itself
+(`require_local_execution` false). Their thoughts and reasoning were read as
+the answer's, and their calls were passed to the client as calls to tools it
+never declared. `visible()` now drops the sub-agent events and holds a short
+thought after a user or tool step until the next `history` event says whose
+it is: a `ToolSearch` step's goes with its reasoning, a `DeferExecuteTool`
+step keeps only its thought text. Calls the cloud runs itself, calls to
+Trae's own loop tools (`ToolSearch`, `DeferExecuteTool`, `Agent`,
+`SendMessage`, `new_context`) and a `run_mcp` for another server than
+`client` aren't passed on. What is hidden was still written by the model and
+counted by Trae: it stays in the turn's usage. The reading is ported from
+trae2api-hub (MIT, see THIRD_PARTY_NOTICES.md). @michaelliunsky reports one
+turn on one Trae CN account in which 0.2.93 passed on 1,048 characters of
+the discovery step's reasoning and this reading none; we tried it on
+recorded and made-up streams only.
+
+A declared tool is now labelled with its own name (`full_label`, the name
+the model sees when it discovers the client's tools), which is the name the
+flattened history's calls carry. Only a declared tool named as one of Trae's
+loop tools (`Agent` and `SendMessage` in Claude Code, `new_context` in
+Codex) is labelled `client_<name>`, and a call by that label reaches the
+declared tool. Before, every tool was labelled `client_<name>`, a different
+name from the one the prompt and history gave (plugins#2956, #2966). A bare
+`Agent` or `SendMessage` is the client's too when the request declares that
+tool, the call has arguments it takes and the turn makes no other call.
+
+A model may also write its call as the answer's text (plugins#2962). It is
+read as the chat path reads one, as the text streams: a call in DeepSeek's,
+Anthropic's, Qwen's or Trae's own tags becomes a call, one in a code fence,
+in backticks or in a block quote stays text, and so does a plain `<invoke>`
+of a tool the request doesn't declare, and everything when the request has
+no tool to call. A whole call of a declared tool written out with none of
+those marks round it can't be told from a real one, and is taken as one.
+
+Users reported on 2026-12-26 that Trae CN answers 4011 to the task as well.
+0.2.94 doesn't change that.
+
 Trae Global and enterprise seats don't use it.
 
 The task takes an image only uploaded, so the plugin uploads it first, as the
@@ -794,6 +855,7 @@ IDE may therefore ask you to sign in again after magpie renews.
 | Trae CN's 4008 once the account's credits page, read the same Beijing day, has no pack with credits left (0.2.82, plugins#2765) | 429 with Trae's words, `(code 4008)` and `resets_at` in the error: the next 00:00 Beijing time, when the day's check-in can give credits again. magpie rests the account until then instead of asking it every 15 minutes, and asks it again sooner when a reading finds credits (a check-in, a pack bought) |
 | Trae CN's 4011 from `llm_utils_chat` while the agent task refused the same request with a code of its own (0.2.85) | the task's words and code, as a 502 or Trae's status, saying it was asked of the agent task and that `llm_utils_chat` answers the account 4011 |
 | Trae CN's 4011, on every request of an account for 30 minutes with nothing answered between, or on its first request after 30 minutes with none asked (0.2.72) | 429 saying how long, that it isn't a short rate limit, and what others found (the app works, a new sign-in doesn't help; plugins#2409), with `Retry-After: 1800`; before that, Trae's words and `(code 4011)` |
+| Trae CN's 4011 with the words `access_rejected` (0.2.97, #2998) | 429 at once saying Trae CN answers this to requests that don't come from its own app, that it isn't a rate limit, and that signing in again or another Trae CN account didn't help; `Retry-After` is 30 minutes, so a group moves on to its other providers |
 | code 1005 naming a plan (`extra` `{"plan":2}`), from any function | 403 "the model … is not available to this account's plan", naming the account's plan, the plans the model is on, up to six models the plan has, the code, the model and the functions tried; the model is left out of that account's list |
 | Anything else | Trae's message and code, as a 502 or Trae's own status. A chat's refusal with no message but an `extra` names the `extra` instead (its first 300 characters, 0.2.77, #2701): a code the plugin doesn't know (Trae CN enterprise's 4227) is an error, not a reason to move the seat onto the gateway |
 

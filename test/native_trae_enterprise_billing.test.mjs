@@ -264,6 +264,43 @@ test('TRAE CN serves a personal sign-in through its personal gateway', async () 
   expect(p.chats).toEqual([personal]);
 });
 
+// plugins#2967 (upstream dates it from 0.2.94): an enterprise seat is told by its token (the
+// sign-in's uid or name, the token's own id, user id or email), and one whose token says nothing by
+// its device. Two seats on one device had shared a conversation id, a renewal and a billing
+// baseline.
+test('TRAE CN keeps two enterprise seats on one device apart: each its own conversation', async () => {
+  const p = await provider(accepted);
+  const b64 = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const token = claims => b64({ alg: 'HS256', typ: 'JWT' }) + '.' + b64({ data: claims }) + '.sig';
+  const seat = (access, deviceId, more = {}) => ({ type: 'oauth', uid: '', expires: Date.UTC(2100, 0, 1), host: enterprise, api: enterprise, access, deviceId, ...more });
+  const sessions = async (...records) => {
+    const ids = [];
+    for (const record of records) {
+      expect((await p.chat(record)).status).toBe(200);
+      ids.push(JSON.parse(p.asks.at(-1).body).session_id);
+    }
+    return ids;
+  };
+  const shared = '111111111111111111';
+  const [a, b, again, third, fourth] = await sessions(
+    seat(token({ id: 101, email: 'a@example.com' }), shared),
+    seat(token({ id: 202, email: 'b@example.com' }), shared),
+    // the first seat with a new token, on the same device
+    seat(token({ id: 101, issued: 'later' }), shared),
+    // tokens that say nothing: the device tells them apart
+    seat('opaque-token', '333333333333333333'),
+    seat('opaque-token', '44444444444444444'));
+  // the ids are salted per machine (trae-session-salt), so what they are isn't pinned: which are
+  // the same is
+  expect(a).not.toBe(b);
+  expect(again).toBe(a);
+  expect(third).not.toBe(fourth);
+  // a token that says nothing but for the sign-in's uid: that tells the seat
+  const [known, unknown] = await sessions(seat('opaque-token', shared, { uid: 'u-9' }), seat('opaque-token', shared));
+  expect(new Set([a, known, unknown]).size).toBe(3);
+  expect(third).not.toBe(unknown);
+});
+
 test('TRAE CN asks an enterprise model at its own endpoint, with its key and not the sign-in', async () => {
   const p = await provider(() => { throw new Error('Unexpected llm_utils_chat request'); }, { models: [ownModel], endpointReply: () => completion('own endpoint') });
   await p.hooks.provider.models({ models: {} }, { auth: seat });

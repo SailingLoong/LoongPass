@@ -836,6 +836,22 @@ function refusedLong(site, message, run, now) {
     { "Retry-After": String(REFUSED_REST / 1000) },
   )
 }
+// access_rejected is Trae CN's 4011 for a request it doesn't take for its
+// own app's (plugins#2998): from 2026-12-26 on every account met it, on
+// llm_utils_chat and on the agent task, while Trae's app went on working.
+// The words alone read as a rate limit in a 429, and people waited, signed
+// in again or bought another account for it, so the error says what it is.
+// It stays a 429 with REFUSED_REST: the account is good, and a group moves
+// on to its other providers
+const accessRejected = /access_rejected/i
+const refusedApp = (site, message, code) =>
+  errorResponse(
+    429,
+    `${site.realm}: ${message} (code ${code}): Trae CN answers this to requests that don't come from its own app, so it isn't a rate limit and waiting won't clear it. ` +
+      `It has met every account reported since 2026-12-26 (plugins#2998): signing in again or another Trae CN account didn't help, and Trae's own app still worked. Use another provider's model here meanwhile.`,
+    null,
+    { "Retry-After": String(REFUSED_REST / 1000) },
+  )
 const quotaWords = /quota|credit|insufficient|exceed|limit|额度|积分|次数|上限|用完/i
 
 // errorResponse is an OpenAI-style error, as the agent reads one; said
@@ -2385,6 +2401,21 @@ function conversationID(chat, session, who = "") {
   return text.trim() ? uuidOf("magpie-trae-first|" + account + "|" + text) : ""
 }
 
+// accountWho names the account a request is made as, for the conversation_id
+// and the per-account state beside it. An enterprise seat signed in on its
+// console often carries no uid or name (its sign-in returns neither): the id
+// (or email) its token names, else its device, keeps its conversations and
+// per-account state its own. With "" every such seat shared one
+// conversation_id, one console refusal and one renewal.
+function accountWho(a) {
+  const named = String(a?.uid ?? "").trim() || String(a?.name ?? "").trim()
+  if (named) return named
+  const c = jwtClaims(a?.token)?.data ?? {}
+  const fromToken = String(c.id ?? c.user_id ?? c.email ?? "").trim()
+  if (fromToken) return fromToken
+  return String(a?.deviceId || a?.machineId || "").trim()
+}
+
 // uuidOf is a version 4 UUID made of a hash's first 16 bytes: the shape
 // randomUUID() returns, since that is what session_id carried before.
 function uuidOf(s) {
@@ -3012,7 +3043,7 @@ function ownCharge(record, usage) {
 // is what keeps a real cache hit from reading as a 0% miss.
 async function turnBilling(a, site, session, { usage = null, signal = null, wait = BILLING_WAIT.body, fresh = false } = {}) {
   if (!session) return null
-  const key = (a.uid || a.accountId || "") + "|" + session
+  const key = accountWho(a) + "|" + session
   const before = fresh ? null : (readings.get(key) ?? null)
   const saw = before ? total(before) : null
   // Trae's commercial record updates fields asynchronously: input_token can
@@ -3218,7 +3249,8 @@ class TextTools {
           this.buf = at.slice(opener.length)
           continue
         }
-        text += head
+        // DeepSeek's line before it (<｜tool invokes>) is the call's
+        text += head.replace(PIPE_TAIL, "")
         if (b.error) {
           this.buf = ""
           this.sent += text
@@ -3231,7 +3263,14 @@ class TextTools {
         continue
       }
       if (d >= 0 && (i < 0 || d < i)) {
-        text += this.buf.slice(0, d)
+        const head = this.buf.slice(0, d)
+        if (quoted(this.sent + text + head)) {
+          // shown in a code fence or backticks: an example, not a call
+          text += head + "<"
+          this.buf = this.buf.slice(d + 1)
+          continue
+        }
+        text += head
         this.buf = this.buf.slice(d)
         const tag = this.buf.match(DSML_TAG)
         if (!tag) {
@@ -3323,6 +3362,9 @@ class TextTools {
       const at = [this.buf.search(OPEN_AT), this.buf.search(OPEN_HOLD), this.buf.search(DSML_AT), this.buf.search(REASON_AT), this.buf.search(XML_AT), this.buf.search(XML_HOLD), jsonCallAt(this.buf, this.sent + text), jsonHoldAt(this.buf, this.sent + text)].filter((x) => x >= 0)
       let keep = at.length ? this.buf.length - Math.min(...at) : 0
       if (!keep) for (let k = Math.min(MARK_MAX - 1, this.buf.length); k > 0; k--) if (MARKS.some((m) => m.startsWith(this.buf.slice(-k)))) { keep = k; break }
+      // and DeepSeek's <｜tool invokes>, which goes with a call after it
+      const pt = this.buf.slice(0, this.buf.length - keep).match(PIPE_HOLD)
+      if (pt) keep = this.buf.length - pt.index
       // and braces, brackets, quotes or a > a close may still come after
       const sh = this.buf.slice(0, this.buf.length - keep).match(STRAY_HOLD)
       if (sh) keep = this.buf.length - sh.index
@@ -3543,14 +3585,14 @@ function closeAt(s, i = 0) {
 // DeepSeek's half-and-half call: {"name":"x"} (or its brace or > left
 // out), then <parameter name="k">v</parameter> or Qwen's <parameter=k>
 const PARAM_HEAD = /^\s*\{\s*"name"\s*:\s*"([^"]+)"\s*\}?\s*>?\s*(?=<parameter\b)/
-const PARAM_OPEN = /<parameter(?:\s+name\s*=\s*"([^"]+)"|=([^\s>]+))\s*>/g
+const PARAM_OPEN = /<parameter(?:\s+name\s*=\s*"([^"]+)"(?:\s+\w+\s*=\s*"[^"]*")*|=([^\s>]+))\s*>/g
 
-// quoted says text ends inside a code fence or inline code: what comes
-// next is shown, not done
+// quoted says text ends inside a code fence, inline code or a block quote:
+// what comes next is shown, not done
 function quoted(text) {
-  if ((text.match(/```/g)?.length ?? 0) % 2) return true
+  if ((text.match(/```/g)?.length ?? 0) % 2 || (text.match(/^[ \t]*~~~/gm)?.length ?? 0) % 2) return true
   const line = text.slice(text.lastIndexOf("\n") + 1).replace(/```/g, "")
-  return (line.match(/`/g)?.length ?? 0) % 2 === 1
+  return /^\s*>./.test(line) || (line.match(/`/g)?.length ?? 0) % 2 === 1
 }
 
 // paramArgs reads <parameter name="k">v</parameter> (or <parameter=k>)
@@ -3871,12 +3913,20 @@ function decode(src) {
 // (Read for read, list-files for list_files); name itself when the request
 // has none like it. A tool it has none of goes on as named: the agent tells
 // the model there's no such tool, which it can act on, where a call
-// dropped here would end the turn with nothing.
+// dropped here would end the turn with nothing. Letters of every script
+// count, so 读取2 is no 写入2, and a name with no a-z or digit in it (读取)
+// is only ever itself.
 function toolNamed(name, tools) {
   const names = tools.map((t) => (t.function ?? t)?.name).filter(Boolean)
   if (!names.length || names.includes(name)) return name
-  const norm = (n) => String(n).toLowerCase().replace(/[^a-z0-9]/g, "")
-  return names.find((n) => norm(n) === norm(name)) ?? name
+  const norm = (n) => {
+    const l = String(n).toLowerCase()
+    return /[a-z0-9]/.test(l) ? l.replace(/[^\p{L}\p{M}\p{N}]/gu, "") : ""
+  }
+  const key = norm(name)
+  const fits = key ? names.filter((n) => norm(n) === key) : []
+  if (fits.length > 1 && /[^a-z0-9]/.test(key)) return name
+  return fits[0] ?? name
 }
 
 // unwrapped is a call's arguments with the layer a model put around them
@@ -3919,6 +3969,10 @@ const XML_AT = /<(?:antml:)?(?:function_calls>|invoke\s+name\s*=|function=)/
 const XML_HOLD = /<(?:antml:)?(?:invoke\s[^<>]{0,300}|function=[^<>]{0,300})$/
 const XML_STARTS = ["<invoke ", "<antml:invoke ", "<function="]
 const XML_NEXT = /<(?:antml:)?invoke\s+name\s*=|<function=/
+// a DeepSeek tag other than DSML's before a call in Anthropic's tags,
+// <｜tool invokes> on a line of its own, whole or still being written
+const PIPE_TAIL = /<[|｜][^<>\n]{0,60}>\s*$/
+const PIPE_HOLD = /<[|｜](?:[^<>\n]{0,60}|[^<>\n]{0,60}>\s*)$/
 // what is left after a call: blanks, our close, DeepSeek's tags but the
 // next call's, the closes of Anthropic's and Qwen's
 const LEFTOVER = new RegExp(String.raw`^(?:\s+|<\/tool_?calls?>|<tool_?calls>|<\/(?:antml:)?(?:function_calls|invoke|function)>|` + DSML + String.raw`(?![\s|｜]*invoke\b)[^<>]*>)+`)
@@ -5452,7 +5506,7 @@ const makePlugin = (site) => async ({ client }) => {
   // lapse is worth reading again for (the host wants the truth; a request does
   // not pay a round trip to learn it).
   const readList = async (a, { strict = false } = {}) => {
-    const who = a.uid || a.name || String(site.id)
+    const who = accountWho(a) || String(site.id)
     const was = readAt.get(who)
     let rec
     if (was === undefined) rec = await runRead(a, who)
@@ -5470,7 +5524,7 @@ const makePlugin = (site) => async ({ client }) => {
   const planAt = new Map()
   const accountPlan = (a) => {
     if (!site.plans || isEnterprise(a, site)) return Promise.resolve(null)
-    const who = a.uid || a.name || String(site.id)
+    const who = accountWho(a) || String(site.id)
     const was = planAt.get(who)
     if (was && Date.now() - was.at < REREAD_MS) return was.p
     const p = (async () => {
@@ -5586,7 +5640,7 @@ const makePlugin = (site) => async ({ client }) => {
         const movedLater = (x.refreshExpiresAt || 0) > (a.refreshExpiresAt || 0)
         const got = { ...a, token: x.token, refresh: x.refresh, expires: x.expires || jwtExp(x.token) || Date.now() + DAY, refreshExpiresAt: x.refreshExpiresAt || 0, refreshLead: x.refreshLead || 0, refreshEndSettled: sameToken && !!x.refreshExpiresAt && !movedLater, clientId: x.clientId || a.clientId, renewed: true }
         if (x.devicePrivateKey) Object.assign(got, { devicePublicKey: x.devicePublicKey, devicePrivateKey: x.devicePrivateKey })
-        renewed.set(a.uid || a.name, { was: a.refresh, got })
+        renewed.set(accountWho(a), { was: a.refresh, got })
         if (keep && (await saveRenewal(toAuth(got, site))) === false) {
           // with the token it replaced: a device-bound renewal keeps the
           // refresh token, so that alone doesn't tell the store unchanged
@@ -5627,7 +5681,7 @@ const makePlugin = (site) => async ({ client }) => {
     if (!a) throw new Expired(`${site.realm}: not signed in`)
     // a renewal the sign-in doesn't hold yet. A device-bound one keeps the
     // refresh token, so the token tells it, and it is renewed in its turn
-    if (newerHere(a)) a = { ...renewed.get(a.uid || a.name).got, renewed: false }
+    if (newerHere(a)) a = { ...renewed.get(accountWho(a)).got, renewed: false }
     // a renewal is due near the access token's end (EARLY_MS), or near the
     // refresh token's own end (refreshLead, kept with the sign-in: at most
     // REFRESH_LEAD_MS and never more than half the life the last renewal
@@ -5667,7 +5721,7 @@ const makePlugin = (site) => async ({ client }) => {
   const refresh = async (auth) => {
     const a = fromAuth(auth, site)
     if (!a || !a.refresh) return undefined
-    const last = renewed.get(a.uid || a.name)
+    const last = renewed.get(accountWho(a))
     // a device key made for the account is kept with the sign-in. The
     // refresh-token end is always sent, 0 when the renewal named none:
     // magpie merges what refresh gives over the stored sign-in
@@ -5720,7 +5774,7 @@ const makePlugin = (site) => async ({ client }) => {
   // newerHere: this account was renewed here since the sign-in a was read
   // from, to a token that runs longer
   const newerHere = (a) => {
-    const last = renewed.get(a.uid || a.name)
+    const last = renewed.get(accountWho(a))
     return !!last && last.was === a.refresh && last.got.token !== a.token && (last.got.expires || 0) > (a.expires || 0)
   }
 
@@ -6006,7 +6060,7 @@ const makePlugin = (site) => async ({ client }) => {
     if (r.status === 401 || lapsedCode(e.code, site)) return { error: `${a.name || a.uid}: ${site.realm}'s sign-in has expired — sign in again`, signIn: "expired" }
     if (r.status !== 200 || (e.code && String(e.code) !== "0")) return { error: `${site.realm} ${site.usage.label}: ${e.message || statusLine(r.status)}`, signIn, user: a.name }
     if (site.usage.kind === "credits") {
-      const who = a.uid || a.name || String(site.id)
+      const who = accountWho(a) || String(site.id)
       if (drainedOf(credits(r.v, Date.now(), site.plans))) drainedAt.set(who, Date.now())
       else drainedAt.delete(who)
     }
@@ -6216,7 +6270,7 @@ const makePlugin = (site) => async ({ client }) => {
     // again, and a request arriving meanwhile joins this read instead of
     // asking — the catalog read a host makes counts as that read too
     const models = [...out.values()].map((x) => x.m)
-    const who = a.uid || a.name || String(site.id)
+    const who = accountWho(a) || String(site.id)
     const at = readAt.get(who)
     // a readList run records itself; a read nobody recorded (a caller reaching
     // liveModels directly) is recorded here, unless a read is in flight
@@ -6320,7 +6374,7 @@ const makePlugin = (site) => async ({ client }) => {
           // identities leave the plan out — asked anyway, Trae answers 1005
           // (yetone/magpie: Kimi-K3.1-Pro on a Lite account, plan 5). One
           // Trae turned away for this plan stays out too, its Max with it.
-          const who = a.uid || a.name || String(site.id)
+          const who = accountWho(a) || String(site.id)
           const ms = all.filter((m) => onPlan(m, identity) && !refusedOnPlan(who, idOf(m), identity))
           const ids = new Set(ms.map(idOf))
           const listed = Object.fromEntries(ms.flatMap((m) => {
@@ -6397,7 +6451,7 @@ const makePlugin = (site) => async ({ client }) => {
               throw e
             }
             const signIn = a.renewed ? "renewed" : "kept"
-            const who = a.uid || a.name
+            const who = accountWho(a)
             // a twin id asked before the list was read here: Trae knows it by
             // no name, so the list is read (once per REREAD_MS) for its entry.
             // So is a model the site's fallback list doesn't name, on a site
@@ -6529,7 +6583,7 @@ const makePlugin = (site) => async ({ client }) => {
               v3Asked = true
               let ask
               try {
-                ask = await askTrae(url, { method: "POST", headers: v3Headers(dev, site, sealed), body: sealed.body, signal: ac.signal }, { signal: ac.signal, note: rid, open: (b) => v3Parts(sse(b), Array.isArray(req.tools) ? req.tools : [], { tokensOf, callId, offered: offeredOf(req) }) })
+                ask = await askTrae(url, { method: "POST", headers: v3Headers(dev, site, sealed), body: sealed.body, signal: ac.signal }, { signal: ac.signal, note: rid, open: (b) => v3Parts(sse(b), Array.isArray(req.tools) ? req.tools : [], { tokensOf, callId, TextTools, offered: offeredOf(req) }) })
               } catch (e) {
                 if (ac.signal.aborted) throw e
                 say(`not answered (${e?.message ?? e})`)
@@ -6737,7 +6791,7 @@ const makePlugin = (site) => async ({ client }) => {
               // list from now on, and the answer says which plans have it
               // and which models this one does
               const identity = await accountPlan(a)
-              const owner = a.uid || a.name || String(site.id)
+              const owner = accountWho(a) || String(site.id)
               const by = planRefused.get(owner) ?? new Map()
               by.set(String(req.model), { at: Date.now(), identity })
               planRefused.set(owner, by)
@@ -6768,9 +6822,11 @@ const makePlugin = (site) => async ({ client }) => {
                 refusals.set(who, run)
               }
               const message = why.message || statusLine(why.status)
-              last = now - run.since >= REFUSED_LONG || run.idle >= REFUSED_LONG
-                ? refusedLong(site, message, run, now)
-                : errorResponse(429, `${site.realm}: ${message} (code ${why.code})`)
+              last = accessRejected.test(message)
+                ? refusedApp(site, message, why.code)
+                : now - run.since >= REFUSED_LONG || run.idle >= REFUSED_LONG
+                  ? refusedLong(site, message, run, now)
+                  : errorResponse(429, `${site.realm}: ${message} (code ${why.code})`)
             }
             if (!last.headers.has("X-Magpie-Sign-In")) last.headers.set("X-Magpie-Sign-In", signIn)
             return last

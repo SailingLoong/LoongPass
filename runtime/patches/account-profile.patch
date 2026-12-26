@@ -1,6 +1,6 @@
 # Signed-in account profile hooks for the pinned native host and providers.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 17cb0d1..7745f7f 100644
+index 8d69f3a..fc0b789 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
 @@ -3788,6 +3788,7 @@ function rowOf(id, a, keys, stored, p, own) {
@@ -11,7 +11,7 @@ index 17cb0d1..7745f7f 100644
      rewardContext: typeof a.auth.rewardContext === "function",
      checkinStatus: typeof a.auth.checkinStatus === "function",
      // its sign-ins are renewed in the background as they come due, so
-@@ -4953,6 +4954,26 @@ async function actionOf(provider, account, id, signal) {
+@@ -5059,6 +5060,26 @@ async function actionOf(provider, account, id, signal) {
  
  // ---- check-in ----------------------------------------------------------------
  
@@ -38,7 +38,7 @@ index 17cb0d1..7745f7f 100644
  // checkin presses the vendor's daily check-in (签到) for the account at key,
  // as the plugin's auth.checkin does it (magpie's own hook, which OpenCode
  // ignores; Lemon on Discord: 签到 belongs in the plugins):
-@@ -5365,6 +5386,7 @@ const handlers = {
+@@ -5478,6 +5499,7 @@ const handlers = {
    calls,
    action,
    checkinStatus,
@@ -71,10 +71,10 @@ index 8e33af2..077fc6c 100644
          // account, before its requests, models and usage ask for it; the
          // check before each request below stays for OpenCode, which
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index e523555..0d3f642 100644
+index 3685823..2cd256b 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
-@@ -6349,6 +6349,18 @@ const makePlugin = (site) => async ({ client }) => {
+@@ -6403,6 +6403,18 @@ const makePlugin = (site) => async ({ client }) => {
      },
      auth: {
        provider: site.id,
@@ -94,7 +94,7 @@ index e523555..0d3f642 100644
        checkin: (getAuth) => checkin(getAuth),
        ...(site.checkin ? { checkinStatus: (getAuth) => checkin(getAuth, true) } : {}),
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index 60ec9d3..d3799fa 100644
+index 95eeac6..1bcd3a2 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
 @@ -7960,6 +7960,16 @@ function makePlugin(site) {

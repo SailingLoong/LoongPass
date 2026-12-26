@@ -1,7 +1,7 @@
 # WorkBuddy CN browser OAuth uses the native host renewal lock and scheduling.
 # Protocol reference: iJetLi/dsh-providers-hub @ 77a0e87a368124c4b926c74d9060459efa7804d5
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 6b6f5f4..ccb8e49 100644
+index 9e4a165..1e18b7f 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
 @@ -4267,6 +4267,7 @@ async function apiKey({ provider, method, inputs, key, account, accountId, again
@@ -25,7 +25,7 @@ index 6b6f5f4..ccb8e49 100644
  
  // renewal is the renewal of the sign-in at key under way, started now if
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index bac3e2a..033eb69 100644
+index e62d90b..d48f1a3 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
 @@ -481,9 +481,10 @@ function moved(site, a, url) {

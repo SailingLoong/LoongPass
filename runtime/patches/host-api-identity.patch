@@ -1,7 +1,7 @@
 # Native API identity separate from provider inputs for LoongPass.
 # Source: https://github.com/yetone/magpie @ f534245f1c0893c5eaaa5b2a1c918ff27085a9c3
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 7435707..893e7c5 100644
+index aca808a..b15d126 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
 @@ -3915,7 +3915,7 @@ function validate(provider, index, key, value) {

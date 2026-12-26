@@ -40,11 +40,11 @@
   "sources": {
     "magpie": {
       "url": "https://github.com/yetone/magpie",
-      "commit": "448656ebfdfb2fe5847b21ef3597c8286d3fe3c7"
+      "commit": "9484360ea8e7815ccba92c1ec9127c00dbb96632"
     },
     "plugins": {
       "url": "https://github.com/magpie-community/plugins",
-      "commit": "2c5da1e1efc7fd1dff7e55d921db34633f2cf535"
+      "commit": "209fe9d42afcecf364c28ca83acaa126fa7002f3"
     }
   },
   "bun": {
@@ -59,7 +59,7 @@
   "packages": [
     {
       "name": "workbuddy",
-      "spec": "@magpie-community/opencode-workbuddy-auth@0.2.90",
+      "spec": "@magpie-community/opencode-workbuddy-auth@0.2.91",
       "target": "vendor/plugins/workbuddy"
     },
     {
@@ -74,7 +74,7 @@
     },
     {
       "name": "trae",
-      "spec": "@magpie-community/opencode-trae-auth@0.2.93",
+      "spec": "@magpie-community/opencode-trae-auth@0.2.97",
       "target": "vendor/plugins/trae"
     },
     {
@@ -98,8 +98,8 @@
       "source": "magpie",
       "path": "internal/plugin/host.js",
       "target": "vendor/magpie/host.js",
-      "sha256": "104edd227d9847f26397d97d6ccb7a96a7dc63943783a276bd09f44e892d0988",
-      "upstreamSha256": "d6fb0b673a2f312f5bc1669db5caf1fb5254564d0d8864392e882d9aeb30f713"
+      "sha256": "dab8348c86cd935858a41861a54f428abebbdbfef9561c02331ab82e93fe2566",
+      "upstreamSha256": "74a5777cf726e38ffd4e146dac00c7d58793ea99a38f111f8a3aadd2d4fef951"
     },
     {
       "source": "magpie",
@@ -117,8 +117,8 @@
       "source": "plugins",
       "path": "packages/workbuddy/index.mjs",
       "target": "vendor/plugins/workbuddy/index.mjs",
-      "sha256": "91c56b9d6cb5ca3017b7e95d294561f594bfee30df496f07b12ce0842e3ac9c1",
-      "upstreamSha256": "f334d6fa0ce2de131a6bb93eec020d3f48f4928a0f641f9aea96ac6ab6c7c80c"
+      "sha256": "a3e6cfeecff2f4934e05aab8bad58f664a2c6c3a0596729c079d72deee2dff90",
+      "upstreamSha256": "fba978d0d711c4576e5f8ccb1e8ca7b356e3cf8a6e6c04f6711e097914103f6f"
     },
     {
       "source": "plugins",
@@ -136,7 +136,7 @@
       "source": "plugins",
       "path": "packages/workbuddy/package.json",
       "target": "vendor/plugins/workbuddy/package.json",
-      "sha256": "12382de5086af74523c8d53b6e8c61653f9d51ac03148c61a68af5486054627e"
+      "sha256": "94b4f5a3883c5230df0915786cf839f77d0dfb14520136c509ff315e53e6fd65"
     },
     {
       "source": "plugins",
@@ -246,20 +246,26 @@
       "source": "plugins",
       "path": "packages/trae/README.md",
       "target": "vendor/plugins/trae/README.md",
-      "sha256": "69aafbfa4dfef208fdfba0bdd51631cfb1726ec74b862203ab29ed9b1306a8ca"
+      "sha256": "7f7644b68cff81dff2bcc2298e952c1f69dbe71ba96fa55eaca239ab6cd0dab5"
+    },
+    {
+      "source": "plugins",
+      "path": "packages/trae/THIRD_PARTY_NOTICES.md",
+      "target": "vendor/plugins/trae/THIRD_PARTY_NOTICES.md",
+      "sha256": "50c2d7f990ca61e9ef9e48c31c197b28399e6e2fa92651cc9ff39dfc73679311"
     },
     {
       "source": "plugins",
       "path": "packages/trae/index.mjs",
       "target": "vendor/plugins/trae/index.mjs",
-      "sha256": "0cb086fb8a21a7428fb8a454c9c35a77a16b924affb582636f439a009c57e208",
-      "upstreamSha256": "1cfff068922faf761aad5d207859a27706b9165b4600c082ba7c8d111f339b96"
+      "sha256": "5afb8bfb6bb513295bfd85698b878b518aa12b398cb0229280cf54a07988f060",
+      "upstreamSha256": "ee3ab7bb6f190dda608dac9203cbee9be71e595596bd4b9788ec58da39794772"
     },
     {
       "source": "plugins",
       "path": "packages/trae/agentv3.mjs",
       "target": "vendor/plugins/trae/agentv3.mjs",
-      "sha256": "7cd1c434c80d09d3f6491ae7b13db5ad90186634638c3a0b990dbcc239a53b0a"
+      "sha256": "2ce1fbdd2b3b1e45691cc40e8ce0be205399dc11accc74caed4fe183d89706ef"
     },
     {
       "source": "plugins",
@@ -277,7 +283,7 @@
       "source": "plugins",
       "path": "packages/trae/package.json",
       "target": "vendor/plugins/trae/package.json",
-      "sha256": "a2e9af5d4de8e6920008655a350878a75166cd46c7d8ee5d006da0ff70221735"
+      "sha256": "d1b6b3203e2760907065492e7805af690d79de01f9038f23c75deb1f75893378"
     },
     {
       "source": "plugins",

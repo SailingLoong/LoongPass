@@ -1,7 +1,7 @@
 # Native ZCode device-preserving reauthorization and reward request context.
 # Optional public host capabilities; default upstream sign-in behavior is unchanged.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index e148843..284fabf 100644
+index f8e5804..344a3ce 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
 @@ -1674,8 +1674,9 @@ const signIns = new Map()
@@ -97,7 +97,7 @@ index e148843..284fabf 100644
  }
  
  // keptAs is an OAuth callback's success r as save keeps it. save keeps an
-@@ -5287,6 +5299,13 @@ const handlers = {
+@@ -5400,6 +5412,13 @@ const handlers = {
    installCli,
    load,
    usage,
