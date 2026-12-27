@@ -147,6 +147,23 @@ memory back (`Bun.shrink`) once it has had no call to answer for a
 while: LoongPass passes no `rest`, so its host rests never.
 LoongPass's reads send no `timed`.
 
+The pinned host, since Magpie `7edb4a1b6e`, answers a plugin's
+`magpie.proxy(url, { redact })` with the proxy a fetch of that url goes
+through from the host there and then — an account's own or the host's,
+`MAGPIE_*_PROXY` — for what a plugin opens past fetch, which takes a
+proxy by itself (a WebSocket, `node:https`, an SDK's connection pool, a
+CLI it starts). `""` is none. `ws` and `wss` go as `http` and `https`, a
+bare host and any other scheme as `https`; no url is any host outside
+the user's own network; what is no address throws (`TypeError:
+magpie.proxy: <url> is no address`). `redact` hides a login in it, for a
+log (`//***@`). In LoongPass the host has no proxy of magpie's and no
+account's own: Dart (`lib/plugin_environment.dart`) keeps the ordinary
+`*_PROXY` from Bun and gives the host the user's or the system's proxy
+as `MAGPIE_*_PROXY`, which is what `proxy` answers; a host on the user's
+own network (loopback, a LAN address, a name `NO_PROXY` names) is reached
+directly, as the host's own fetches reach it. No packaged plugin asks it
+yet (`test/native_host_proxy.test.mjs`).
+
 The pinned WorkBuddy plugin, since `0.2.83`, answers a check-in that
 WorkBuddy's security check turned away ("This check-in was blocked for
 security reasons. Please try again later.") as the day's failed one,
@@ -273,7 +290,43 @@ Upstream's issue #2998 reports that from 2026-12-26 Trae CN answers
 `access_rejected [U002]` to every `create_agent_task` that doesn't
 carry both `X-Helios` and `X-Medusa`, which `0.2.97` doesn't send: on a
 real account a Trae CN personal account's chat is refused until
-upstream's fix (`plugins#3026`) is pinned here.
+upstream's fix (`plugins#3026`) is pinned here. Since `0.2.98` a Trae CN
+chat is asked on v5 first (`POST /api/agent/v5/generate` on the billing
+host, `v5bridge.mjs`): the conversation as one user message in an
+agent-run envelope (`v5template.json`), the body sealed as the agent
+task's, with the app version headers `3.4.44` / `20261222` and no
+`X-Helios` or `X-Medusa`. The refusal above is met on v5 too, and
+answered there as `0.2.97` answers it, for a seat as for a personal
+account. A host answering 404 there still gets its v3 `llm_utils_chat`,
+and isn't asked on v5 again in that turn. v5 routes by the function the
+request is asked as, `solo_agent` first: a model it refuses as one
+(`500 5900000`) is asked as the next of the seven that list it, and one
+refused as every one is answered with v5's own status, naming the model
+and the host. A round that only reasoned, or whose tool call by its bare
+name v5 refused, is asked again on the same context (`0.2.100`); a turn
+making no progress for 120 s ends as `400 V5_STALL`; `4026` answers
+`400`. A picture is put up once before v5 is asked, by the device the
+loop is on. A v5 turn's cache read and credits are read from the record
+of the turn's own `user_message_id` (`0.2.99`), as the task's are from
+its session. An enterprise's built-in model (`config_source` 2) is asked
+on v5 of the seat's console, as the tenant's own, with its provider on
+the agent (`0.2.101`); a 4245 there stays the seat's, as before, on v5
+as on the v3 chat. The request loop these go through is LoongPass's
+(`trae-enterprise-billing.patch`), where an enterprise seat chats on its
+console: a preset on a seat is asked on v5's own billing host, as a
+personal account's is, with the seat's token, where until `0.2.97` the
+seat's v3 chat of any model was asked on its console. A Trae Global
+account isn't asked on v5. On a host without v5 a personal account's
+turn goes to the agent task as before, after v5's 404 and the chat's
+4011, and for an hour after the task has answered the next turn goes to
+the task first. Part of `v5bridge.mjs` is adapted from an Apache-2.0
+project: `THIRD_PARTY_NOTICES.md` carries its notice beside
+trae2api-hub's, and its licence text is the package's
+`LICENSES/Apache-2.0.txt`, in a folder of its own —
+`tool/plugin_sources.py` requires each file the lock names to be under
+an asset entry of `pubspec.yaml`, so packaging it takes
+`runtime/vendor/plugins/trae/LICENSES/` there beside
+`runtime/vendor/plugins/trae/`.
 
 The pinned InkStone plugin, since `0.1.23`, writes no price: a model's
 `free` and `rate` come from the console's public models page, which is
