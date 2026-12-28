@@ -322,11 +322,11 @@ turn goes to the agent task as before, after v5's 404 and the chat's
 the task first. Part of `v5bridge.mjs` is adapted from an Apache-2.0
 project: `THIRD_PARTY_NOTICES.md` carries its notice beside
 trae2api-hub's, and its licence text is the package's
-`LICENSES/Apache-2.0.txt`, in a folder of its own —
-`tool/plugin_sources.py` requires each file the lock names to be under
-an asset entry of `pubspec.yaml`, so packaging it takes
-`runtime/vendor/plugins/trae/LICENSES/` there beside
-`runtime/vendor/plugins/trae/`.
+`LICENSES/Apache-2.0.txt`, in a folder of its own, which `pubspec.yaml`
+lists among the runtime's assets beside `runtime/vendor/plugins/trae/`,
+as it does `cloudflare-workers-ai/src/` and `inkstone/lib/`: a Flutter
+asset folder holds no subfolders, and `tool/plugin_sources.py` requires
+each file the lock names to be under an asset entry.
 
 The pinned InkStone plugin, since `0.1.23`, writes no price: a model's
 `free` and `rate` come from the console's public models page, which is
