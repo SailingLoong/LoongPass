@@ -26,10 +26,10 @@ index 963d0ef..340727f 100644
            if (e?.signIn === "expired") return { error: lapsedText(a, e.message), signIn: "expired" }
            return { error: String(e?.message ?? e), signIn: "kept" }
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index d48f1a3..f91dba5 100644
+index d9a9f95..ab635c1 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -8417,7 +8417,7 @@ function makePlugin(site) {
+@@ -8473,7 +8473,7 @@ function makePlugin(site) {
                if (w) out.windows.push(w)
              }
            }

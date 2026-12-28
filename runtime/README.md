@@ -218,7 +218,18 @@ LoongPass's read-only `checkinStatus` hook shares that function, so
 one found done counts too. Since `0.2.91` a browser sign-in that never
 finished, where the page said the user was signed in without asking,
 says to sign in again and open the sign-in page in a private window,
-where it said to sign out on the page or use one.
+where it said to sign out on the page or use one. Since `0.2.92` the
+folding of a tool's unions into one object (`fitTools`, `objectRoot`,
+run on every chat body) is held to a room, one per request and shared
+by its tools: a `$def` is folded once for each depth it is met at, and
+a field the branches give is compared by its text once; past the room
+it says nothing of itself. Before, a union whose branches each name a
+`$def` that is a union itself multiplied, and a few KB of such a
+schema held the plugin host, and every agent in it, for minutes;
+whoever offers a tool could send one, an MCP server a user added or a
+holder of a gateway key. A schema within the room folds as before
+(`native_workbuddy_schema_fold.test.mjs`). magpie's own folding got
+the same bound in v0.1.7887.
 
 The pinned TRAE plugin, since `0.2.83`, asks a Trae CN personal account's
 chat of Trae CN's agent task (`/api/agent/v3/create_agent_task` on the
@@ -326,7 +337,15 @@ trae2api-hub's, and its licence text is the package's
 lists among the runtime's assets beside `runtime/vendor/plugins/trae/`,
 as it does `cloudflare-workers-ai/src/` and `inkstone/lib/`: a Flutter
 asset folder holds no subfolders, and `tool/plugin_sources.py` requires
-each file the lock names to be under an asset entry.
+each file the lock names to be under an asset entry. Since `0.2.102`
+the rewriting of a Kimi model's tool schemas (`nativeTools` with
+`moonshotSchema`, on the v3 chat) is held to a room as WorkBuddy's
+folding is, one per request and shared by its tools: what a `$ref`'s
+copy would take is counted, and past the room a `$ref` beside a type
+loses the type, as one that can't be written out does; what each
+schema says of its type is read once for each depth it is met at. A
+schema within the room goes byte for byte as before
+(`native_trae_schema_bound.test.mjs`).
 
 The pinned InkStone plugin, since `0.1.23`, writes no price: a model's
 `free` and `rate` come from the console's public models page, which is

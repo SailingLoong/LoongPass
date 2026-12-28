@@ -99,7 +99,7 @@ index 2b265ed..b9b40d4 100644
    }
  }
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index 674435c..f7b52b0 100644
+index 71a6956..66c7102 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
 @@ -225,7 +225,7 @@ const SITES = {
@@ -144,7 +144,7 @@ index 674435c..f7b52b0 100644
            if (windows.length) out.windows = windows
            return out
          },
-@@ -5189,13 +5186,13 @@ function seatUsageWindow(pool, used, until, money, unit, name = "Seat Usage") {
+@@ -5224,13 +5221,13 @@ function seatUsageWindow(pool, used, until, money, unit, name = "Seat Usage") {
    const w = {
      name,
      display: used === null ? `? / ${money(pool.limit)}` : `${money(used)} / ${money(pool.limit)}`,
@@ -161,7 +161,7 @@ index 674435c..f7b52b0 100644
    }
    if (until) w.resetsAt = until
    return w
-@@ -5246,6 +5243,7 @@ function seatSpentOf(v, uid, field = "total_cost_currency") {
+@@ -5281,6 +5278,7 @@ function seatSpentOf(v, uid, field = "total_cost_currency") {
    const me = uid === undefined || uid === null || uid === "" ? null : String(uid)
    const ids = new Set(list.map((u) => (u?.user_id === undefined || u?.user_id === null ? "" : String(u.user_id))).filter((s) => s !== ""))
    let seats = list

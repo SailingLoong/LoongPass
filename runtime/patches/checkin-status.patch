@@ -200,10 +200,10 @@ index b9b40d4..6684379 100644
            {
              type: "oauth",
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index f7b52b0..42d62a9 100644
+index 66c7102..7bcff26 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
-@@ -5882,15 +5882,18 @@ const makePlugin = (site) => async ({ client }) => {
+@@ -5917,15 +5917,18 @@ const makePlugin = (site) => async ({ client }) => {
      return { body }
    }
  
@@ -223,7 +223,7 @@ index f7b52b0..42d62a9 100644
      const read = async (res) => {
        const text = await res.text()
        let v
-@@ -6439,7 +6442,8 @@ const makePlugin = (site) => async ({ client }) => {
+@@ -6474,7 +6477,8 @@ const makePlugin = (site) => async ({ client }) => {
      auth: {
        provider: site.id,
        usage,
@@ -234,10 +234,10 @@ index f7b52b0..42d62a9 100644
        // requests, models and usage ask; the check before each request
        // stays for OpenCode, which doesn't call this
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index 1a889df..f8588cd 100644
+index ae995ed..6e4a159 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -4988,7 +4988,7 @@ function checkinRefused(e, now = Date.now()) {
+@@ -5044,7 +5044,7 @@ function checkinRefused(e, now = Date.now()) {
  // was true). Transient upstream failures are asked again twice (the
  // bounded retry quota-hub observed on the billing endpoint; callers may
  // shorten the waits for a test).
@@ -246,7 +246,7 @@ index 1a889df..f8588cd 100644
    let status
    try {
      status = await meter(site, a, "/v2/billing/meter/checkin-activity-status")
-@@ -4999,13 +4999,16 @@ async function checkinOf(site, a, { waits = [0, 0] } = {}) {
+@@ -5055,13 +5055,16 @@ async function checkinOf(site, a, { waits = [0, 0] } = {}) {
      if (vendorSaid(e)) return checkinRefused(e)
      throw e
    }
@@ -263,7 +263,7 @@ index 1a889df..f8588cd 100644
    const paths = ["/v2/billing/meter/daily-checkin"]
    for (let attempt = 0; ; attempt++) {
      let i = 0
-@@ -7621,6 +7624,32 @@ function makePlugin(site) {
+@@ -7677,6 +7680,32 @@ function makePlugin(site) {
    // each is the run's and the next's: kept in STATE_FILE (keep), as digests
    // for the system prompts (digestOf)
    return async ({ client, magpie }) => {
@@ -296,7 +296,7 @@ index 1a889df..f8588cd 100644
    // each account's list as last read, for FREE_ONLY: {at, list}
    const lists = new Map()
    const listKey = (a) => `${a.uid ?? ""}|${a.enterpriseId ?? ""}|${a.source === "key" ? a.key : ""}`
-@@ -7888,31 +7917,8 @@ function makePlugin(site) {
+@@ -7944,31 +7973,8 @@ function makePlugin(site) {
        // and magpie's 1-minute backoff, where a returned failed waits the
        // full 30 minutes (magpie-community/plugins#149). checkinOf returns
        // an outcome only for answers it read and classified.

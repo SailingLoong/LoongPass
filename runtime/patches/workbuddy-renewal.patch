@@ -25,7 +25,7 @@ index e1a3ef8..cc9125f 100644
  
  // renewal is the renewal of the sign-in at key under way, started now if
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index e62d90b..d48f1a3 100644
+index ef87526..d9a9f95 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
 @@ -481,9 +481,10 @@ function moved(site, a, url) {
@@ -83,7 +83,7 @@ index e62d90b..d48f1a3 100644
  
  // unsavedSignIns is the renewals whose save failed (saveRenewed), by site
  // and the refresh token each spent: while the store still holds that
-@@ -4342,7 +4361,7 @@ async function browserSignIn(site) {
+@@ -4398,7 +4417,7 @@ async function browserSignIn(site) {
          const q = encodeURIComponent(state.state)
          const token = await poll(site, `/v2/plugin/auth/token?state=${q}`, {}, [11217], deadline, signal, url.host)
          if (!token.accessToken) return { type: "failed", error: `${site.name} sent back no token` }
@@ -92,7 +92,7 @@ index e62d90b..d48f1a3 100644
          const who = await poll(site, `/v2/plugin/login/account?state=${q}`, {
            Authorization: "Bearer " + a.access,
            "X-Domain": domainOf(site, a),
-@@ -4371,6 +4390,7 @@ function success(site, a, name) {
+@@ -4427,6 +4446,7 @@ function success(site, a, name) {
      domain: a.domain ?? "",
      ...(a.enterpriseId ? { enterpriseId: a.enterpriseId } : {}),
      ...(a.refreshExpiresAt ? { refreshExpiresAt: a.refreshExpiresAt } : {}),
@@ -100,7 +100,7 @@ index e62d90b..d48f1a3 100644
      ...(a.tokenType ? { tokenType: a.tokenType } : {}),
    }
  }
-@@ -7926,6 +7946,7 @@ function makePlugin(site) {
+@@ -7982,6 +8002,7 @@ function makePlugin(site) {
        // doesn't call this. Desktop's sign-in has no expiry stored and is
        // renewed as before.
        refreshLead: LEAD_MS,
