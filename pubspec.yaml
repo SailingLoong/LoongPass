@@ -36,6 +36,7 @@ flutter:
     - runtime/vendor/plugins/minimax/
     - runtime/vendor/plugins/loomy/
     - runtime/vendor/plugins/trae/
+    - runtime/vendor/plugins/trae/LICENSES/
     - runtime/vendor/plugins/zcode/
     - runtime/vendor/plugins/cloudflare-workers-ai/
     - runtime/vendor/plugins/cloudflare-workers-ai/src/

@@ -8,14 +8,19 @@
 // 0.2.94 ends the note that listed the tools at the end of the prompt (#2956); by 0.2.95 Trae's own
 // agent loop stays out of the answer (#2965, #2966), a call the model wrote as text is read back as
 // the call, and a declared tool is found under a name in any letters; 0.2.96 leads the prompt with
-// the system prompt (#3011); 0.2.97 answers access_rejected as a limit waiting won't clear (#2998).
-// The task is asked in agentv3.mjs.
+// the system prompt (#3011); 0.2.97 answers access_rejected as a limit waiting won't clear (#2998);
+// 0.2.98 asks a Trae CN chat on v5 first (v5bridge.mjs), a host answering 404 there still getting its
+// v3 chat (plugins#2998). The task is asked in agentv3.mjs. These cases run on a host without v5 (it
+// answers 404 there, as the fake of upstream's own v3 cases does); v5 itself is
+// native_trae_v5_channel.test.mjs's.
 import { afterEach, expect, setSystemTime, test } from 'bun:test';
 import { TraeCNAuthPlugin, TraeGlobalAuthPlugin } from '../runtime/vendor/plugins/trae/opencode.mjs';
 import { _internal as trae } from '../runtime/vendor/plugins/trae/index.mjs';
 import { unseal, V3_PATH } from '../runtime/vendor/plugins/trae/agentv3.mjs';
 
 const chatPath = '/api/agent/v3/llm_utils_chat';
+// where Trae CN's own app chats (v5bridge.mjs, 0.2.98): a host without v5 answers 404 there
+const v5Path = '/api/agent/v5/generate';
 // where Trae is asked for a place to put a picture, and told it is there; and where its record of
 // a session's use is read
 const placePath = '/api/ide/v1/get_resource_upload_url', therePath = '/api/ide/v1/commit_resource_upload_result';
@@ -34,6 +39,8 @@ function events(rows) {
 
 // the chat turning an account away with 4011, and the agent task answering text
 const refusedByChat = () => events([['error', limited]]);
+// a host without v5: it answers 404 there, and gets the v3 chat
+const noV5 = () => new Response(null, { status: 404 });
 const taskAnswer = text => events([['output', { response: text }], ['turn_completion', { finish_reason: 'end_turn' }]]);
 
 // imageStore is Trae's store for a turn's pictures (0.2.92): asked for a place, it names one on its
@@ -67,9 +74,10 @@ const sees = { model: 'doubao-seed-1.8', content: asking(PIXEL + 'iVBORw0KGgox')
 // The chat answers chatReply (4011 unless said) and the agent task taskReply; every request of
 // either is kept, the task's body unsealed. With a store, pictures are taken (their calls kept
 // there); with bill, Trae's record of a session's use answers it, a function of the request and of
-// how many were made before it. order is the order everything was asked in.
-async function provider(taskReply, { chatReply = refusedByChat, models, Plugin = TraeCNAuthPlugin, store = null, bill = null } = {}) {
-  const chats = [], tasks = [], others = [], bills = [], order = [];
+// how many were made before it. order is the order everything was asked in. v5Reply answers
+// /api/agent/v5/generate (404 unless said), each ask of it kept.
+async function provider(taskReply, { chatReply = refusedByChat, v5Reply = noV5, models, Plugin = TraeCNAuthPlugin, store = null, bill = null } = {}) {
+  const chats = [], tasks = [], others = [], bills = [], order = [], v5s = [];
   globalThis.fetch = async (input, init) => {
     const { origin, pathname } = new URL(input);
     if (store && (pathname === placePath || pathname === therePath || origin === storeHost)) {
@@ -83,6 +91,11 @@ async function provider(taskReply, { chatReply = refusedByChat, models, Plugin =
       // bill is Trae's record of the session's use, or a function giving it
       const reply = typeof bill === 'function' ? bill(body, bills.length) : bill;
       return reply instanceof Response ? reply : Response.json(reply);
+    }
+    if (pathname === v5Path) {
+      v5s.push({ origin, headers: new Headers(init.headers) });
+      order.push(v5Path);
+      return v5Reply();
     }
     if (String(input).endsWith(V3_PATH)) {
       // recorded whatever its host: Trae Global has no billing host to ask it on
@@ -122,7 +135,7 @@ async function provider(taskReply, { chatReply = refusedByChat, models, Plugin =
       type: response.headers.get('content-type'), text, json };
   }
   const counts = () => [chats.length, tasks.length];
-  return { hooks, chat, chats, tasks, others, bills, order, counts };
+  return { hooks, chat, chats, tasks, others, bills, order, v5s, counts };
 }
 
 test('TRAE CN asks a personal sign-in\'s 4011 of its agent task, as the account\'s chat device, and answers with the task\'s reply', async () => {
@@ -205,24 +218,26 @@ test('TRAE CN keeps the chat\'s 4011 when the agent task refuses the account as 
 });
 
 // Upstream 0.2.92 (plugins#2836): Trae's client puts a turn's pictures in Trae's store before it
-// asks its agent task, and names them by the id the store gives. The plugin does the same as the
-// account's chat device, so a turn with an inline picture is asked of the task too. Before, such a
-// turn was left to llm_utils_chat, which takes the picture in the message as it is.
+// asks its agent task, and names them by the id the store gives, so a turn with an inline picture
+// is asked of the task too. Before, such a turn was left to llm_utils_chat, which takes the picture
+// in the message as it is. Since 0.2.98 the picture goes up once, before the chat's first ask (v5's),
+// by the device that asks; the task then takes it by the id it got.
 test('TRAE CN puts a turn\'s inline picture in Trae\'s store as the account, then asks the agent task with its id', async () => {
   const store = imageStore({ there: () => Response.json({ data: { results: [{ override_resource_id: 'renamed' }] } }) });
   const p = await provider(() => taskAnswer('from the task'), { store });
   const answer = await p.chat(auth, sees);
   expect(answer.status).toBe(200);
   expect(JSON.parse(answer.text).choices[0].message.content).toBe('from the task');
-  // the chat first, as ever; the task once its picture is up and Trae told so
-  expect(p.order).toEqual([chatPath, placePath, 'PUT /store/1', therePath, V3_PATH]);
+  // the picture up first; v5 without it answering; the chat; the task once Trae is told so
+  expect(p.order).toEqual([placePath, 'PUT /store/1', therePath, v5Path, chatPath, V3_PATH]);
   const [place] = store.calls.place;
   expect(place.origin).toBe(billing);
-  // asked as the account's chat device, a plain JSON call: no sealed body, so no pin
+  // asked as the device that asks v5, a plain JSON call: no sealed body, so no pin
   expect(place.headers.get('Authorization')).toBe('Cloud-IDE-JWT fixture');
   expect(place.headers.get('Accept')).toBe('application/json');
   expect(place.headers.get('X-Request-Pin')).toBeNull();
-  expect(place.headers.get('X-Device-Id')).toBe(p.tasks[0].headers.get('X-Device-Id'));
+  expect(place.headers.get('X-Device-Id')).toBe(p.v5s[0].headers.get('x-device-id'));
+  expect(p.v5s).toHaveLength(1);
   expect(place.body.targets[0]).toMatch(/^[0-9a-f-]{36}\.png$/);
   expect(place.body.biz_type).toBe('image');
   // the picture goes to the store's own host with the key Trae gave for its place, never the account's token
@@ -283,7 +298,9 @@ test('TRAE CN leaves a turn whose picture can\'t go up with the chat, and the ta
   // whether it still answers the account, so the hour in which it goes first is not ended
   expect(p.chats).toHaveLength(4);
   expect(p.tasks).toHaveLength(1);
-  expect(store.calls.place).toHaveLength(1);
+  // the picture was put up for twice: once before v5 is asked (0.2.98), once more by the chat
+  expect(store.calls.place).toHaveLength(2);
+  expect(p.v5s).toHaveLength(4);
   expect((await p.chat()).status).toBe(200);
   expect(p.counts()).toEqual([4, 2]);
 });
@@ -382,7 +399,7 @@ for (const stream of [false, true]) {
     expect(p.bills[0].headers.get('Authorization')).toBe('Cloud-IDE-JWT fixture');
     expect(p.bills[0].body).toEqual({ session_id: p.tasks[0].body.session_id });
     expect(p.tasks[0].body.session_id).toMatch(/^[0-9a-f]{24}$/);
-    expect(p.order).toEqual([chatPath, V3_PATH, billPath]);
+    expect(p.order).toEqual([v5Path, chatPath, V3_PATH, billPath]);
   });
 }
 

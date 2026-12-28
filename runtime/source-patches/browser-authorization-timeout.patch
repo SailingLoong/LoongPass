@@ -1,8 +1,8 @@
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 3aba6fb..e34eb0c 100644
+index a8da23c..3f5e0ae 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -4044,7 +4044,9 @@ async function authorize({ provider, method, inputs, account, again, proxy, cont
+@@ -4064,7 +4064,9 @@ async function authorize({ provider, method, inputs, account, again, proxy, cont
    // opened (not OpenCode's) is a page the plugin's own CLI opened already:
    // Grok Build's `grok login` opens it on macOS and Windows, and magpie's
    // opening it too showed it twice (andyfmyth on X)
@@ -65,10 +65,10 @@ index 077fc6c..db386ab 100644
                    }
                  },
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index 7491fba..1791188 100644
+index 54acaba..2d4b917 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
-@@ -486,7 +486,7 @@ function accountOf(info) {
+@@ -487,7 +487,7 @@ function accountOf(info) {
    return out
  }
  

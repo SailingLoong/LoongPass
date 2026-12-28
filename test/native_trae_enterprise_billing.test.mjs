@@ -33,12 +33,17 @@ function completion(text) {
   return new Response(chunk({ role: 'assistant', content: '' }) + chunk({ content: text }) + chunk({}, 'stop') + 'data: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } });
 }
 
-async function provider(enterpriseReply, { models, endpointReply } = {}) {
-  const chats = [], catalogs = [], saves = [], endpoints = [], endpointHeaders = [], devices = [], asks = [], tasks = [];
+// v5Reply answers /api/agent/v5/generate (v5bridge.mjs, 0.2.98): 404, a host without v5, unless said
+async function provider(enterpriseReply, { models, endpointReply, v5Reply = () => new Response(null, { status: 404 }) } = {}) {
+  const chats = [], catalogs = [], saves = [], endpoints = [], endpointHeaders = [], devices = [], asks = [], tasks = [], v5s = [];
   globalThis.fetch = async (input, init) => {
     const { origin, pathname } = new URL(input);
     // Trae CN's agent task (0.2.83) is asked of a personal sign-in only; an enterprise seat's stays unasked
     if (pathname === '/api/agent/v3/create_agent_task') tasks.push(origin);
+    if (pathname === '/api/agent/v5/generate') {
+      v5s.push({ origin, body: init.body });
+      return v5Reply();
+    }
     if (String(input) === ownEndpoint) {
       endpoints.push(init.body);
       endpointHeaders.push(init.headers);
@@ -67,7 +72,7 @@ async function provider(enterpriseReply, { models, endpointReply } = {}) {
       body: JSON.stringify({ model, messages: [{ role: 'user', content: 'hello' }] }),
     });
   }
-  return { hooks, chat, chats, devices, asks, catalogs, saves, endpoints, endpointHeaders, tasks };
+  return { hooks, chat, chats, devices, asks, catalogs, saves, endpoints, endpointHeaders, tasks, v5s };
 }
 
 for (const [name, reject, status] of [
@@ -360,11 +365,13 @@ test('the free plan sees advertised models separately from callable models', asy
 test('TRAE CN keeps its plan restriction on a model only the IDE lists, and asks an IDE-only model as that IDE', async () => {
   const ideOnly = {config_name:'kuka-t',display_config:{display_name:'Kuka-T'}};
   const ideRestricted = {config_name:'glm-5.4',display_config:{display_name:'GLM-5.4'},display_contact_config:{access:{data:{identity_list:[2]}}}};
-  const catalogs = [], chats = [];
+  const catalogs = [], chats = [], v5s = [];
   globalThis.fetch = async (input, init) => {
     const {pathname} = new URL(input);
     const version = init?.headers?.['x-app-version'];
     if (pathname === '/trae/api/v2/pay/ide_user_ent_usage') return Response.json({user_entitlement_pack_list: []});
+    // a host without v5: 404 there, the v3 chat after
+    if (pathname === '/api/agent/v5/generate') {v5s.push(init?.headers?.['x-app-version']); return new Response(null,{status:404});}
     if (pathname === '/api/ide/v1/batch_get_detail_param') {
       catalogs.push(version);
       return Response.json({function_configs:[{function:'solo_agent',config_info_list:[
@@ -390,6 +397,8 @@ test('TRAE CN keeps its plan restriction on a model only the IDE lists, and asks
   }
   // a model the IDE's list alone names is asked as that IDE; Trae answers it 4001 as SOLO
   expect(chats).toEqual([['glm-5','0.1.69'],['kuka-t','3.4.30']]);
+  // v5 (0.2.98) is asked first for each, once, as the 3.4.44 app: it answers 404 here
+  expect(v5s).toEqual(['3.4.44','3.4.44']);
 });
 
 test('TRAE CN keeps the last list and its plan restrictions when a later list read fails', async () => {

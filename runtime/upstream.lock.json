@@ -40,11 +40,11 @@
   "sources": {
     "magpie": {
       "url": "https://github.com/yetone/magpie",
-      "commit": "9484360ea8e7815ccba92c1ec9127c00dbb96632"
+      "commit": "d3f1c39e5744fd17caa7e285c4ff01792e67e2c3"
     },
     "plugins": {
       "url": "https://github.com/magpie-community/plugins",
-      "commit": "209fe9d42afcecf364c28ca83acaa126fa7002f3"
+      "commit": "d32384318baa88d2f2a48f31a64870438a0a1133"
     }
   },
   "bun": {
@@ -74,7 +74,7 @@
     },
     {
       "name": "trae",
-      "spec": "@magpie-community/opencode-trae-auth@0.2.97",
+      "spec": "@magpie-community/opencode-trae-auth@0.2.101",
       "target": "vendor/plugins/trae"
     },
     {
@@ -98,8 +98,8 @@
       "source": "magpie",
       "path": "internal/plugin/host.js",
       "target": "vendor/magpie/host.js",
-      "sha256": "dab8348c86cd935858a41861a54f428abebbdbfef9561c02331ab82e93fe2566",
-      "upstreamSha256": "74a5777cf726e38ffd4e146dac00c7d58793ea99a38f111f8a3aadd2d4fef951"
+      "sha256": "b1e7e04f2b558e2359f4c1f5285cb45734be639b0f4b17bba3f1faa6a282edd4",
+      "upstreamSha256": "2d08635e501f6091882e6767bfbb657b1340eb571815f7e791f6bd784951addd"
     },
     {
       "source": "magpie",
@@ -246,26 +246,44 @@
       "source": "plugins",
       "path": "packages/trae/README.md",
       "target": "vendor/plugins/trae/README.md",
-      "sha256": "7f7644b68cff81dff2bcc2298e952c1f69dbe71ba96fa55eaca239ab6cd0dab5"
+      "sha256": "638ae82df661780eddb4243fbbaf3442eaada363fbfd373f35581faca1e3365f"
     },
     {
       "source": "plugins",
       "path": "packages/trae/THIRD_PARTY_NOTICES.md",
       "target": "vendor/plugins/trae/THIRD_PARTY_NOTICES.md",
-      "sha256": "50c2d7f990ca61e9ef9e48c31c197b28399e6e2fa92651cc9ff39dfc73679311"
+      "sha256": "28789828acde083c65b1630cad9e69dd01a61d12486402a7eda5c8168c1365bb"
+    },
+    {
+      "source": "plugins",
+      "path": "packages/trae/LICENSES/Apache-2.0.txt",
+      "target": "vendor/plugins/trae/LICENSES/Apache-2.0.txt",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
     },
     {
       "source": "plugins",
       "path": "packages/trae/index.mjs",
       "target": "vendor/plugins/trae/index.mjs",
-      "sha256": "5afb8bfb6bb513295bfd85698b878b518aa12b398cb0229280cf54a07988f060",
-      "upstreamSha256": "ee3ab7bb6f190dda608dac9203cbee9be71e595596bd4b9788ec58da39794772"
+      "sha256": "e5f897744dafce92b8259c94b8ce91d8946b7a4b09821c9661f74f978d1efe44",
+      "upstreamSha256": "2374d577856097faabe6effad82178ce0b670c3dbee3360f18357197fcb8a7c6"
+    },
+    {
+      "source": "plugins",
+      "path": "packages/trae/v5bridge.mjs",
+      "target": "vendor/plugins/trae/v5bridge.mjs",
+      "sha256": "b9e008a3790a3495cd47343621e2f992d0f7d7293fa702a6037fefec83965b90"
     },
     {
       "source": "plugins",
       "path": "packages/trae/agentv3.mjs",
       "target": "vendor/plugins/trae/agentv3.mjs",
       "sha256": "2ce1fbdd2b3b1e45691cc40e8ce0be205399dc11accc74caed4fe183d89706ef"
+    },
+    {
+      "source": "plugins",
+      "path": "packages/trae/v5template.json",
+      "target": "vendor/plugins/trae/v5template.json",
+      "sha256": "cbe0d009155fb5396703cb7e4151cfd29f7556f8afe4d98d6b997d6323fcdd7f"
     },
     {
       "source": "plugins",
@@ -283,7 +301,7 @@
       "source": "plugins",
       "path": "packages/trae/package.json",
       "target": "vendor/plugins/trae/package.json",
-      "sha256": "d1b6b3203e2760907065492e7805af690d79de01f9038f23c75deb1f75893378"
+      "sha256": "f9fff0b2af7fd05e2c51c51dc6b06b99d2bc2b4852bfe9d7ed2234ad2ca35b1b"
     },
     {
       "source": "plugins",
