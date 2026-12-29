@@ -1,9 +1,9 @@
 # Carry observed plan names and wallet scope from native usage into LoongPass.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 7509d01..893c108 100644
+index 499e8fe..f95478d 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -4978,6 +4978,8 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
+@@ -4994,6 +4994,8 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
          : null,
      windows: (Array.isArray(u.windows) ? u.windows : []).map((w) => ({
        name: text(w?.name),
@@ -26,10 +26,10 @@ index 963d0ef..340727f 100644
            if (e?.signIn === "expired") return { error: lapsedText(a, e.message), signIn: "expired" }
            return { error: String(e?.message ?? e), signIn: "kept" }
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index d48f1a3..f91dba5 100644
+index e08f9ee..fbe960c 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -8417,7 +8417,7 @@ function makePlugin(site) {
+@@ -8489,7 +8489,7 @@ function makePlugin(site) {
                if (w) out.windows.push(w)
              }
            }

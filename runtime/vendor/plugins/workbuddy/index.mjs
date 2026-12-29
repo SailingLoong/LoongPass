@@ -2771,50 +2771,105 @@ function localRef(root, s) {
 // whole; of anyOf's and oneOf's object branches the properties are merged
 // and a field each requires stays required. A root with no type, or an
 // empty one, is an object. It reports whether it changed anything.
-function objectRoot(ps, root = ps, depth = 0) {
-  const unions = ["allOf", "anyOf", "oneOf"].filter((k) => Array.isArray(ps[k]))
+function objectRoot(ps, room = foldRoom()) {
+  const unions = unionsOf(ps)
   if (ps.type === "object" && !unions.length) return false
-  const props = ps.properties && typeof ps.properties === "object" ? ps.properties : {}
-  const required = Array.isArray(ps.required) ? [...ps.required] : []
-  for (const b0 of ps.allOf ?? []) {
-    let b = localRef(root, b0)
-    if (!b || typeof b !== "object") continue
-    if (depth < 8 && ["allOf", "anyOf", "oneOf"].some((k) => Array.isArray(b[k]))) objectRoot((b = structuredClone(b)), root, depth + 1)
-    for (const [k, v] of Object.entries(b.properties ?? {})) if (!(k in props)) props[k] = v
-    if (Array.isArray(b.required)) required.push(...b.required)
-  }
-  const branches = []
-  for (const key of ["anyOf", "oneOf"]) {
-    for (const b0 of ps[key] ?? []) {
-      let b = localRef(root, b0)
-      if (!b || typeof b !== "object") continue
-      if (depth < 8 && ["allOf", "anyOf", "oneOf"].some((k) => Array.isArray(b[k]))) objectRoot((b = structuredClone(b)), root, depth + 1)
-      if (b.type !== "object" && !b.properties) continue
-      branches.push(b)
-    }
-  }
-  const from = new Map()
-  for (const b of branches) {
-    for (const [k, v] of Object.entries(b.properties ?? {})) {
-      if (k in props) continue
-      const seen = from.get(k) ?? []
-      if (!seen.some((x) => JSON.stringify(x) === JSON.stringify(v))) seen.push(v)
-      from.set(k, seen)
-    }
-  }
-  for (const [k, list] of from) props[k] = list.length === 1 ? list[0] : { anyOf: list }
-  if (branches.length) {
-    for (const k of Object.keys(branches[0].properties ?? {})) {
-      if (branches.every((b) => Array.isArray(b.required) && b.required.includes(k))) required.push(k)
-    }
-  }
+  const own = ps.properties && typeof ps.properties === "object" ? ps.properties : {}
+  const { properties, required } = folding(room, JSON.stringify(ps).length, (work) => foldFields(ps, ps, own, 0, work))
   for (const k of unions) delete ps[k]
   ps.type = "object"
-  ps.properties = props
-  const req = [...new Set(required)].filter((k) => typeof k === "string" && k in props)
-  if (req.length) ps.required = req
+  ps.properties = properties
+  if (required.length) ps.required = required
   else delete ps.required
   return true
+}
+
+const unionsOf = (ps) => ["allOf", "anyOf", "oneOf"].filter((k) => Array.isArray(ps[k]))
+
+// foldRoom is what the tools of one request may together have read, compared
+// and written while they are folded, over four times the length of each. How
+// deep a union is followed has a bound, but not how much that comes to:
+// branches that each name the same few $defs, which name more, are five, 25,
+// 125, … of them, and 3 KB of schema held the plugin host for minutes. What a
+// branch folds to is kept, and past this room a field the branches give says
+// nothing of itself.
+const foldRoom = () => ({ left: 16 << 20 })
+
+// folding gives f the work a schema of n characters may take, and counts what
+// went over its own part out of room.
+function folding(room, n, f) {
+  const spare = Math.min(64 * 1024 + 60 * n, room.left)
+  const work = { left: 4 * n + spare, folded: new Map(), texts: new Map() }
+  const out = f(work)
+  room.left -= Math.min(spare, Math.max(0, spare - work.left))
+  return out
+}
+
+// foldFields is the properties and required fields of ps with its unions
+// folded in, the properties put into props.
+function foldFields(root, ps, props, depth, work) {
+  const required = new Set(Array.isArray(ps.required) ? ps.required : [])
+  // the branches of a union as they are named, each once (a second naming of
+  // the same one adds nothing), one that is itself a union folded first
+  const branches = (...keys) => {
+    const seen = new Set()
+    const out = []
+    for (const b0 of keys.flatMap((k) => (Array.isArray(ps[k]) ? ps[k] : []))) {
+      const b = localRef(root, b0)
+      if (!b || typeof b !== "object" || seen.has(b)) continue
+      seen.add(b)
+      work.left -= 16
+      if (work.left < 0) break
+      out.push(depth < 8 && unionsOf(b).length ? folded(b) : b)
+    }
+    return out
+  }
+  const folded = (b) => {
+    if (!work.folded.has(b)) work.folded.set(b, [])
+    const known = work.folded.get(b)
+    const own = b.properties && typeof b.properties === "object" ? { ...b.properties } : {}
+    return (known[depth] ??= { type: "object", ...foldFields(root, b, own, depth + 1, work) })
+  }
+  // whether there is room left once a branch's names are read too
+  const room = (b) => {
+    work.left -= 16 * (Object.keys(b.properties ?? {}).length + (Array.isArray(b.required) ? b.required.length : 0))
+    return work.left >= 0
+  }
+  const text = (v) => {
+    let s = work.texts.get(v)
+    if (s === undefined) {
+      s = JSON.stringify(v)
+      work.left -= s.length
+      if (v && typeof v === "object") work.texts.set(v, s)
+    }
+    return s
+  }
+  for (const b of branches("allOf")) {
+    if (!room(b)) break
+    for (const [k, v] of Object.entries(b.properties ?? {})) if (!(k in props)) props[k] = v
+    if (Array.isArray(b.required)) for (const k of b.required) required.add(k)
+  }
+  const from = new Map()
+  let common = null
+  for (const b of branches("anyOf", "oneOf")) {
+    if (b.type !== "object" && !b.properties) continue
+    if (!room(b)) break
+    for (const [k, v] of Object.entries(b.properties ?? {})) {
+      if (k in props) continue
+      if (!from.has(k)) from.set(k, new Map())
+      const said = from.get(k)
+      if (work.left >= 0 && !said.has(text(v))) said.set(text(v), v)
+    }
+    const has = new Set(Array.isArray(b.required) ? b.required : [])
+    common = (common ?? Object.keys(b.properties ?? {})).filter((k) => has.has(k))
+  }
+  const cut = work.left < 0
+  for (const [k, said] of from) {
+    const list = [...said.values()]
+    props[k] = cut ? {} : list.length === 1 ? list[0] : { anyOf: list }
+  }
+  if (!cut) for (const k of common ?? []) required.add(k)
+  return { properties: props, required: [...required].filter((k) => typeof k === "string" && k in props) }
 }
 
 // Kimi (kimi-k3.1-pro) answers 400 "Invalid request parameters" to a oneOf
@@ -2867,6 +2922,7 @@ function fitTools(b) {
     if (typeof n === "string" && NAME_OK.test(n)) taken.add(n)
   }
   const theirs = new Map()
+  const room = foldRoom()
   for (const t of b.tools) {
     const fn = t?.type === "function" || t?.function ? t.function : null
     if (!fn || typeof fn !== "object") continue
@@ -2886,7 +2942,7 @@ function fitTools(b) {
     if (fitSchema(fn.parameters)) changed = true
     if (fitShape(fn.parameters)) changed = true
     if (typeUnions(fn.parameters)) changed = true
-    if (objectRoot(fn.parameters)) changed = true
+    if (objectRoot(fn.parameters, room)) changed = true
   }
   if (theirs.size && Array.isArray(b.messages)) {
     for (const m of b.messages) {
@@ -5553,6 +5609,20 @@ function routedWindowOf(rows, account, now = Date.now(), win) {
     if (Number.isFinite(t) && t > now && (live === null || t > live)) live = t
   }
   if (live !== null) return windowCard(win, 0, live, true)
+  const { resetsAt, ...idle } = windowCard(win, 0, now, false)
+  return idle
+}
+
+// idleWindowOf is a WorkBuddy AI window no request has opened: nothing
+// spent and no end, as the next request opens it. Without the card magpie
+// was told of no free tokens at the account, and a routing group that spends
+// free quota first went to the model's paid id, on the credits (issenn on
+// Discord). Only for an account that asked the model in the last day, which
+// is as far back as a fresh read of the ledger is sure to reach: one that
+// doesn't use the model gets no card of it. Set aside, as the sum is.
+function idleWindowOf(rows, account, now = Date.now(), win = FREE_WINDOW_AI) {
+  const asked = (Array.isArray(rows) ? rows : []).some((r) => ofAccount(r, account, win) && now - Date.parse(r.t) < FREE_WINDOW_SPAN)
+  if (!asked) return null
   const { resetsAt, ...idle } = windowCard(win, 0, now, false)
   return idle
 }
@@ -8474,7 +8544,9 @@ function makePlugin(site) {
               const rows = await freeWindowRows(account, Date.now(), process.cwd(), process.env, homedir(), win)
               // CN_ESTIMATE on: a routed card from the sum, or unknown
               // when the ledger can't be read (routedWindowOf)
-              const w = win.routed ? routedWindowOf(rows, account, Date.now(), win) : rows && freeWindowOf(rows, account, Date.now(), win)
+              const w = win.routed
+                ? routedWindowOf(rows, account, Date.now(), win)
+                : rows && (freeWindowOf(rows, account, Date.now(), win) ?? (site.ai ? idleWindowOf(rows, account, Date.now(), win) : null))
               if (w) out.windows.push(w)
             }
           }
@@ -8753,4 +8825,4 @@ export const WorkBuddyAuthPlugin = makePlugin(SITES.workbuddy)
 export const WorkBuddyAIAuthPlugin = makePlugin(SITES["workbuddy-ai"])
 
 // for tests
-export const _internal = { answeredAt, refusedAt, refusedAnew, agedTurns, checkinRefused, OFFLINE_CODE, OFFLINE_TEXT, OFFLINE_FOR, offlineSaid, offlineAnswer, offlineKept, invalidAt, invalidKey, keepInvalid, dropInvalid, tokenDigest, readState, stateFile, installedClient, clientVersionOf, CLIENT_VERSIONS, APP_BUNDLE, APP_BUNDLE_AI, appOf, cliOf, buildOf, checkinAgent, sameAccount, settleMs: SETTLE_MS, SIGN_IN, unsavedSignIns, SPEAKER, LISTENER, speechRoute, speechHeaders, spokenParts, speechAsk, spokenPcm, resampled, wavOf, speechAnswer, hearAsk, heardAnswer, speechModels, speechConfig, callText, normalizeParts, FILE_TEXT_MAX, replyFacts, reportEvents, stepOf, reporting, machineOf, endpointOf, moved, at, signInsIn, importSignIns, importFrom, otherSite, withGrowth, inputLengthOf, HIDE_DSH, hideDsh, dshHidden, planCodes, listedExtra, idFor, OFF_TAKEN, replyAfterToolsOn, withDefaultEffort, SMALL_BUDGET, defaultEffortOf, gzipped, FREE_ONLY, PRICE_TTL, LISTS_KEPT, CHAT_SETTLES, repriced, keyAccount, remoteConfig, cycleOf, typeUnions, systemAsUser, systemKey, DEFAULT_SYSTEM, EDGE_READS, fitShape, replyAfterTools, AFTER_TOOLS_REFUSED, enterpriseUsageOf, accountName, notDesktop, textOnly, runsOutOf, outlastsOf, packagesOf, endOf, enterpriseHeaders, enterpriseOf, liveModels, browserSignIn, withSystem, asReasoning, normalizeToolChoice, fitTools, fitted, renamed, unsaid, undsml, dsmlText, unechoed, echoText, offersTools, DSML_CUT, CUT_SHORT, coalesced, FILTER_SAYS, unflagged, usageOf, desktopHeld, explained, saidOf, requestIdOf, SAID_MAX, messagesHint, mergeExtraFields, extraTap, extraKept, extraFieldsOn, extraScope, extraConversation, keepExtra, withoutExtraFields, REFUSED_HINT, RESTRICTED_HINT, EXHAUSTED_HINT, REFUSED_DOC, commaPaused, commaPausedOn, opened, freeCredits, creditsOf, priceOf, fresh, ahead, lifeOf, ageOf, merge, renewedTokens, AHEAD_MS, AGED_MS, aheadHeld, SITES, renewing, renewed, refusedRefresh, refusedSignIn, signInGone, signInUnsure, unsure, failed, UNSURE_MOST, SESSION, attend, scopeOf, turnKey, conversationKey, signatureOf, isMessages, withoutUnsigned, withoutSignedThinking, prepared, answeredBefore, nativeOf, modelOf, configModels, freeWindowOf, aiWindowApplies, tokensShort, freeWindowRows, freeWindowLedger, freeWindowRouting, routingRefusalRows, readRoutingRefusals, readLedgerTail, ledgerBack, freeWindowIndex, ledgerHeld, ledgerReads, LEDGER_PRUNE, pinned, pinning, rowTime, rowAccount, ofAccount, windowOffset, windowReset, CN_WINDOWS, CN_FLASH_CAP, CN_ESTIMATE, cnWindows, routedWindowOf, cnEstimateOption, FREE_WINDOW_AI, FREE_WINDOW_SPAN, FREE_WINDOW_GAP, FREE_WINDOW_LEAD, checkinOf, API_MESSAGES: NPM_MESSAGES, API_CHAT: NPM, routingReads, routingParsed, restIdentity, routingLines, ROUTING_LINE_MAX, KIMI_WINDOW_AI, AI_WINDOWS }
+export const _internal = { answeredAt, refusedAt, refusedAnew, agedTurns, checkinRefused, OFFLINE_CODE, OFFLINE_TEXT, OFFLINE_FOR, offlineSaid, offlineAnswer, offlineKept, invalidAt, invalidKey, keepInvalid, dropInvalid, tokenDigest, readState, stateFile, installedClient, clientVersionOf, CLIENT_VERSIONS, APP_BUNDLE, APP_BUNDLE_AI, appOf, cliOf, buildOf, checkinAgent, sameAccount, settleMs: SETTLE_MS, SIGN_IN, unsavedSignIns, SPEAKER, LISTENER, speechRoute, speechHeaders, spokenParts, speechAsk, spokenPcm, resampled, wavOf, speechAnswer, hearAsk, heardAnswer, speechModels, speechConfig, callText, normalizeParts, FILE_TEXT_MAX, replyFacts, reportEvents, stepOf, reporting, machineOf, endpointOf, moved, at, signInsIn, importSignIns, importFrom, otherSite, withGrowth, inputLengthOf, HIDE_DSH, hideDsh, dshHidden, planCodes, listedExtra, idFor, OFF_TAKEN, replyAfterToolsOn, withDefaultEffort, SMALL_BUDGET, defaultEffortOf, gzipped, FREE_ONLY, PRICE_TTL, LISTS_KEPT, CHAT_SETTLES, repriced, keyAccount, remoteConfig, cycleOf, typeUnions, systemAsUser, systemKey, DEFAULT_SYSTEM, EDGE_READS, fitShape, replyAfterTools, AFTER_TOOLS_REFUSED, enterpriseUsageOf, accountName, notDesktop, textOnly, runsOutOf, outlastsOf, packagesOf, endOf, enterpriseHeaders, enterpriseOf, liveModels, browserSignIn, withSystem, asReasoning, normalizeToolChoice, fitTools, fitted, renamed, unsaid, undsml, dsmlText, unechoed, echoText, offersTools, DSML_CUT, CUT_SHORT, coalesced, FILTER_SAYS, unflagged, usageOf, desktopHeld, explained, saidOf, requestIdOf, SAID_MAX, messagesHint, mergeExtraFields, extraTap, extraKept, extraFieldsOn, extraScope, extraConversation, keepExtra, withoutExtraFields, REFUSED_HINT, RESTRICTED_HINT, EXHAUSTED_HINT, REFUSED_DOC, commaPaused, commaPausedOn, opened, freeCredits, creditsOf, priceOf, fresh, ahead, lifeOf, ageOf, merge, renewedTokens, AHEAD_MS, AGED_MS, aheadHeld, SITES, renewing, renewed, refusedRefresh, refusedSignIn, signInGone, signInUnsure, unsure, failed, UNSURE_MOST, SESSION, attend, scopeOf, turnKey, conversationKey, signatureOf, isMessages, withoutUnsigned, withoutSignedThinking, prepared, answeredBefore, nativeOf, modelOf, configModels, freeWindowOf, aiWindowApplies, tokensShort, freeWindowRows, freeWindowLedger, freeWindowRouting, routingRefusalRows, readRoutingRefusals, readLedgerTail, ledgerBack, freeWindowIndex, ledgerHeld, ledgerReads, LEDGER_PRUNE, pinned, pinning, rowTime, rowAccount, ofAccount, windowOffset, windowReset, CN_WINDOWS, CN_FLASH_CAP, CN_ESTIMATE, cnWindows, routedWindowOf, idleWindowOf, cnEstimateOption, FREE_WINDOW_AI, FREE_WINDOW_SPAN, FREE_WINDOW_GAP, FREE_WINDOW_LEAD, checkinOf, API_MESSAGES: NPM_MESSAGES, API_CHAT: NPM, routingReads, routingParsed, restIdentity, routingLines, ROUTING_LINE_MAX, KIMI_WINDOW_AI, AI_WINDOWS }

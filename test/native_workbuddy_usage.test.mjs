@@ -354,3 +354,52 @@ test('WorkBuddy AI\'s kimi-k3.2-flash window is counted against the 25M tokens o
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+// WorkBuddy 0.2.93: a WorkBuddy AI window that has ended reads 0, with no end, until the next request
+// opens one. Before, its card went away between two windows, and what spends free quota before credits
+// was told of no free tokens at the account. Only for an account that asked the model in the last day,
+// as far back as a fresh read of the ledger is sure to reach. The China build's windows are routed
+// cards of their own, and get none of it.
+test("WorkBuddy AI's window that has ended reads 0 with no end, for an account that asked the model in the last day", async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'loongpass-workbuddy-idle-'));
+  try {
+    const runtime = process.env.LOONGPASS_USAGE_RUNTIME ?? resolve('runtime');
+    await cp(join(runtime, 'vendor/plugins/workbuddy'), join(directory, 'workbuddy'), { recursive: true });
+    const { _internal } = await import(pathToFileURL(join(directory, 'workbuddy/index.mjs')).href);
+    const { FREE_WINDOW_AI, KIMI_WINDOW_AI, FREE_WINDOW_SPAN } = _internal;
+    const account = 'me@example.invalid';
+    // deepseek's 24-hour window opens at 14:20 on the 24th and ends at 14:20 on the 25th; a request at
+    // 13:20 on the 25th is still in it. kimi's five-hour window opens at 10:20 on the 25th and ends at 15:20.
+    const hour = 3600_000, opened = Date.parse('2026-12-24T14:20:08+08:00');
+    const row = (at, model) => ({ provider: 'workbuddy-ai', providerAccount: account, model, t: new Date(at).toISOString(), status: 200, in: 1_000_000, cache_read: 0, out: 0 });
+    await writeFile(join(directory, 'usage.jsonl'), [
+      row(opened, 'deepseek-v4.1-flash'), row(opened + 23 * hour, 'deepseek-v4.1-flash'), row(opened + 20 * hour, 'kimi-k3.2-flash'),
+    ].map(r => JSON.stringify(r)).join('\n') + '\n');
+    // 15:53 on the 25th: both windows have ended
+    const now = opened + 25.5 * hour;
+    expect(FREE_WINDOW_SPAN).toBe(24 * hour);
+    const rowsOf = async (win) => _internal.freeWindowRows(account, now, directory, {}, join(directory, 'nohome'), win);
+    const deepseek = await rowsOf(FREE_WINDOW_AI), kimi = await rowsOf(KIMI_WINDOW_AI);
+    expect([deepseek.length, kimi.length]).toEqual([2, 1]);
+    // no window is open: nothing is counted, as before
+    expect(_internal.freeWindowOf(deepseek, account, now)).toBeNull();
+    expect(_internal.freeWindowOf(kimi, account, now, KIMI_WINDOW_AI)).toBeNull();
+    // and the card says 0 with no end made up: the next request opens the window
+    expect(_internal.idleWindowOf(deepseek, account, now)).toEqual({
+      name: 'deepseek-v4.1-flash tokens (est.)', used: 0, amount: 0, limit: 50_000_000, unit: '', display: '0 / ~50M', span: 86400,
+      models: ['deepseek-v4.1-flash', 'deepseek-v4.1-flash-sg'], aside: true,
+    });
+    expect(_internal.idleWindowOf(kimi, account, now, KIMI_WINDOW_AI)).toEqual({
+      name: 'kimi-k3.2-flash tokens (est.)', used: 0, amount: 0, limit: 25_000_000, unit: '', display: '0 / ~25M', span: 18000,
+      models: ['kimi-k3.2-flash'], aside: true,
+    });
+    // only an account that asked the model in the last day: kimi's row is a day old 19 hours on
+    expect(_internal.idleWindowOf(deepseek, 'another@example.invalid', now)).toBeNull();
+    expect(_internal.idleWindowOf(kimi, account, now + 19 * hour, KIMI_WINDOW_AI)).toBeNull();
+    expect(_internal.idleWindowOf(deepseek, account, now + 22 * hour)).toBeNull();
+    // a ledger that couldn't be read: no card, as no count
+    expect(_internal.idleWindowOf(null, account, now)).toBeNull();
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

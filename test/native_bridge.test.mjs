@@ -8,21 +8,22 @@ import LoongPassPlugin, { LoongPassPlugin as namedPlugin } from '../runtime/brid
 const endpoint = 'http://127.0.0.1:3426'
 const grant = (key = 'synthetic-grant-a', extra = {}) => ({ type: 'api', key, metadata: { endpoint, email: 'opaque/account-a', ...extra } })
 // A row carries maxContext, the longest window the vendor offers above context when the model
-// lists one (Magpie 0428f48f); the bridge lists none, so it is 0.
+// lists one (Magpie 0428f48f); the bridge lists none, so it is 0. And serves, the API a plugin says
+// a model serves in place of a conversation (Magpie 371df6c939); no pinned plugin says so, so it is ''.
 const anthropic = {
   also: [], former: [], id: 'claude-native', name: 'Native Claude', apiId: 'claude-api', npm: '@ai-sdk/anthropic', url: 'https://native.invalid/anthropic',
   context: 200000, maxContext: 0, input: 180000, output: 8192, reasoning: true, image: true, imageSaid: true,
   inputs: ['text', 'image', 'pdf'], inputsSaid: true, outputs: ['text'], outputsSaid: true,
   cost: { input: 3, output: 15, cache: { read: 0.3, write: 3.75 } }, variants: ['low', 'high'], agentsV1: false,
   free: false, rate: 0.8, rateWas: 1.6, temperature: false, released: '2026-10-01',
-  fast: true, serviceTiers: ['priority', 'ultrafast'], decides: false, searches: true, searchTool: true, tag: 'Preview',
+  fast: true, serviceTiers: ['priority', 'ultrafast'], decides: false, serves: '', searches: true, searchTool: true, tag: 'Preview',
 }
 const chat = {
   also: [], former: [], id: 'chat/native', name: 'Native Chat', apiId: 'chat-api', npm: '@ai-sdk/openai-compatible', url: 'https://native.invalid/v1',
   context: 65536, maxContext: 0, input: 60000, output: 4096, reasoning: false, image: false, imageSaid: false,
   inputs: ['text'], inputsSaid: false, outputs: ['text'], outputsSaid: true,
   cost: { input: 0, output: 0, cache: { read: 0, write: 0 } }, variants: [], agentsV1: false, free: true, rate: 1, rateWas: 0,
-  released: '', fast: false, serviceTiers: [], decides: true, searches: false, searchTool: false, tag: '',
+  released: '', fast: false, serviceTiers: [], decides: true, serves: '', searches: false, searchTool: false, tag: '',
 }
 const snapshot = (provider = 'workbuddy', models = [anthropic, chat]) => ({
   account: { id: 'native-account-a', provider, label: 'Account A' }, models,
