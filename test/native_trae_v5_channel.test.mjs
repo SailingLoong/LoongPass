@@ -4,16 +4,19 @@
 // magpie-plugins#2998), a host answering 404 still getting its v3 chat; 0.2.99 reads a v5 turn's
 // cache read and credits from the record of the turn's own user_message_id (#3038); 0.2.100 asks a
 // round that only reasoned, or whose bare-name tool call v5 refused, again (#3035); 0.2.101 asks an
-// enterprise's built-in model on v5 of the seat's console (#3042). The request loop these go through
-// is LoongPass's (trae-enterprise-billing): an enterprise seat chats on its console and is asked of
-// neither the personal gateway nor the agent task. On a host without v5 the v3 paths are
+// enterprise's built-in model on v5 of the seat's console (#3042); 0.2.106 asks a seat's presets on v5 of
+// its console too, the console's chat after v5 turns the seat's token away, and answers 403 while the
+// console still reads the seat's allowance (plugins#3086). The request loop these go through is
+// LoongPass's (trae-enterprise-billing): an enterprise seat chats on its console and is asked of
+// neither the personal gateway nor the agent task, and the console's refusal of a preset is not taken
+// to v5's billing host. On a host without v5 the v3 paths are
 // native_trae_agent_task.test.mjs's and native_trae_enterprise_billing.test.mjs's.
 import { afterEach, expect, test } from 'bun:test';
 import { TraeCNAuthPlugin, TraeGlobalAuthPlugin } from '../runtime/vendor/plugins/trae/opencode.mjs';
 import { unseal, V3_PATH } from '../runtime/vendor/plugins/trae/agentv3.mjs';
 import { V5_PATH } from '../runtime/vendor/plugins/trae/v5bridge.mjs';
 
-const chatPath = '/api/agent/v3/llm_utils_chat', billPath = '/api/v1/commercial/get_session_usage';
+const chatPath = '/api/agent/v3/llm_utils_chat', billPath = '/api/v1/commercial/get_session_usage', quotaPath = '/trae/gtm/tob/api/v1/config/get_personal_quota';
 const billing = 'https://api5-normal.mchost.guru', personal = 'https://trae-api-cn.mchost.guru';
 const enterprise = 'https://console.enterprise.trae.cn';
 const auth = { type: 'oauth', access: 'fixture', uid: 'test-personal', expires: Date.UTC(2100, 0, 1) };
@@ -21,6 +24,8 @@ const seat = { ...auth, uid: 'test-seat', access: 'seat-access-token', host: ent
 const limited = { code: 4011, message: 'limited' };
 // what v5 answers a model asked as an agent it isn't listed for
 const notThere = { code: 5900000, message: 'V5 request failed' };
+// what Trae CN answers, since 2026-12-29, some enterprise seats' tokens on v5 and its chat
+const signedOut = { code: 1001, message: "We're sorry, but we are not able to authenticate you." };
 const realFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = realFetch; });
 
@@ -40,9 +45,10 @@ const content = answer => JSON.parse(answer.text).choices[0].message.content;
 // taskReply the agent task (4011 unless said): each a function of the ask (its origin, headers and
 // opened body) and of how many were made before it. models is the account's list under chat_v3, catalog the whole list.
 // bill answers Trae's record of a session's use, a function of the request and of how many were
-// read before it (no record unless said). order is the order of the v5, chat and task asks.
-async function provider({ v5 = () => said('from v5'), chatReply = () => refusedByChat(), taskReply = () => refusedByChat(), bill, models = [{ config_name: 'glm-5' }], catalog, Plugin = TraeCNAuthPlugin } = {}) {
-  const v5s = [], chats = [], tasks = [], bills = [], others = [], order = [], catalogs = [];
+// read before it (no record unless said). quota answers the console's read of a seat's allowance (a 500
+// unless said). order is the order of the v5, chat and task asks.
+async function provider({ v5 = () => said('from v5'), chatReply = () => refusedByChat(), taskReply = () => refusedByChat(), bill, quota, models = [{ config_name: 'glm-5' }], catalog, Plugin = TraeCNAuthPlugin } = {}) {
+  const v5s = [], chats = [], tasks = [], bills = [], others = [], order = [], catalogs = [], quotas = [];
   globalThis.fetch = async (input, init) => {
     const { origin, pathname } = new URL(input);
     const headers = new Headers(init.headers);
@@ -50,6 +56,10 @@ async function provider({ v5 = () => said('from v5'), chatReply = () => refusedB
       v5s.push({ origin, headers, body: JSON.parse(unseal(init.body, headers.get('x-request-pin'), headers.get('x-requested-at'))) });
       order.push(V5_PATH);
       return v5(v5s.at(-1), v5s.length);
+    }
+    if (pathname === quotaPath) {
+      quotas.push({ origin });
+      return quota ? quota(quotas.length) : new Response(null, { status: 500 });
     }
     if (String(input).endsWith(V3_PATH)) {
       tasks.push({ origin });
@@ -94,7 +104,7 @@ async function provider({ v5 = () => said('from v5'), chatReply = () => refusedB
     return { status: response.status, signIn: response.headers.get('X-Magpie-Sign-In'), retryAfter: response.headers.get('retry-after'),
       type: response.headers.get('content-type'), text, json };
   }
-  return { hooks, chat, v5s, chats, tasks, bills, others, order, catalogs };
+  return { hooks, chat, v5s, chats, tasks, bills, others, order, catalogs, quotas };
 }
 
 test('TRAE CN asks a chat on v5 first, on the billing host, and answers with its text', async () => {
@@ -315,17 +325,102 @@ test('TRAE CN asks an enterprise seat\'s built-in model on v5 of its console, as
   expect([p.chats, p.tasks, p.others]).toEqual([[], [], []]);
 });
 
-// A preset on a seat goes where a personal sign-in's does: v5's own host, the one Trae's app chats
-// on. (Until 0.2.97 the seat's v3 chat was asked on its console, whatever the model.)
-test('TRAE CN asks an enterprise seat\'s preset on v5\'s own host, and the seat of neither the personal gateway nor the agent task', async () => {
-  const p = await provider({ models: seatCatalog, v5: ask => (ask.origin === billing ? said('a preset') : Response.json(notThere, { status: 500 })) });
+// A preset on a seat is asked on v5 of its console, as Trae's own client asks it (0.2.106): the console
+// bills the seat pool, v5's own billing host the login's own credits. (Until 0.2.97 the seat's v3 chat
+// was asked on its console, whatever the model; 0.2.97 to 0.2.105 asked a preset on v5's own host.)
+test('TRAE CN asks an enterprise seat\'s preset on v5 of its console, and the seat of neither the personal gateway nor the agent task', async () => {
+  const p = await provider({ models: seatCatalog, v5: ask => (ask.origin === enterprise ? said('a preset') : Response.json(notThere, { status: 500 })) });
   const answer = await p.chat(seat);
   expect([answer.status, content(answer)]).toEqual([200, 'a preset']);
-  expect(p.v5s.map(ask => ask.origin)).toEqual([billing]);
+  expect(p.v5s.map(ask => ask.origin)).toEqual([enterprise]);
   expect(agentOf(p.v5s[0].body.run_context.agent)).toEqual({ config_name: 'glm-5', model_name: 'glm-5', config_source: 1, is_custom_model: false, provider: '' });
+  expect(p.v5s[0].headers.get('Authorization')).toBe('Cloud-IDE-JWT seat-access-token');
   expect(p.catalogs).toEqual([enterprise]);
   expect([p.chats, p.tasks, p.others]).toEqual([[], [], []]);
 });
+
+// The console's refusal of a preset stays with the seat, as its 4245 does. Upstream 0.2.106 asks such a
+// preset on v5's billing host once, and there first for an hour after; that host bills the login's own
+// credits, which is what trae-enterprise-billing keeps from a seat.
+test('TRAE CN keeps the console\'s refusal of a seat\'s preset: it is not asked on v5\'s billing host', async () => {
+  const p = await provider({ models: seatCatalog, v5: ask => (ask.origin === enterprise ? Response.json(notThere, { status: 500 }) : said("on the login's credits")) });
+  for (let i = 0; i < 2; i++) {
+    const answer = await p.chat(seat);
+    expect(answer.status).toBe(500);
+    expect(JSON.parse(answer.text).error.message).toEndWith('(code 5900000); model glm-5 asked through solo_agent, chat_v3, solo_work_lite, solo_agent_lite, solo_coder, builder_v3, builder on console.enterprise.trae.cn');
+  }
+  // every ask of both requests went to the console, each function once: none reached the billing host,
+  // which would have answered
+  expect(p.v5s).toHaveLength(14);
+  expect(p.v5s.every(ask => ask.origin === enterprise)).toBe(true);
+  expect([p.chats, p.tasks, p.others]).toEqual([[], [], []]);
+});
+
+// Since 2026-12-29 Trae CN turns some enterprise seats' tokens away on v5 (401, code 1001) while the
+// console's llm_utils_chat still answers them (plugins#3086): 0.2.106 asks the chat there once, and
+// there first for an hour after
+test('TRAE CN asks a seat v5 turns away as signed out on its console\'s llm_utils_chat, and there first for an hour', async () => {
+  const catalog = [tenant, { config_name: 'glm-5' }, { config_name: 'kimi-k2' }];
+  const p = await provider({ models: catalog, v5: ask => (ask.body.run_context.agent.config_name === 'kimi-k2' ? said('as kimi') : Response.json(signedOut, { status: 401 })), chatReply: () => events([['output', { response: 'from the chat' }], ['done', {}]]) });
+  const answer = await p.chat(seat);
+  expect([answer.status, answer.signIn, content(answer)]).toEqual([200, 'renewed', 'from the chat']);
+  // v5 on the console, then the console's own chat; of no other host
+  expect(p.order).toEqual([V5_PATH, chatPath]);
+  expect([...p.v5s, ...p.chats].map(ask => ask.origin)).toEqual([enterprise, enterprise]);
+  // for the hour the model is asked on the chat first: v5 is not asked again
+  expect((await p.chat(seat)).status).toBe(200);
+  expect(p.order).toEqual([V5_PATH, chatPath, chatPath]);
+  // a model that wasn't answered there goes to v5 first, as before
+  const kimi = await p.chat(seat, { model: 'kimi-k2' });
+  expect([kimi.status, content(kimi)]).toEqual([200, 'as kimi']);
+  expect(p.order.slice(3)).toEqual([V5_PATH]);
+});
+
+// Where the console's chat answered before and doesn't now, the next request asks v5 first again
+test('TRAE CN asks v5 first again when the console\'s chat that answered a seat stops answering', async () => {
+  let chatAnswers = true;
+  const p = await provider({ models: seatCatalog, v5: () => Response.json(signedOut, { status: 401 }), chatReply: () => (chatAnswers ? events([['output', { response: 'from the chat' }], ['done', {}]]) : Response.json(signedOut, { status: 401 })) });
+  expect((await p.chat(seat)).status).toBe(200);
+  expect(p.order).toEqual([V5_PATH, chatPath]);
+  chatAnswers = false;
+  expect((await p.chat(seat)).status).toBe(401);
+  // asked on the chat only, as the hour says, and turned away
+  expect(p.order).toEqual([V5_PATH, chatPath, chatPath]);
+  expect((await p.chat(seat)).status).toBe(401);
+  // v5 first again, as at the start, then the chat
+  expect(p.order.slice(3)).toEqual([V5_PATH, chatPath]);
+});
+
+// Turned away everywhere, the seat's sign-in may still be good: the console reads its allowance with
+// the same token. The answer is then a 403, not a 401, and the sign-in is not marked for a new one
+// (0.2.104, plugins#3086): Trae refuses the account's chats, and signing in again changes nothing
+test('TRAE CN answers a seat turned away everywhere with a 403 while its console still reads its allowance, and keeps the sign-in', async () => {
+  const p = await provider({ models: seatCatalog, v5: () => Response.json(signedOut, { status: 401 }), chatReply: () => Response.json(signedOut, { status: 401 }), quota: () => Response.json({ code: 0, message: 'success', user_model_quota: {} }) });
+  const answer = await p.chat(seat);
+  expect([answer.status, answer.signIn]).toEqual([403, 'renewed']);
+  const said = JSON.parse(answer.text).error.message;
+  expect(said).toContain("Trae CN refuses this enterprise account's chats");
+  expect(said).toContain('code 1001');
+  expect(said).toContain("signing in again doesn't help");
+  // the allowance is read on the console, as the seat's token; each of v5 and its chat is asked once
+  expect(p.quotas.map(read => read.origin)).toEqual([enterprise]);
+  expect(p.order).toEqual([V5_PATH, chatPath]);
+  expect(p.tasks).toEqual([]);
+});
+
+// Nothing then says the refusal is wrong: the seat is marked for a new sign-in, as any 401 does
+for (const [name, reply] of [
+  ['turns its allowance away too', () => Response.json(signedOut, { status: 401 })],
+  ["can't read its allowance", () => new Response(null, { status: 500 })],
+]) {
+  test(`TRAE CN marks a seat turned away everywhere as signed out when its console ${name}`, async () => {
+    const p = await provider({ models: seatCatalog, v5: () => Response.json(signedOut, { status: 401 }), chatReply: () => Response.json(signedOut, { status: 401 }), quota: reply });
+    const answer = await p.chat(seat);
+    expect([answer.status, answer.signIn]).toEqual([401, 'expired']);
+    expect(JSON.parse(answer.text).error.message).toContain('sign in again');
+    expect(p.tasks).toEqual([]);
+  });
+}
 
 // the refusal of a seat's console (4245) stays with the seat: the request loop is LoongPass's, and
 // keeps an enterprise seat on its console, v5 as v3

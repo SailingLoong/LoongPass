@@ -811,6 +811,9 @@ const taskRefusedRequest = (w, site) =>
 // whose agent task answered instead chats on the task before
 // llm_utils_chat is asked first again
 const V3_HOLD = 60 * 60 * 1000
+// SEAT_VIA_HOLD is how long an enterprise seat's model that its console's v5
+// refused is asked first where it was answered instead (seatVia)
+const SEAT_VIA_HOLD = 60 * 60 * 1000
 // UPLOAD_WAIT is how long the images of a turn have to go up before the
 // agent task is asked (agentv3.mjs)
 const UPLOAD_WAIT = 30_000
@@ -5455,6 +5458,15 @@ const makePlugin = (site) => async ({ client }) => {
   // its chats go to the task first, and llm_utils_chat is asked again
   // after, in case Trae lets it chat there again.
   const onV3 = new Map()
+  // seatVia: where a seat that chats on its console was answered after the
+  // console's v5 turned the seat's token away (401, code 1001) and its own
+  // llm_utils_chat answered instead (plugins#3086), by account and model
+  // (who|base): "v3". For SEAT_VIA_HOLD from then the model is asked there
+  // first. Upstream also keeps "billing" here, a preset the console's v5
+  // refused and v5's billing host answered; LoongPass doesn't: that host
+  // bills the login's own credits, and the console's refusal stays with
+  // the seat.
+  const seatVia = new Map()
   // the chat function whose model list has each model, and the __dev
   // model it names there
   const listedBy = new Map()
@@ -5608,12 +5620,15 @@ const makePlugin = (site) => async ({ client }) => {
     return true
   }
 
+  // onConsole: the host is the enterprise console, where a 4245 is the
+  // seat's console refusing chats rather than this model or function
+  const onConsole = (host) => !!site.hosts.console && host === site.hosts.console && host !== site.hosts.api
+
   // v5Enterprise is what v5 asks an enterprise's built-in model with beside
   // its name (v5Request): its provider, as chatBody sends it, and the console
-  // that has it: an enterprise seat always chats on its console here (apiOf),
-  // and a host that isn't one asks v5's own, as for a preset. null for any
-  // other model.
-  const v5Enterprise = (entry, sent, host) => (enterpriseModel(entry) ? { provider: sent.provider, host: site.hosts.console && host === site.hosts.console && host !== site.hosts.api ? host : "" } : null)
+  // that has it. A seat that doesn't chat on the console asks v5's own host,
+  // as for a preset. null for any other model.
+  const v5Enterprise = (entry, sent, host) => (enterpriseModel(entry) ? { provider: sent.provider, host: onConsole(host) ? host : "" } : null)
 
   // askedOf says what a refused chat asked for: the model, the functions
   // tried and the host, and whether the account's list has the model at all.
@@ -5840,6 +5855,23 @@ const makePlugin = (site) => async ({ client }) => {
     const res = await fetch(url, { method: "POST", headers: ideHeaders(a, site, { Accept: "application/json" }, client), body: JSON.stringify(body), signal: AbortSignal.timeout(20_000) })
     const text = await res.text()
     return { status: res.status, text, v: parseJSON(text) }
+  }
+
+  // seatSignedIn says whether an enterprise seat whose chat was turned away
+  // as signed out (401, code 1001) is signed in after all: its console still
+  // reads the seat's allowance with the same token. Since 2026-12-29 Trae CN
+  // refuses some seats' chats so, freshly signed in too, and signing in again
+  // changes nothing (plugins#3086). false when the console turns the token
+  // away as well, or the read fails: nothing then says the refusal is wrong.
+  const seatSignedIn = async (a) => {
+    if (site.id !== "trae-cn" || !isEnterprise(a, site)) return false
+    try {
+      const r = await post(a, site.hosts.console + site.usage.ent.quota.path, {})
+      const { code } = errorOf(r.v)
+      return r.status === 200 && !!r.v && (!code || String(code) === "0")
+    } catch {
+      return false
+    }
   }
 
   // ownRequest sends a request for one of Trae CN's own JSON pages as the
@@ -6682,258 +6714,303 @@ const makePlugin = (site) => async ({ client }) => {
             const askedFrom = Date.now()
             const askedBefore = askedAt.get(who)
             askedAt.set(who, askedFrom)
-            const host = site.apiOf(a)
-            // Trae CN's v5 (v5bridge.mjs) answers as a solo_agent turn: its
-            // ToolSearch / DeferExecuteTool bridge for the client's tools
-            // exists only there, so solo_agent is tried first when the model
-            // has it; a model it doesn't take (500 5900000) falls through to
-            // the other functions, which list models solo_agent refuses
-            // (chat_v3's kimi-k2 and qwen3-coder, solo_work_lite's glm-5-turbo…)
-            const fnOrder = site.id === "trae-cn" && fns.includes("solo_agent") ? ["solo_agent", ...fns.filter((f) => f !== "solo_agent")] : fns
-            // until the host is known to have v5 (a 404 means it doesn't),
-            // the loop asks solo_agent first; a host without v5 then starts
-            // over in the order the plugin has always used
-            let v5absent = false
-            // the pictures of the turn go up once, before v5 is asked. One
-            // that doesn't leaves the model told it can't see them
-            let v5ids = null
-            const imagesUp = async (dev, say) => {
-              const up = AbortSignal.any([ac.signal, AbortSignal.timeout(UPLOAD_WAIT)])
-              try {
-                return await v5Images(req.messages, (image) => uploadImage(dev, site, image, { signal: up }))
-              } catch (e) {
-                if (ac.signal.aborted) throw e
-                say(`asked without its images, one wasn't uploaded (${e?.message ?? e})`)
-                return new Map()
-              }
-            }
-            const fnList = () => [...new Set(v5absent ? fns : fnOrder)]
-            fns: for (let fi = 0; fi < fnList().length; fi++) {
-              const fn = fnList()[fi]
-              tried.push(fn)
-              const sent = chatBody(req, fn, named?.fn === fn || max ? named.name : "", named?.fn === fn || max ? named.most : 0, max, session, sees, levels, entry)
-              // the stored device, unless its derived device has already
-              // answered a chat. A 4011 retries once as chatDevice. A 1001
-              // on that device is answered as the stored 4011, and is not
-              // asked that way again.
-              let dev = shaped.has(who) ? chatDevice(a, site) : a
-              let triedAlt = false
-              let storedWhy = null
-              let storedLast = null
-              const flip = (code) => {
-                if (site.id !== "trae-cn" || !oldShape(a)) return false
-                const alt = chatDevice(a, site)
-                if (alt === a) return false
-                if (!triedAlt && dev === a && REFUSED.includes(code) && !shapeNo.has(who)) {
-                  storedWhy = why
-                  storedLast = last
-                  dev = alt
-                  triedAlt = true
-                  return true
+            // a seat that chats on its console asks its presets on the
+            // console's v5, as its client does: the console bills the seat
+            // pool, v5's own billing host the login's own credits — and since
+            // 2026-12-28 it also refuses presets the console answers
+            // (DeepSeek-V4.1-Flash-1017). A model whose v5 turns the seat's
+            // token away is asked on the console's llm_utils_chat once, and
+            // for SEAT_VIA_HOLD from then it is asked there first (seatVia).
+            // The console's refusal of a preset stays with the seat: it is
+            // never asked on the billing host, which bills the login's own
+            // credits.
+            const viaKey = `${who}|${base}`
+            const kept = onConsole(site.apiOf(a)) ? seatVia.get(viaKey) : null
+            const via = kept && Date.now() - kept.at < SEAT_VIA_HOLD ? kept.via : ""
+            let v3only = via === "v3"
+            let fell = ""
+            // the ask on the console's llm_utils_chat happens once
+            for (let round = 0; round < 4; round++) {
+              const host = site.apiOf(a)
+              // Trae CN's v5 (v5bridge.mjs) answers as a solo_agent turn: its
+              // ToolSearch / DeferExecuteTool bridge for the client's tools
+              // exists only there, so solo_agent is tried first when the model
+              // has it; a model it doesn't take (500 5900000) falls through to
+              // the other functions, which list models solo_agent refuses
+              // (chat_v3's kimi-k2 and qwen3-coder, solo_work_lite's glm-5-turbo…)
+              const fnOrder = site.id === "trae-cn" && fns.includes("solo_agent") ? ["solo_agent", ...fns.filter((f) => f !== "solo_agent")] : fns
+              // until the host is known to have v5 (a 404 means it doesn't),
+              // the loop asks solo_agent first; a host without v5 then starts
+              // over in the order the plugin has always used
+              let v5absent = v3only
+              // the pictures of the turn go up once, before v5 is asked. One
+              // that doesn't leaves the model told it can't see them
+              let v5ids = null
+              const imagesUp = async (dev, say) => {
+                const up = AbortSignal.any([ac.signal, AbortSignal.timeout(UPLOAD_WAIT)])
+                try {
+                  return await v5Images(req.messages, (image) => uploadImage(dev, site, image, { signal: up }))
+                } catch (e) {
+                  if (ac.signal.aborted) throw e
+                  say(`asked without its images, one wasn't uploaded (${e?.message ?? e})`)
+                  return new Map()
                 }
-                if (dev !== a && lapsedCode(code, site)) {
-                  shaped.delete(who)
-                  shapeNo.add(who)
-                  if (storedWhy) {
-                    why = storedWhy
-                    last = storedLast
+              }
+              const fnList = () => [...new Set(v5absent ? fns : fnOrder)]
+              fns: for (let fi = 0; fi < fnList().length; fi++) {
+                const fn = fnList()[fi]
+                tried.push(fn)
+                const sent = chatBody(req, fn, named?.fn === fn || max ? named.name : "", named?.fn === fn || max ? named.most : 0, max, session, sees, levels, entry)
+                // the stored device, unless its derived device has already
+                // answered a chat. A 4011 retries once as chatDevice. A 1001
+                // on that device is answered as the stored 4011, and is not
+                // asked that way again.
+                let dev = shaped.has(who) ? chatDevice(a, site) : a
+                let triedAlt = false
+                let storedWhy = null
+                let storedLast = null
+                const flip = (code) => {
+                  if (site.id !== "trae-cn" || !oldShape(a)) return false
+                  const alt = chatDevice(a, site)
+                  if (alt === a) return false
+                  if (!triedAlt && dev === a && REFUSED.includes(code) && !shapeNo.has(who)) {
+                    storedWhy = why
+                    storedLast = last
+                    dev = alt
+                    triedAlt = true
+                    return true
+                  }
+                  if (dev !== a && lapsedCode(code, site)) {
+                    shaped.delete(who)
+                    shapeNo.add(who)
+                    if (storedWhy) {
+                      why = storedWhy
+                      last = storedLast
+                    }
+                    return false
                   }
                   return false
                 }
-                return false
-              }
-              device: for (;;) {
-              const rid = randomUUID()
-              // Trae CN: its v3 chat is refused (4011, plugins#2998), its own v5
-              // generate (v5bridge.mjs) answers
-              const v5say = (m) => { if (traeDebug()) console.error(`trae debug: request ${rid} v5 ${m}`) }
-              const v5able = site.id === "trae-cn" && !v5absent
-              if (v5able && sees) v5ids ??= await imagesUp(dev, v5say)
-              const v5 = v5able ? v5Request(req, dev, site, sent.config_name || req.model, { effort: effortOf(levels, req.reasoning_effort ?? req.reasoningEffort) || "", sees, imageIds: v5ids, fn, log: v5say, enterprise: v5Enterprise(entry, sent, host) }) : null
-              if (!v5) debugSent(host + "/api/agent/v3/llm_utils_chat", rid, sent)
-              // an ask that never became an answer throws, as one that never
-              // reached Trae always has: the turn is not told a model failed
-              // when the way to it did
-              const askV3 = () => askTrae(host + "/api/agent/v3/llm_utils_chat", {
-                method: "POST",
-                headers: ideHeaders(dev, site, { Accept: "text/event-stream", "X-Request-ID": rid }, askAs),
-                body: JSON.stringify(sent),
-                signal: ac.signal,
-              }, { signal: ac.signal, note: rid, open: (body) => parts(sse(body), Array.isArray(req.tools) ? req.tools : []) })
-              let v5on = !!v5
-              let ask = v5
-                ? await askTrae(v5.url, {
+                device: for (;;) {
+                const rid = randomUUID()
+                // Trae CN: its v3 chat is refused (4011, plugins#2998), its own v5
+                // generate (v5bridge.mjs) answers
+                const v5say = (m) => { if (traeDebug()) console.error(`trae debug: request ${rid} v5 ${m}`) }
+                const v5able = site.id === "trae-cn" && !v5absent
+                // the Max window: a -max variant, or a base entry the list
+                // widens to the Max window (WIDENED)
+                const v5Max = !!max || (WIDENED[site.id]?.has(String(base).toLowerCase()) ?? false)
+                if (v5able && sees) v5ids ??= await imagesUp(dev, v5say)
+                const v5 = v5able ? v5Request(req, dev, site, sent.config_name || req.model, { effort: effortOf(levels, req.reasoning_effort ?? req.reasoningEffort) || "", sees, imageIds: v5ids, fn, log: v5say, host: onConsole(host) ? host : "", enterprise: v5Enterprise(entry, sent, host), conv: session, max: v5Max }) : null
+                if (!v5) debugSent(host + "/api/agent/v3/llm_utils_chat", rid, sent)
+                // an ask that never became an answer throws, as one that never
+                // reached Trae always has: the turn is not told a model failed
+                // when the way to it did
+                const askV3 = () => askTrae(host + "/api/agent/v3/llm_utils_chat", {
+                  method: "POST",
+                  headers: ideHeaders(dev, site, { Accept: "text/event-stream", "X-Request-ID": rid }, askAs),
+                  body: JSON.stringify(sent),
+                  signal: ac.signal,
+                }, { signal: ac.signal, note: rid, open: (body) => parts(sse(body), Array.isArray(req.tools) ? req.tools : []) })
+                let v5on = !!v5
+                let ask = v5
+                  ? await askTrae(v5.url, {
+                      method: "POST",
+                      headers: v5.headers,
+                      body: v5.body,
+                      signal: ac.signal,
+                    }, { signal: ac.signal, note: rid, open: (body) => parts(v5Events(body, { dev, site, v5, req, tools: Array.isArray(req.tools) ? req.tools : [], signal: ac.signal, log: v5say }), Array.isArray(req.tools) ? req.tools : []) })
+                  : await askV3()
+                // a continuation the server no longer takes (its context or
+                // history expired, or was dropped): ask again with the whole
+                // transcript
+                if (v5 && v5.cont && v5.fresh && !ask.res.ok) {
+                  ask.res.body?.cancel?.().catch(() => {})
+                  const whole5 = { ...v5, cont: null, fresh: null, reset: true, obj: v5.fresh.obj ?? v5.obj }
+                  ask = await askTrae(v5.url, {
                     method: "POST",
-                    headers: v5.headers,
-                    body: v5.body,
+                    headers: v5.fresh.headers,
+                    body: v5.fresh.body,
                     signal: ac.signal,
-                  }, { signal: ac.signal, note: rid, open: (body) => parts(v5Events(body, { dev, site, v5, req, tools: Array.isArray(req.tools) ? req.tools : [], signal: ac.signal, log: v5say }), Array.isArray(req.tools) ? req.tools : []) })
-                : await askV3()
-              // a host without the v5 endpoint (a service that predates it,
-              // the tests' fake) answers 404: its v3 chat still answers
-              if (v5 && ask.res.status === 404) {
-                ask.res.body?.cancel?.().catch(() => {})
-                v5on = false
-                if (!v5absent) {
-                  v5absent = true
-                  if (fn !== fnList()[0]) {
-                    tried.pop()
-                    fi = -1
+                  }, { signal: ac.signal, note: rid, open: (body) => parts(v5Events(body, { dev, site, v5: whole5, req, tools: Array.isArray(req.tools) ? req.tools : [], signal: ac.signal, log: v5say }), Array.isArray(req.tools) ? req.tools : []) })
+                }
+                // a host without the v5 endpoint (a service that predates it,
+                // the tests' fake) answers 404: its v3 chat still answers
+                if (v5 && ask.res.status === 404) {
+                  ask.res.body?.cancel?.().catch(() => {})
+                  v5on = false
+                  if (!v5absent) {
+                    v5absent = true
+                    if (fn !== fnList()[0]) {
+                      tried.pop()
+                      fi = -1
+                      continue fns
+                    }
+                  }
+                  debugSent(host + "/api/agent/v3/llm_utils_chat", rid, sent)
+                  ask = await askV3()
+                } else if (v5) {
+                  debugSent(v5.url, rid, sent)
+                }
+                const res = ask.res
+                // the host this ask went to: v5 has its own, and a refusal
+                // named the sign-in's (plugins#3042, #3046)
+                const hostAsked = v5on ? v5.host : host
+                if (traeDebug()) console.error(`trae debug: request ${rid} answered ${res.status} ${res.headers.get("content-type") ?? ""}`)
+                if (!res.ok) {
+                  const text = await res.text()
+                  const e = errorOf(text)
+                  if (traeDebug()) console.error(`trae debug: request ${rid} function ${fn} refused ${res.status} code=${e.code} message=${JSON.stringify(e.message)}`)
+                  why = keptRefusal(why, { status: v5on ? v5Status(e.code, res.status) : res.status, code: e.code, message: e.message || text.trim().slice(0, 300), host: hostAsked, plan: planOfText(text) })
+                  last = failure(site, why.status, why.code, why.message)
+                  // v5 refuses (500 5900000) a model asked as an agent it is
+                  // not listed for: the next function that lists it may take it
+                  if (v5on && String(e.code) === "5900000") continue fns
+                  if (res.status === 400 && wrongFunction(e.code)) continue fns
+                  if (flip(e.code)) continue device
+                  break fns
+                }
+                const ct = res.headers.get("content-type") ?? ""
+                if (!ct.includes("event-stream") && ct.includes("json")) {
+                  // an answer that isn't a stream is an error in a 200
+                  const body = await res.text()
+                  const e = chatError(body)
+                  if (traeDebug()) console.error(`trae debug: request ${rid} function ${fn} refused code=${e.code} message=${JSON.stringify(e.message)}`)
+                  why = keptRefusal(why, { status: 502, code: e.code, message: e.message, host: hostAsked, plan: planOfText(body) })
+                  last = failure(site, why.status, why.code, why.message)
+                  if (wrongFunction(e.code)) continue fns
+                  if (flip(e.code)) continue device
+                  break fns
+                }
+                const it = ask.it
+                const { held, done } = ask
+                const err = held.find((p) => p.error)
+                if (err) {
+                  if (traeDebug()) console.error(`trae debug: request ${rid} function ${fn} refused in the stream code=${err.code} message=${JSON.stringify(err.error)} extra=${JSON.stringify(err.extra ?? null)}`)
+                  why = keptRefusal(why, { status: v5on ? v5Status(err.code, 502) : 502, code: err.code, message: err.error, host: hostAsked, plan: err.plan ?? null })
+                  last = failure(site, why.status, why.code, why.message)
+                  if (v5on && String(err.code) === "5900000") {
+                    // another function that lists the model may take it
+                    it.return?.()
+                    res.body.cancel?.().catch(() => {})
                     continue fns
                   }
+                  if (wrongFunction(err.code)) {
+                    // another function may take it: this answer's read goes
+                    // with the function it came from, not left hanging
+                    it.return?.()
+                    res.body.cancel?.().catch(() => {})
+                    continue fns
+                  }
+                  if (flip(err.code)) {
+                    it.return?.()
+                    res.body.cancel?.().catch(() => {})
+                    continue device
+                  }
+                  break fns
                 }
-                debugSent(host + "/api/agent/v3/llm_utils_chat", rid, sent)
-                ask = await askV3()
-              } else if (v5) {
-                debugSent(v5.url, rid, sent)
-              }
-              const res = ask.res
-              // the host this ask went to: v5 has its own, and a refusal
-              // named the sign-in's (plugins#3042, #3046)
-              const hostAsked = v5on ? v5.host : host
-              if (traeDebug()) console.error(`trae debug: request ${rid} answered ${res.status} ${res.headers.get("content-type") ?? ""}`)
-              if (!res.ok) {
-                const text = await res.text()
-                const e = errorOf(text)
-                if (traeDebug()) console.error(`trae debug: request ${rid} function ${fn} refused ${res.status} code=${e.code} message=${JSON.stringify(e.message)}`)
-                why = keptRefusal(why, { status: v5on ? v5Status(e.code, res.status) : res.status, code: e.code, message: e.message || text.trim().slice(0, 300), host: hostAsked, plan: planOfText(text) })
-                last = failure(site, why.status, why.code, why.message)
-                // v5 refuses (500 5900000) a model asked as an agent it is
-                // not listed for: the next function that lists it may take it
-                if (v5on && String(e.code) === "5900000") continue fns
-                if (res.status === 400 && wrongFunction(e.code)) continue fns
-                if (flip(e.code)) continue device
-                break fns
-              }
-              const ct = res.headers.get("content-type") ?? ""
-              if (!ct.includes("event-stream") && ct.includes("json")) {
-                // an answer that isn't a stream is an error in a 200
-                const body = await res.text()
-                const e = chatError(body)
-                if (traeDebug()) console.error(`trae debug: request ${rid} function ${fn} refused code=${e.code} message=${JSON.stringify(e.message)}`)
-                why = keptRefusal(why, { status: 502, code: e.code, message: e.message, host: hostAsked, plan: planOfText(body) })
-                last = failure(site, why.status, why.code, why.message)
-                if (wrongFunction(e.code)) continue fns
-                if (flip(e.code)) continue device
-                break fns
-              }
-              const it = ask.it
-              const { held, done } = ask
-              const err = held.find((p) => p.error)
-              if (err) {
-                if (traeDebug()) console.error(`trae debug: request ${rid} function ${fn} refused in the stream code=${err.code} message=${JSON.stringify(err.error)} extra=${JSON.stringify(err.extra ?? null)}`)
-                why = keptRefusal(why, { status: v5on ? v5Status(err.code, 502) : 502, code: err.code, message: err.error, host: hostAsked, plan: err.plan ?? null })
-                last = failure(site, why.status, why.code, why.message)
-                if (v5on && String(err.code) === "5900000") {
-                  // another function that lists the model may take it
-                  it.return?.()
-                  res.body.cancel?.().catch(() => {})
-                  continue fns
+                if (dev !== a) shaped.add(who)
+                fnOf.set(who, fn)
+                refusals.delete(who)
+                if (fell && onConsole(host)) seatVia.set(viaKey, { via: fell, at: Date.now() })
+                const cut = enterpriseModel(entry) ? TRAE_CUT : 0
+                const answer = done ? held : chain(held, it)
+                const got = traeDebug() ? debugEnd(rid, answer, sent.max_tokens || 0, cut) : answer
+                // the next ask of a reply Trae cut (continued): the same
+                // request, function, host and session, with the text so far
+                // as the assistant's, asked for what is left of the limit.
+                // null when Trae doesn't answer it with a stream: the reply
+                // then ends cut, as one ask's did.
+                const more = async (text, left, round) => {
+                  const asked = Date.now()
+                  const again = {
+                    ...req,
+                    max_completion_tokens: undefined,
+                    max_tokens: left > 0 ? left : undefined,
+                    // a reply with no text yet (every round so far only
+                    // reasoned) has nothing to go on from: it is asked again
+                    // with THINK_ON after the request's own turns
+                    messages: [...(Array.isArray(req.messages) ? req.messages : []), ...(text ? [{ role: "assistant", content: text }, { role: "user", content: GO_ON }] : [{ role: "user", content: THINK_ON }])],
+                  }
+                  const body = chatBody(again, fn, named?.fn === fn || max ? named.name : "", named?.fn === fn || max ? named.most : 0, max, session, sees, levels, entry)
+                  const id = randomUUID()
+                  const v5say = (m) => { if (traeDebug()) console.error(`trae debug: request ${id} v5 ${m}`) }
+                  const v5again = site.id === "trae-cn" && !v5absent ? v5Request(again, dev, site, body.config_name || again.model, { effort: effortOf(levels, again.reasoning_effort ?? again.reasoningEffort) || "", sees, imageIds: v5ids, fn, log: v5say, host: onConsole(host) ? host : "", enterprise: v5Enterprise(entry, body, host), max: v5Max }) : null
+                  if (!v5again) debugSent(host + "/api/agent/v3/llm_utils_chat", id, body)
+                  // a next ask is asked again when it never became an answer,
+                  // as the first one is: nothing has been read of it yet, and
+                  // the stream is kept alive while it waits (tune.keepEvery).
+                  // open is left off: this answer's own stream reads its first
+                  // event, while the request holds the header wait (askTrae)
+                  const moreV3 = () => askTrae(host + "/api/agent/v3/llm_utils_chat", {
+                    method: "POST",
+                    headers: ideHeaders(dev, site, { Accept: "text/event-stream", "X-Request-ID": id }, askAs),
+                    body: JSON.stringify(body),
+                    signal: ac.signal,
+                  }, { signal: ac.signal, note: id })
+                  let v5more = !!v5again
+                  let r = (await askTrae(v5again ? v5again.url : host + "/api/agent/v3/llm_utils_chat", v5again ? {
+                    method: "POST",
+                    headers: v5again.headers,
+                    body: v5again.body,
+                    signal: ac.signal,
+                  } : {
+                    method: "POST",
+                    headers: ideHeaders(dev, site, { Accept: "text/event-stream", "X-Request-ID": id }, askAs),
+                    body: JSON.stringify(body),
+                    signal: ac.signal,
+                  }, { signal: ac.signal, note: id })).res
+                  if (v5again && r.status === 404) {
+                    r.body?.cancel?.().catch(() => {})
+                    v5more = false
+                    debugSent(host + "/api/agent/v3/llm_utils_chat", id, body)
+                    r = (await moreV3()).res
+                  } else if (v5again) {
+                    debugSent(v5again.url, id, body)
+                  }
+                  if (traeDebug()) console.error(`trae debug: request ${id} answered ${r.status} ${r.headers.get("content-type") ?? ""} round=${round} wait_ms=${Date.now() - asked}`)
+                  if (!r.ok || !(r.headers.get("content-type") ?? "").includes("event-stream")) {
+                    r.body?.cancel?.().catch(() => {})
+                    return null
+                  }
+                  const p = v5more
+                    ? parts(v5Events(r.body, { dev, site, v5: v5again, req: again, tools: Array.isArray(req.tools) ? req.tools : [], signal: ac.signal, log: v5say }), Array.isArray(req.tools) ? req.tools : [])
+                    : parts(sse(r.body), Array.isArray(req.tools) ? req.tools : [])
+                  return traeDebug() ? debugEnd(id, p, body.max_tokens || 0, cut) : p
                 }
-                await it.return()
-                if (wrongFunction(err.code)) {
-                  // another function may take it: this answer's read goes
-                  // with the function it came from, not left hanging
-                  it.return?.()
-                  res.body.cancel?.().catch(() => {})
-                  continue fns
+                // this turn's share of the conversation's record, read when the
+                // answer ends: a stream waits only a little for it, a body as
+                // long as the record may settle
+                // a v5 turn's settled record is keyed by its own
+                // user_message_id (its conversation_id is made fresh for
+                // every request), and that record is the only place the
+                // turn's cache read and credits are named: v5's token_usage
+                // answers cache_read_input_tokens 0 while Trae bills the turn
+                // at its cache price
+                const billSession = v5on ? (v5?.obj?.turn?.user_message_id ?? "") : sent.session_id
+                const bill = (usage) => turnBilling(a, site, billSession, { usage, signal: ac.signal, wait: req.stream ? BILLING_WAIT.stream : BILLING_WAIT.body, fresh: !!v5on })
+                const out = await openai(req, cut ? continued(got, sent.max_tokens || 0, cut, more, req.model) : got, () => ac.abort(), site, sent.max_tokens || 0, cut, bill)
+                // a working reply proves the sign-in (even when the refresh
+                // fell back to the token already held and signIn is "kept",
+                // plugins#2749); a non-200 keeps what openai already said
+                // (e.g. "expired" on a mid-stream 1001)
+                if (!out.headers.has("X-Magpie-Sign-In")) {
+                  out.headers.set("X-Magpie-Sign-In", out.ok ? "renewed" : signIn)
                 }
-                if (flip(err.code)) {
-                  it.return?.()
-                  res.body.cancel?.().catch(() => {})
-                  continue device
+                return out
                 }
-                break fns
               }
-              if (dev !== a) shaped.add(who)
-              fnOf.set(who, fn)
-              refusals.delete(who)
-              const cut = enterpriseModel(entry) ? TRAE_CUT : 0
-              const answer = done ? held : chain(held, it)
-              const got = traeDebug() ? debugEnd(rid, answer, sent.max_tokens || 0, cut) : answer
-              // the next ask of a reply Trae cut (continued): the same
-              // request, function, host and session, with the text so far
-              // as the assistant's, asked for what is left of the limit.
-              // null when Trae doesn't answer it with a stream: the reply
-              // then ends cut, as one ask's did.
-              const more = async (text, left, round) => {
-                const asked = Date.now()
-                const again = {
-                  ...req,
-                  max_completion_tokens: undefined,
-                  max_tokens: left > 0 ? left : undefined,
-                  // a reply with no text yet (every round so far only
-                  // reasoned) has nothing to go on from: it is asked again
-                  // with THINK_ON after the request's own turns
-                  messages: [...(Array.isArray(req.messages) ? req.messages : []), ...(text ? [{ role: "assistant", content: text }, { role: "user", content: GO_ON }] : [{ role: "user", content: THINK_ON }])],
-                }
-                const body = chatBody(again, fn, named?.fn === fn || max ? named.name : "", named?.fn === fn || max ? named.most : 0, max, session, sees, levels, entry)
-                const id = randomUUID()
-                const v5say = (m) => { if (traeDebug()) console.error(`trae debug: request ${id} v5 ${m}`) }
-                const v5again = site.id === "trae-cn" && !v5absent ? v5Request(again, dev, site, body.config_name || again.model, { effort: effortOf(levels, again.reasoning_effort ?? again.reasoningEffort) || "", sees, imageIds: v5ids, fn, log: v5say, enterprise: v5Enterprise(entry, body, host) }) : null
-                if (!v5again) debugSent(host + "/api/agent/v3/llm_utils_chat", id, body)
-                // a next ask is asked again when it never became an answer,
-                // as the first one is: nothing has been read of it yet, and
-                // the stream is kept alive while it waits (tune.keepEvery).
-                // open is left off: this answer's own stream reads its first
-                // event, while the request holds the header wait (askTrae)
-                const moreV3 = () => askTrae(host + "/api/agent/v3/llm_utils_chat", {
-                  method: "POST",
-                  headers: ideHeaders(dev, site, { Accept: "text/event-stream", "X-Request-ID": id }, askAs),
-                  body: JSON.stringify(body),
-                  signal: ac.signal,
-                }, { signal: ac.signal, note: id })
-                let v5more = !!v5again
-                let r = (await askTrae(v5again ? v5again.url : host + "/api/agent/v3/llm_utils_chat", v5again ? {
-                  method: "POST",
-                  headers: v5again.headers,
-                  body: v5again.body,
-                  signal: ac.signal,
-                } : {
-                  method: "POST",
-                  headers: ideHeaders(dev, site, { Accept: "text/event-stream", "X-Request-ID": id }, askAs),
-                  body: JSON.stringify(body),
-                  signal: ac.signal,
-                }, { signal: ac.signal, note: id })).res
-                if (v5again && r.status === 404) {
-                  r.body?.cancel?.().catch(() => {})
-                  v5more = false
-                  debugSent(host + "/api/agent/v3/llm_utils_chat", id, body)
-                  r = (await moreV3()).res
-                } else if (v5again) {
-                  debugSent(v5again.url, id, body)
-                }
-                if (traeDebug()) console.error(`trae debug: request ${id} answered ${r.status} ${r.headers.get("content-type") ?? ""} round=${round} wait_ms=${Date.now() - asked}`)
-                if (!r.ok || !(r.headers.get("content-type") ?? "").includes("event-stream")) {
-                  r.body?.cancel?.().catch(() => {})
-                  return null
-                }
-                const p = v5more
-                  ? parts(v5Events(r.body, { dev, site, v5: v5again, req: again, tools: Array.isArray(req.tools) ? req.tools : [], signal: ac.signal, log: v5say }), Array.isArray(req.tools) ? req.tools : [])
-                  : parts(sse(r.body), Array.isArray(req.tools) ? req.tools : [])
-                return traeDebug() ? debugEnd(id, p, body.max_tokens || 0, cut) : p
+              // v5 turned the seat's token away: the console's
+              // llm_utils_chat may still take it
+              if (!v5absent && why && last.status === 401 && onConsole(host)) {
+                v3only = true
+                fell = "v3"
+                continue
               }
-              // this turn's share of the conversation's record, read when the
-              // answer ends: a stream waits only a little for it, a body as
-              // long as the record may settle
-              // a v5 turn's settled record is keyed by its own
-              // user_message_id (its conversation_id is made fresh for
-              // every request), and that record is the only place the
-              // turn's cache read and credits are named: v5's token_usage
-              // answers cache_read_input_tokens 0 while Trae bills the turn
-              // at its cache price
-              const billSession = v5on ? (v5?.obj?.turn?.user_message_id ?? "") : sent.session_id
-              const bill = (usage) => turnBilling(a, site, billSession, { usage, signal: ac.signal, wait: req.stream ? BILLING_WAIT.stream : BILLING_WAIT.body, fresh: !!v5on })
-              const out = await openai(req, cut ? continued(got, sent.max_tokens || 0, cut, more, req.model) : got, () => ac.abort(), site, sent.max_tokens || 0, cut, bill)
-              // a working reply proves the sign-in (even when the refresh
-              // fell back to the token already held and signIn is "kept",
-              // plugins#2749); a non-200 keeps what openai already said
-              // (e.g. "expired" on a mid-stream 1001)
-              if (!out.headers.has("X-Magpie-Sign-In")) {
-                out.headers.set("X-Magpie-Sign-In", out.ok ? "renewed" : signIn)
-              }
-              return out
-              }
+              // where it was answered before didn't answer now: the console's
+              // v5 is asked first again next time
+              seatVia.delete(viaKey)
+              break
             }
             if (v3able && !triedV3 && why && REFUSED.includes(why.code)) {
               // llm_utils_chat turned the account away with 4011 on every
@@ -6945,7 +7022,12 @@ const makePlugin = (site) => async ({ client }) => {
                 return out
               }
             }
-            if (why?.plan != null && last.status !== 401) {
+            if (why && last.status === 401 && await seatSignedIn(a)) {
+              // a 403, not a 401: the seat's sign-in is good, so it isn't
+              // marked for a new one, and a gateway asks its next account
+              last = errorResponse(403, `${site.realm} refuses this enterprise account's chats: ${why.message || statusLine(why.status)} (code ${why.code || why.status}); its sign-in still works, as its usage is read, so signing in again doesn't help; ${await askedOf(a, base, entry, [...new Set(tried)], why.host)}`, "renewed")
+            }
+            else if (why?.plan != null && last.status !== 401) {
               // the model this plan doesn't have: kept out of this account's
               // list from now on, and the answer says which plans have it
               // and which models this one does

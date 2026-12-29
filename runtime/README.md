@@ -229,7 +229,15 @@ schema held the plugin host, and every agent in it, for minutes;
 whoever offers a tool could send one, an MCP server a user added or a
 holder of a gateway key. A schema within the room folds as before
 (`native_workbuddy_schema_fold.test.mjs`). magpie's own folding got
-the same bound in v0.1.7887.
+the same bound in v0.1.7887. Since `0.2.93` a WorkBuddy AI window that
+has ended keeps its card until the next request opens one: nothing
+spent, no end, the span, set aside as the estimate is (`aside`), and
+only for an account that asked the model in the last day. Before, the
+card went away between two windows, and what spends free quota before
+credits was told of no free tokens at the account. `kimi-k3.2-flash`'s
+five-hour window does the same; the China build's routed cards are
+unchanged. LoongPass shows such a card as it does any set-aside window,
+as a reference that names no end (`native_workbuddy_usage.test.mjs`).
 
 The pinned TRAE plugin, since `0.2.83`, asks a Trae CN personal account's
 chat of Trae CN's agent task (`/api/agent/v3/create_agent_task` on the
@@ -322,12 +330,38 @@ of the turn's own `user_message_id` (`0.2.99`), as the task's are from
 its session. An enterprise's built-in model (`config_source` 2) is asked
 on v5 of the seat's console, as the tenant's own, with its provider on
 the agent (`0.2.101`); a 4245 there stays the seat's, as before, on v5
-as on the v3 chat. The request loop these go through is LoongPass's
-(`trae-enterprise-billing.patch`), where an enterprise seat chats on its
-console: a preset on a seat is asked on v5's own billing host, as a
-personal account's is, with the seat's token, where until `0.2.97` the
-seat's v3 chat of any model was asked on its console. A Trae Global
-account isn't asked on v5. On a host without v5 a personal account's
+as on the v3 chat. Since `0.2.105` the pieces of a v5 tool call's
+arguments merge their arrays by index, so an `AskUserQuestion` call
+keeps every question and option and a multi-name `ToolSearch` every
+name. Since `0.2.106` a model with a Max window (a `-max` variant, or a
+base entry the list widens to it) is asked in it (`mode_type` 2,
+`after_compaction`), with up to 520k estimated tokens of prompt; a
+conversation's v5 context is kept between turns, in memory for 30
+minutes and the 64 most recent, keyed by account, conversation, model,
+function and Max flag, and a turn that still matches what the context
+was built from goes on from it, as its tool results or its new user
+message, where any other turn starts fresh; a turn the client cancels
+tells v5 to stop (`POST /api/agent/v5/stop`); the reasoning of a round
+that only searched for tools is dropped; and a continuation that
+outgrew the window answers `400 V5_COMPACTION_REQUIRED`. The request
+loop these go through is LoongPass's (`trae-enterprise-billing.patch`),
+where an enterprise seat chats on its console and its refusal stays
+with the seat: by `0.2.106` a preset on a seat is asked on v5 of its
+console first, as Trae's own client asks it (the console bills the seat
+pool); until `0.2.102` it was asked on v5's own billing host, which
+bills the login's own credits, and until `0.2.97` on the console's v3
+chat. A preset the console's v5 refuses for every function keeps that
+refusal: upstream, by `0.2.104`, asks it on the billing host once, and
+there first for an hour after, which LoongPass doesn't take. By
+`0.2.104` a model whose v5 turns the seat's token away (`401`, code
+`1001`, which Trae CN has answered some seats since 2026-12-29) is
+asked once on the console's `llm_utils_chat`, and there first for an
+hour after; turned away there too, the seat's allowance is read on the
+console with the same token, and while the console still gives it the
+answer is a `403` saying Trae refuses the account's chats and that
+signing in again doesn't help, with the sign-in kept
+(`native_trae_v5_channel.test.mjs`). A Trae Global account isn't asked
+on v5. On a host without v5 a personal account's
 turn goes to the agent task as before, after v5's 404 and the chat's
 4011, and for an hour after the task has answered the next turn goes to
 the task first. Part of `v5bridge.mjs` is adapted from an Apache-2.0
@@ -428,7 +462,7 @@ component; they are not duplicated as client or Dart protocol workarounds.
 | `workbuddy-desktop-identity.patch` | Bind desktop reads and recovery to the saved UID/domain, while allowing same-account rotation. Remove when upstream enforces the same account boundary. |
 | `model-quota-expiry.patch` | Preserve the expiring daily wallet amount and model-specific remaining quota. Remove when the provider returns both for all supported windows. |
 | `host-claim-receipt.patch` | Preserve the provider’s confirmed credit expiry and whether a closed campaign dispatched a claim. Remove when the upstream host carries those receipt fields. |
-| `trae-enterprise-billing.patch` | Keep TRAE CN enterprise seat traffic on the enterprise billing gateway. Remove when a seat refusal reliably stays within that entitlement. |
+| `trae-enterprise-billing.patch` | Keep a TRAE CN enterprise seat on its console, which bills the seat: its refusal stays with the seat, on v5 as on the v3 chat, and neither the consumer gateway (`4245`) nor v5's billing host (`5900000`, upstream `0.2.103`) is asked with the seat's token. The request loop is upstream's, edited in place since 2026-12-30; upstream's ask on the console's `llm_utils_chat` after v5's `401`, and its `403` while the console still reads the seat's allowance, are kept. Remove when upstream keeps a seat's refusals with the seat. |
 | `workbuddy-renewal.patch` | Schedule renewal of browser-owned grants through the native host before an idle refresh grant is revoked. Remove when the provider and host expose the same renewal deadline. |
 | `zcode-desktop-owner.patch` | Admit a desktop paid key only when its official regional account ID matches the selected user. Older unbound grants require confirmation through official sign-in. The functions that read ZCode's own credential store and settings go with it (`ownLocation` among them, with ZCode `0.1.89`'s reading of its v2 entries). Remove when upstream proves the same account ownership across cached profiles. |
 | `zcode-installed-device.patch` | Reuse the installed desktop device on first browser authorization. Remove when upstream reads that device on this path. |
