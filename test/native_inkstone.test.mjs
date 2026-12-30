@@ -212,3 +212,48 @@ test('a key\'s models are free or rated as the console\'s public page prices the
     globalThis.fetch = original;
   }
 });
+
+// InkStone 0.1.28 to 0.1.30 (plugins#3049): 端砚's vLLM compiles a tool's schema with xgrammar,
+// which takes a regular subset; one `pattern` with a lookaround, a backreference, `\b`, `\p{…}` or
+// `(?i)` made the whole tool-carrying request a 400. On LoongPass's chat path (chatFetch →
+// rewriteBodyObj → sanitizeToolPatterns) such a pattern is dropped before the request and nothing
+// else of the tool is touched; a plain pattern stays, and a body with nothing to drop goes on as
+// it was written.
+test('a tool schema pattern xgrammar cannot compile is dropped from an InkStone chat before it is sent', async () => {
+  const original = globalThis.fetch;
+  const bodies = [];
+  globalThis.fetch = async (url, options) => {
+    if (url === base + '/models') return Response.json({data:[{id:'glm-5.3', input_modalities:[{type:'text'}]}]});
+    if (new URL(url).pathname.endsWith('/public/models')) return new Response('', {status:503});
+    if (url === chat) { bodies.push(options.body); return Response.json(JSON.parse(options.body)); }
+    throw Error('unexpected network request');
+  };
+  try {
+    const plugin = await InkStoneAuthPlugin();
+    await plugin.config({});
+    const entry = {...await plugin.auth.methods[0].authorize({apiKey:key}), type:'api'};
+    const loader = await plugin.auth.loader(async () => entry);
+    const tool = pattern => ({type:'function', function:{name:'miniapp', description:'Open a mini app',
+      parameters:{type:'object', properties:{path:{type:'string', pattern}}, required:['path']}}});
+    const ask = tools => loader.fetch(chat, {method:'POST', body:JSON.stringify({model:'glm-5.3', messages:[{role:'user',content:'ok'}], tools})});
+    // MiniMax Code's miniapp tool, whose path pattern has a lookaround
+    expect((await ask([tool('^(?!/)[a-z]+$')])).status).toBe(200);
+    const sent = JSON.parse(bodies[0]);
+    expect(sent.tools[0].function.parameters).toEqual({type:'object', properties:{path:{type:'string'}}, required:['path']});
+    expect([sent.model, sent.messages]).toEqual(['glm-5.3', [{role:'user', content:'ok'}]]);
+    for (const pattern of ['(?i)^[a-z]+$', '^foo\\1$', '\\bword\\b', '^\\p{L}+$']) {
+      await ask([tool(pattern)]);
+      expect(JSON.parse(bodies.at(-1)).tools[0].function.parameters.properties.path).toEqual({type:'string'});
+    }
+    // a plain pattern stays, and with it the body as it was written
+    await ask([tool('^[a-z]+$')]);
+    expect(JSON.parse(bodies.at(-1)).tools[0].function.parameters.properties.path).toEqual({type:'string', pattern:'^[a-z]+$'});
+    expect(bodies.at(-1)).toBe(JSON.stringify({model:'glm-5.3', messages:[{role:'user',content:'ok'}], tools:[tool('^[a-z]+$')]}));
+    // a request of one schema the cleaner can't read is left alone, not refused
+    const odd = JSON.stringify({model:'glm-5.3', messages:[{role:'user',content:'ok'}], tools:[{type:'function', function:{name:'odd', parameters:{type:'object', properties:{when:{type:'string', pattern:42}}}}}]});
+    expect((await loader.fetch(chat, {method:'POST', body:odd})).status).toBe(200);
+    expect(bodies.at(-1)).toBe(odd);
+  } finally {
+    globalThis.fetch = original;
+  }
+});

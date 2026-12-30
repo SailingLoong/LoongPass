@@ -65,7 +65,7 @@ index 077fc6c..db386ab 100644
                    }
                  },
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index b113f00..6d75e94 100644
+index 7ac96bd..66f9dc3 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
 @@ -487,7 +487,7 @@ function accountOf(info) {
@@ -78,7 +78,7 @@ index b113f00..6d75e94 100644
  const LEAD_MS = 10 * 60 * 1000 // and this close, magpie renews it ahead of time (auth.refresh)
  // REFRESH_LEAD_MS: a sign-in whose refresh token is this close to its own end
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index defbf73..d4cd893 100644
+index 98ed39d..66a1b69 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
 @@ -18,7 +18,7 @@ import { createGunzip, gzipSync } from "node:zlib"
@@ -91,7 +91,7 @@ index defbf73..d4cd893 100644
  const LEAD_MS = 5 * 60 * 1000 // and this close, magpie renews it ahead of time (auth.refresh)
  const AHEAD_MS = 10 * 86400 * 1000 // a sign-in this near its end is renewed before a request: its access token lives 28 days, its refresh token 30
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
-index 392b3e1..a4cc2a7 100644
+index ed1bb7b..7ffe0e5 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
 @@ -1913,7 +1913,8 @@ async function authorize(login, log, onTeam = false, context = {}) {

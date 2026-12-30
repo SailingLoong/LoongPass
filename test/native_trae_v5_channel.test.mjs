@@ -62,7 +62,7 @@ async function provider({ v5 = () => said('from v5'), chatReply = () => refusedB
       return quota ? quota(quotas.length) : new Response(null, { status: 500 });
     }
     if (String(input).endsWith(V3_PATH)) {
-      tasks.push({ origin });
+      tasks.push({ origin, body: JSON.parse(unseal(init.body, headers.get('x-request-pin'), headers.get('x-requested-at'))) });
       order.push(V3_PATH);
       return taskReply(tasks.length);
     }
@@ -203,6 +203,32 @@ test('TRAE CN answers v5\'s access_rejected as a limit waiting won\'t clear, and
       // the chat's refusal is asked of the agent task, as any 4011 is
       expect([p.v5s.length, p.chats.length, p.tasks.length]).toEqual([1, 0, 1]);
     }
+  }
+});
+
+// Since 2026-12-29 the gate answers v5 for every account reported, while Trae's own desktop client
+// chats on by the agent task, which still answers. So a personal account's chat goes v5, refused,
+// then the task: asked with its tools padded to 16 (0.2.114, plugins#3140), and its answer is the
+// chat's.
+test('TRAE CN asks a personal account\'s chat, refused on v5, of the padded agent task, and answers with it', async () => {
+  const rejected = { code: 4011, message: 'access_rejected [U002]' };
+  const weather = { type: 'function', function: { name: 'weather', description: 'Get the weather',
+    parameters: { type: 'object', properties: { city: { type: 'string' } }, required: ['city'] } } };
+  for (const stream of [false, true]) {
+    const p = await provider({ v5: () => events([['error', rejected]]),
+      taskReply: () => events([['output', { response: 'from the task' }], ['turn_completion', { finish_reason: 'end_turn' }]]) });
+    const answer = await p.chat(auth, { tools: [weather], stream });
+    expect([answer.status, answer.signIn]).toEqual([200, 'renewed']);
+    expect(stream ? answer.json.map(chunk => chunk.choices?.[0]?.delta?.content ?? '').join('') : content(answer)).toBe('from the task');
+    // v5, then the task; the v3 chat is not asked
+    expect(p.order).toEqual([V5_PATH, V3_PATH]);
+    const tools = p.tasks[0].body.mcp_tool_list[0].tools;
+    expect([tools.length, tools[0].name, tools[1].name, tools[1].full_label]).toEqual([16, 'weather', '__trae_client_tool_slot_0', 'client___trae_client_tool_slot_0']);
+    expect(p.tasks[0].body.available_tool_list).toHaveLength(16);
+    expect(p.tasks[0].body.available_tool_list[0]).toBe('client_weather');
+    // within the hour after the task answered it goes first, as ever: v5 is not asked
+    expect((await p.chat(auth, { tools: [weather], stream })).status).toBe(200);
+    expect(p.order).toEqual([V5_PATH, V3_PATH, V3_PATH]);
   }
 });
 
@@ -476,6 +502,24 @@ test("a console without v5 gets a seat's reply Trae cut continued by its v3 chat
   expect([...p.v5s, ...p.chats].map(ask => ask.origin)).toEqual([enterprise, enterprise, enterprise]);
   // the next ask carries the text so far and goes on from it
   expect(JSON.parse(p.chats[1].body).messages[1]).toEqual({ role: 'assistant', content: [{ type: 'text', text: 'part one, ' }] });
+});
+
+// and with v5 on the console, the next ask goes on from v5 of the console too, not from v5's own
+// billing host, which bills the login's credits rather than the seat pool (trae-enterprise-billing)
+test('a console with v5 gets a seat\'s reply Trae cut continued by v5 of the console', async () => {
+  const cut = events([['output_text_delta', { delta: 'part one, ' }], ['token_usage', { prompt_tokens: 10, completion_tokens: 2000 }],
+    ['request_completion', { status: 'completed', finish_reason: 'stop' }]]);
+  let asks = 0;
+  const p = await provider({ models: seatCatalog, v5: ask => (ask.origin === enterprise ? (++asks === 1 ? cut : said('and part two')) : Response.json(notThere, { status: 500 })) });
+  const answer = await p.chat(seat, { model: tenant.config_name });
+  expect([answer.status, content(answer), answer.json.choices[0].finish_reason]).toEqual([200, 'part one, and part two', 'length']);
+  // both asks of the console, the second carrying the text so far as the assistant's; no v3
+  // endpoint is asked
+  expect(p.v5s.map(ask => ask.origin)).toEqual([enterprise, enterprise]);
+  const carried = p.v5s[1].body.input.user_message.messages[0].text_content;
+  expect([p.v5s[0].body.input.user_message.messages[0].text_content, typeof carried === 'string' && carried.startsWith('User: hello\n\nAssistant: part one,\n\nUser: ')])
+    .toEqual(['User: hello', true]);
+  expect([p.chats, p.tasks]).toEqual([[], []]);
 });
 
 test('Trae Global is not asked on v5', async () => {

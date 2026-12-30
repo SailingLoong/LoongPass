@@ -87,7 +87,7 @@ index c470287..acc5a8d 100644
  
    // the web session alone, for an account signed in already (#2764): its
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
-index 89f12a6..35bcc3c 100644
+index 0c54909..b8737b0 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
 @@ -14,7 +14,8 @@

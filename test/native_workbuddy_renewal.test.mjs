@@ -39,15 +39,23 @@ test('WorkBuddy CN preserves idle browser grants through the native renewal owne
   await writeFile(authPath, JSON.stringify(records))
   // Both issuance and renewal are synthetic. A renewal deliberately returns
   // an access token whose iat still predates the latest successful exchange.
+  // The first sign-in is a personal account's; the next a cloud-hosted
+  // enterprise's, answered as WorkBuddy's client is (0.2.99).
   await writeFile(preload, `
     import { appendFileSync } from 'node:fs'
     Date.now = () => ${now}
+    let accounts = 0
     globalThis.fetch = async (input, init) => {
       const { pathname } = new URL(input)
+      if (pathname === '/v2/plugin/login/account') {
+        appendFileSync('domains', new Headers(init.headers).get('X-Domain') + '\\n')
+        return Response.json({ code: 0, data: ++accounts === 1
+          ? { uid: 'issued', type: 'personal' }
+          : { uid: 'admin', nickname: 'admin', type: 'ultimate', enterpriseId: 'ent-1', enterpriseName: 'Acme' } })
+      }
       const signIn = {
         '/v2/plugin/auth/state': { state: 'fixture', authUrl: 'https://fixture.invalid/authorize' },
         '/v2/plugin/auth/token': { accessToken: 'issued-opaque', refreshToken: 'issued-refresh', expiresAt: ${now + 30 * day} },
-        '/v2/plugin/login/account': { uid: 'issued', type: 'personal' },
         '/v2/plugin/accounts': { accounts: [] },
       }
       if (Object.hasOwn(signIn, pathname)) return Response.json({ code: 0, data: signIn[pathname] })
@@ -99,6 +107,21 @@ test('WorkBuddy CN preserves idle browser grants through the native renewal owne
     expect(saved[issued.account]).toMatchObject({ access: 'issued-opaque', tokenObtainedAt: now, expires: now + 30 * day })
     expect(saved['workbuddy#opaque']).toMatchObject({ tokenObtainedAt: now, expires: now + 28 * day })
     expect(saved['workbuddy#desktop']).toEqual(records['workbuddy#desktop'])
+    // a cloud-hosted enterprise signs in by the method of its own, asked for its address: the
+    // record keeps that address and the enterprise, with the grant's time as a personal one's does
+    const enterprise = await rpc('authorize', { provider: 'workbuddy', method: 3, inputs: { domain: 'acme.sso.copilot.tencent.com' } })
+    const joined = await rpc('callback', { session: enterprise.session })
+    expect(joined.ok).toBe(true)
+    const all = JSON.parse(await readFile(authPath, 'utf8'))
+    expect(all[joined.account]).toMatchObject({ type: 'oauth', access: 'issued-opaque', tokenObtainedAt: now, expires: now + 30 * day,
+      domain: 'acme.sso.copilot.tencent.com', enterpriseId: 'ent-1', uid: 'admin' })
+    expect(joined.account.startsWith('workbuddy#') && joined.account !== issued.account).toBe(true)
+    // the enterprise's account was asked for at the enterprise's own address, the personal one
+    // where it always is
+    const asked = (await readFile(join(directory, 'domains'), 'utf8')).trim().split('\n')
+    expect([asked.length, asked[1], asked[0] !== asked[1]]).toEqual([2, 'acme.sso.copilot.tencent.com', true])
+    // its grant is scheduled as a personal one's: nothing due on the day it was made
+    expect(await rpc('keepSignedIn', { provider: 'workbuddy', account: joined.account })).toMatchObject({ due: false, renewed: false })
   } finally {
     child.stdin.end()
     const timer = setTimeout(() => child.kill(), 1500)

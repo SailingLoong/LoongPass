@@ -352,8 +352,8 @@ test('TRAE enterprise pay-as-you-go allowance is a window beside the seat, in ex
   }
 });
 
-test('TRAE enterprise pay-as-you-go window is drawn only for a real quota below the no-limit sentinel', () => {
-  for (const quota of [9999999999, 1e9, 0, -5, null, '', 'abc', ABSENT]) {
+test('TRAE enterprise pay-as-you-go window is drawn only for a quota the console names, below the no-limit sentinel', () => {
+  for (const quota of [0, -5, null, '', 'abc', ABSENT]) {
     for (const site of ['trae-cn', 'trae-global']) {
       expect(paygoUsage(site, { quota, core: { PayAsYouGoTotal: 9999 } }).windows.some(w => w.name === 'Pay-as-you-go')).toBe(false);
       expect(paygoUsage(site, { quota }).windows[0]).toMatchObject({ name: 'Seat Usage', limit: 100 });
@@ -361,6 +361,36 @@ test('TRAE enterprise pay-as-you-go window is drawn only for a real quota below 
   }
   // a quota given as a string is the console's figure too
   expect(paygoUsage('trae-cn', { quota: '400.5' }).windows[1]).toMatchObject({ limit: 400.5 });
+  // the no-limit sentinel is no quota: no window while nothing is spent under it
+  for (const quota of [9999999999, 1e9, '9999999999']) {
+    for (const site of ['trae-cn', 'trae-global']) {
+      for (const spent of [0, -3, ABSENT, null, '']) {
+        expect(paygoUsage(site, { quota, spent }).windows.some(w => w.name === 'Pay-as-you-go')).toBe(false);
+      }
+    }
+  }
+});
+
+// TRAE 0.2.114: a pool the console leaves at the sentinel can still be spent. Upstream measured it
+// on 2026-12-29 on a tenant whose seat sat still while its requests drew ¥268.36 of the
+// pay-as-you-go account, so a spend under the sentinel is a row of the spend alone: no limit, so
+// nothing to share and no "used" share of anything. The spend is the core page's figure exactly,
+// as every other amount is; only its display rounds to money's two decimals.
+test('TRAE enterprise pay-as-you-go spend under the no-limit sentinel is a row of the spend alone, in exact money', () => {
+  for (const [site, unit, money] of [['trae-cn', 'CNY', '¥'], ['trae-global', 'usd', '$']]) {
+    for (const quota of [9999999999, 1e9, '9999999999']) {
+      const { windows } = paygoUsage(site, { quota, core: { PayAsYouGoTotal: 9999 } });
+      expect(windows[0]).toMatchObject({ name: 'Seat Usage', amount: 30, limit: 100, unit });
+      expect(windows[1]).toEqual({ name: 'Pay-as-you-go', display: `${money}12.25 used`, amount: 12.25, unit,
+        used: null, resetsAt: '2100-01-01T00:00:00.000Z' });
+      if (site === 'trae-cn') expect(windows[2]).toMatchObject({ unit: 'credits', aside: true });
+      else expect(windows).toHaveLength(2);
+    }
+  }
+  // a spend to a third decimal is kept as it is, not rounded into the amount
+  const thirds = paygoUsage('trae-global', { quota: 9999999999, spent: '268.365' }).windows[1];
+  expect([thirds.amount, thirds.display, 'limit' in thirds]).toEqual([268.365, '$268.37 used', false]);
+  expect(paygoUsage('trae-cn', { quota: 1e9, spent: '268.365' }).windows[1].display).toBe('¥268.37 used');
 });
 
 test('TRAE enterprise pay-as-you-go spend is the core page\'s figure, unknown when it gives none', () => {
