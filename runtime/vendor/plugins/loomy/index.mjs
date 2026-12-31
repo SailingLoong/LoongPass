@@ -754,6 +754,40 @@ function prefersTagFormat(model) {
   const m = String(model ?? "").toLowerCase().replace(/^.*\//, "")
   return /^deepseek-v4-flash(?:-0731)?$/.test(m)
 }
+// Loomy's kb.vision route chooses Qwen even when another model was
+// requested. Ordinary chat on these three routes substitutes a text
+// placeholder. Let Magpie try the same model elsewhere with the original
+// request, without triggering its image-description fallback.
+const VISION_MODEL = "qwen3.8-flash"
+const TEXT_ONLY_CHAT = new Set(["deepseek-v4.1-flash-1214", "hy4-flash", "glm-5.3-flash"])
+function prepareVision(chat) {
+  const model = String(chat?.model ?? "").toLowerCase()
+  if (model !== VISION_MODEL && !TEXT_ONLY_CHAT.has(model)) return {}
+  let purpose
+  for (const message of Array.isArray(chat.messages) ? chat.messages : []) {
+    if (!Array.isArray(message?.content)) continue
+    for (const part of message.content) {
+      if (part?.type !== "image_url" && part?.type !== "input_image") continue
+      if (model !== VISION_MODEL) {
+        const refusal = errorResponse(422, `Loomy 的 ${chat.model} 会忽略原图。请使用同型号的其他渠道，或单独选择 ${VISION_MODEL} 识图。`)
+        refusal.headers.set("X-Magpie-Shape-Refused", "1")
+        return { refusal }
+      }
+      purpose = "kb.vision"
+      // Chat Completions rejects the Responses spelling with a generic 400.
+      if (typeof part.image_url === "string") part.image_url = { url: part.image_url }
+      if (typeof part.image_url?.url !== "string" || !part.image_url.url.trim()) {
+        return { refusal: errorResponse(400, "Loomy 识图需要有效的 image_url") }
+      }
+      part.type = "image_url"
+      if (part.detail !== undefined) {
+        part.image_url.detail = part.detail
+        delete part.detail
+      }
+    }
+  }
+  return { purpose }
+}
 function toTagText(part) {
   const kind = String(part?.type ?? "").trim().toLowerCase()
   if (kind !== "image_url" && kind !== "input_image") return null
@@ -1438,6 +1472,8 @@ export async function LoomyAuthPlugin({ client } = {}) {
             const session = now?.access ?? a.access
             if (!session) return errorResponse(401, "Loomy 登录态缺失，请重新登录")
 
+            const { purpose, refusal } = prepareVision(chat)
+            if (refusal) return refusal
             // An explicit body choice wins. The native host also carries a
             // selected variant in this private header; absence keeps vendor defaults.
             if (chat.reasoning_effort === undefined && chat.reasoning?.effort === undefined) {
@@ -1463,7 +1499,7 @@ export async function LoomyAuthPlugin({ client } = {}) {
                   Accept: "text/event-stream",
                   token: session,
                   Authorization: `Bearer ${session}`,
-                  ...clientHeaders(now),
+                  ...clientHeaders(now, { purpose }),
                   ...chatHeaders(now, headersOf(input, init)),
                 },
                 body,

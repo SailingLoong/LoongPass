@@ -215,7 +215,7 @@
       "source": "plugins",
       "path": "packages/loomy/index.mjs",
       "target": "vendor/plugins/loomy/index.mjs",
-      "sha256": "fe7aee9be89988e0ae2992d449c16aa242c8e437a28b21ed57d852b4aadd3e1a",
+      "sha256": "4e7a4b6a712442517f6062205b2e9a1e7b0be342d859ef6d54b6f157c2d9c5d4",
       "upstreamSha256": "d0c1682cc7ffda50813a380a12f50ffaad823c286e16f5ab74ad8048a8b8ad17"
     },
     {

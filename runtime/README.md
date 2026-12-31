@@ -456,7 +456,7 @@ component; they are not duplicated as client or Dart protocol workarounds.
 | `host-api-identity.patch` | Supply scoped API account identity separately from untouched native prompt inputs. Remove when native API registration supports the equivalent contract. |
 | `checkin-status.patch` | Optional read-only status hook, native campaign scope and expected-scope binding. Remove when upstream supplies equivalent receipt evidence and mutation boundaries. |
 | `zcode-binding.patch` | Optional target reauthorization and reward-context hooks; preserve device and reject stale/wrong identities before save. Remove when native contracts support these operations. |
-| `loomy-models.patch` | Preserve complete live native model shapes, reasoning tiers/defaults and request levels. Remove when upstream retains these catalog/wire facts. |
+| `loomy-models.patch` | Preserve live model metadata, reasoning levels and [native image routing](../docs/verification/2026-12-31-loomy-vision.md). Retire each change when upstream provides the same behavior. Recheck the served model before enabling image turns on another Loomy route. |
 | `zcode-response.patch` | Await native JSON model naming before restoring tool names. Remove when upstream composes both transforms for gift JSON and SSE replies. |
 | `workbuddy-usage.patch` | Give admitted routing refusals the exact requested account identity. Remove when upstream composes case-insensitive trace matching with free-window accounting. |
 | `workbuddy-desktop-identity.patch` | Bind desktop reads and recovery to the saved UID/domain, while allowing same-account rotation. Remove when upstream enforces the same account boundary. |
