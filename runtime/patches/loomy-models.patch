@@ -1,5 +1,5 @@
 # Preserve live model contracts, effort levels and native vision identity.
-# Source: https://github.com/magpie-community/plugins @ 942318c367566987433a6098e4c6457104ab7bcc
+# Source: https://github.com/magpie-community/plugins @ ea62f1022efb272dcf2211ba466387f36d579da4
 diff --git a/runtime/vendor/plugins/loomy/index.mjs b/runtime/vendor/plugins/loomy/index.mjs
 index 885d0e0..8bfeb3b 100644
 --- a/runtime/vendor/plugins/loomy/index.mjs

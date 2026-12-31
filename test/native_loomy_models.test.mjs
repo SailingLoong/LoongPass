@@ -32,6 +32,8 @@ test('Loomy keeps the original image bytes and selects the vision purpose only f
   expect(sent.at(-1).body.messages[0].content).toEqual([image]);
   const invalid = await send({model:request.model, messages:[{role:'user',content:[{type:'input_image',image_url:42,detail:'high'}]}]});
   expect(invalid.status).toBe(400);
+  const blank = await send({model:request.model, messages:[{role:'user',content:[{type:'image_url',image_url:{url:'  '}}]}]});
+  expect(blank.status).toBe(400);
   expect(sent).toHaveLength(2);
   for (const model of [request.model, 'Hy4-Flash', 'GLM-5.3-Flash', 'deepseek-v4.1-flash-1214']) {
     const text = {model, messages:[{role:'user',content:[{type:'text', text:JSON.stringify(image)}]}]};
