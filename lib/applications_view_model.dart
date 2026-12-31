@@ -56,6 +56,10 @@ class ApplicationsViewModel extends ChangeNotifier {
         ? const <AccountExpiryRecord>[]
         : owner!.expiryHistory;
     final catalog = service?.catalog ?? const <PluginModel>[];
+    final disabled = {
+      for (final grant in service?.grants ?? const <PluginModelGrant>[])
+        if (!grant.enabled) grant.account.registration,
+    };
     final rules = catalog.isEmpty ? const {} : service!.routingSettings;
     final members = <ManagedApp, List<PluginAccount>>{};
     final records = <ManagedApp, List<AccountExpiryRecord>>{};
@@ -89,6 +93,7 @@ class ApplicationsViewModel extends ChangeNotifier {
           now,
           ready: service?.catalogReady ?? false,
           failed: service?.catalogFailed ?? false,
+          disabled: disabled,
         ),
     };
     rows = Map.unmodifiable({
@@ -100,6 +105,7 @@ class ApplicationsViewModel extends ChangeNotifier {
             snapshot.directory,
             models,
             available: snapshot.modelsByAccount[a.registration] ?? const [],
+            modelEnabled: !disabled.contains(a.registration),
           ),
     });
     _boundary?.cancel();
@@ -133,30 +139,26 @@ class ApplicationSnapshot {
     DateTime now, {
     required bool ready,
     required bool failed,
+    required Set<AccountRegistration> disabled,
   }) : members = List.unmodifiable(accounts),
        quota = ApplicationQuota(app, accounts, history, now),
        scope = Set.unmodifiable(accounts.map((a) => a.registration)),
-       issue = accounts
-           .where(
-             (a) =>
-                 !a.active ||
-                 a.error == 'authorization_required' ||
-                 a.usage?['signIn'] == 'expired',
-           )
-           .firstOrNull,
+       issue = accounts.where((a) => a.authorizationRequired).firstOrNull,
        directory = List.unmodifiable(
          catalog.where(
            (m) =>
                m.official &&
                m.sourceProviders.any(app.nativeProviders.contains),
          ),
-       ),
-       empty = appModelAccess(
-         app.nativeProviders,
-         accounts,
-         catalogReady: ready,
-         catalogFailed: failed,
        ) {
+    empty = appModelAccess(
+      app.nativeProviders,
+      accounts,
+      catalogReady: ready,
+      catalogFailed: failed,
+      hasDirectory: directory.isNotEmpty,
+      disabled: disabled,
+    );
     final available = <String, Set<String>>{};
     final byRegistration = <AccountRegistration, List<PluginModel>>{};
     var allowed = 0;
@@ -194,7 +196,7 @@ class ApplicationSnapshot {
   final List<PluginModel> directory;
   final Set<AccountRegistration> scope;
   final ApplicationQuota quota;
-  final AppModelAccess empty;
+  late final AppModelAccess empty;
   final PluginAccount? issue;
   late final Map<String, Set<String>> usable;
   late final Map<AccountRegistration, List<PluginModel>> modelsByAccount;

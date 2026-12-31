@@ -14,6 +14,7 @@ Map<String, ApplicationField> applicationAccountFields(
   required DateTime now,
   List<PluginCreditExpiry>? expiryBatches,
   required Iterable<PluginModel> availableModels,
+  required bool modelEnabled,
   required bool giftOnly,
   required String funding,
 }) {
@@ -43,13 +44,17 @@ Map<String, ApplicationField> applicationAccountFields(
         : '${quotaAmount(next.amount!.amount, next.amount!.unit)} 到期',
   );
   final ids = availableModels.map((m) => m.id).toList();
-  final model = cell(
-    ids.firstOrNull ?? (a.catalogObserved ? '暂无可用模型' : '待核对'),
-    ids.length > 1 ? '另有 ${ids.length - 1} 个模型' : null,
-  );
-  final authorization = cell(
-    !a.active || a.error == 'authorization_required' ? '需要重新授权' : '已保存授权',
-  );
+  final model = switch (ids) {
+    _ when a.authorizationRequired => cell('需要重新授权'),
+    _ when !modelEnabled => cell('未启用模型调用'),
+    [final first, ...] => cell(
+      first,
+      ids.length > 1 ? '另有 ${ids.length - 1} 个模型' : null,
+    ),
+    _ when a.error == 'catalog_unavailable' => cell('模型目录读取失败'),
+    _ => cell(a.catalogObserved ? '暂无可用模型' : '待核对'),
+  };
+  final authorization = cell(a.authorizationRequired ? '需要重新授权' : '已保存授权');
   switch (a.provider) {
     case 'zcode':
       final plan = windows
@@ -113,12 +118,16 @@ class AccountRowSnapshot {
     List<PluginModel> catalog,
     PluginModelService? models, {
     Iterable<PluginModel>? available,
+    bool? modelEnabled,
   }) : batches = a.creditExpiriesAt(now),
        receipts = pluginClaimReceipts(a).toList(growable: false) {
     fields = applicationAccountFields(
       a,
       now: now,
       expiryBatches: batches,
+      modelEnabled:
+          modelEnabled ??
+          !catalog.any((m) => m.bindingsFor(a).any((b) => !b.grant.enabled)),
       availableModels:
           available ??
           catalog.where(

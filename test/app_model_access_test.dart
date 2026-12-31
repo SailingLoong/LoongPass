@@ -13,6 +13,17 @@ void main() {
         catalogObserved: catalogObserved,
         error: error,
       );
+  test('an expired login does not mask another account waiting for its fresh catalog', () {
+    final expired = member(error: 'authorization_required');
+    expect(
+      appModelAccess({'app'}, [expired, member(catalogObserved: false)], catalogReady: true).summary,
+      '正在读取模型目录',
+    );
+    expect(
+      appModelAccess({'app'}, [expired, member()], catalogReady: true).summary,
+      '账号未返回可开放的型号',
+    );
+  });
   test('pending catalog, unavailable session and an empty observed catalog have distinct labels', () {
     expect(
       appModelAccess({'app'}, [], catalogReady: false).summary,

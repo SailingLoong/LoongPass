@@ -18,10 +18,7 @@ String quotaAmount(num amount, String unit) => groupAccountAmount(
 /// Only add disjoint wallets, in their original unit. Model windows, percentages
 /// and key usage are not account balances.
 Map<String, num> applicationBalances(PluginAccount a, DateTime now) {
-  if (!a.active ||
-      a.error == 'authorization_required' ||
-      a.usage?['signIn'] == 'expired')
-    return {};
+  if (a.authorizationRequired) return {};
   if (a.provider == 'zcode') {
     final reward = a.facts['reward'];
     final current = a.usesZcodeRewardExpiry && reward is Map

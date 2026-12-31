@@ -50,8 +50,8 @@ class MagpieModelRouting {
   Iterable<String> get publicIds => _publicModels.keys;
 
   // A running Magpie compares plugin options to decide when to reload its
-  // native catalog. A login can rotate or change available accounts while
-  // all public aliases stay identical. Only compute this on synchronization.
+  // native catalog. Either the login or just its local grant can rotate while
+  // all aliases stay identical. Only the digest leaves this process.
   String get catalogRevision => sha256
       .convert(
         utf8.encode(
@@ -59,7 +59,12 @@ class MagpieModelRouting {
             for (final model in _publicModels.values)
               for (final b in model.bindings)
                 if (b.available)
-                  [b.exportedId, b.account.registrationId, b.native],
+                  [
+                    b.exportedId,
+                    b.account.registrationId,
+                    b.grant.token,
+                    b.native,
+                  ],
           ]),
         ),
       )

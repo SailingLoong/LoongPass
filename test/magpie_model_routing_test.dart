@@ -89,15 +89,17 @@ void main() {
   );
 
   test('a replacement login refreshes the running gateway even when all aliases stay the same', () async {
-    Future<Map> options(String revision) async {
+    Future<Map> options(String revision, {String token = 'synthetic'}) async {
       calls.clear();
+      final lateAccount = grant('late', registration: revision).account;
       final models = pluginModelCatalog([
-        grant('early'), grant('late', registration: revision),
+        grant('early'), PluginModelGrant(lateAccount, token, true),
       ], {'version': 4, 'published': {'deepseek-flash': true}}, DateTime.utc(2026, 11, 17));
       await client.syncRouting('/bridge', MagpieModelRouting(models));
       final payload = calls.singleWhere((c) => c.length > 1 && c[1] == 'options').last;
       expect(payload, isNot(contains(revision)));
       expect(payload, isNot(contains('synthetic')));
+      expect(payload, isNot(contains(token)));
       return jsonDecode(payload) as Map;
     }
     final before = await options('initial-registration');
@@ -105,6 +107,9 @@ void main() {
     final after = await options('replacement-registration');
     expect(before['routes'], after['routes']);
     expect(before['catalogRevision'], isNot(after['catalogRevision']));
+    final reenabled = await options('replacement-registration', token: 'replacement-secret');
+    expect(reenabled['routes'], after['routes']);
+    expect(reenabled['catalogRevision'], isNot(after['catalogRevision']));
   });
 
   test('exhausted members stay in source coverage and leave every Magpie route', () {

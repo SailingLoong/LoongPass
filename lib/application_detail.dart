@@ -252,10 +252,7 @@ class _ApplicationDetailState extends _ApplicationState<ApplicationDetail> {
         if (widget.tab == ApplicationTab.models) ...[
           if (usable.isEmpty)
             WorkspaceList([
-              WorkspaceRow(
-                directory.isEmpty ? empty.summary : '暂无可用模型',
-                subtitle: directory.isEmpty ? empty.detail : '请核对账号的模型权限及适用额度。',
-              ),
+              WorkspaceRow(empty.summary, subtitle: empty.detail),
             ]),
           for (final m in directory.where((m) => usable.containsKey(m.id)))
             WorkspaceRow(

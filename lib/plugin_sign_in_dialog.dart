@@ -224,7 +224,11 @@ class _PluginSignInDialogState extends State<PluginSignInDialog> {
 
   Future<void> _saved(String key) => widget.accounts.authorizationSaved(
     key,
-    expectedRegistrationId: _target?.registrationId,
+    // Some plugins only offer normal sign-in. Whenever that flow returns
+    // the selected account, the original registration must still be current.
+    expectedRegistrationId: widget.target?.key == key
+        ? widget.target!.registrationId
+        : _target?.registrationId,
   );
 
   void _selectMethod() {

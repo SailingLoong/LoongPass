@@ -77,6 +77,9 @@ class PluginModelService extends ChangeNotifier {
   Timer? _quotaBoundary;
   Map<String, dynamic> _data = {};
   Future<void> _writes = Future.value();
+  // If a registration changes while storage is unavailable, keep its old
+  // grant revoked in memory and retire it on the next successful write.
+  final _pendingRevocations = <String>{};
   ModelListener? _server;
   final _active = <PluginFetch, ({PluginModelGrant grant, String model})>{};
   bool _closed = false;
@@ -136,15 +139,24 @@ class PluginModelService extends ChangeNotifier {
     await _edit((data) => data['managedGroups'] = groups.toList());
   }
 
-  List<PluginModelGrant> get grants => List.unmodifiable([
-    for (final account in accounts.accounts)
-      PluginModelGrant(
-        account,
-        _rows[account.key]?['token'] ?? '',
-        _rows[account.key]?['enabled'] == true &&
-            _rows[account.key]?['registrationId'] == account.registrationId,
-      ),
-  ]);
+  String? _enabledToken(Map rows, AccountRegistration ref) {
+    final row = rows[ref.key];
+    if (row?['enabled'] != true || row['registrationId'] != ref.id) return null;
+    final token = row['token'];
+    return token is String &&
+            token.isNotEmpty &&
+            !_pendingRevocations.contains(token)
+        ? token
+        : null;
+  }
+
+  PluginModelGrant _grantFor(PluginAccount account) {
+    final token = _enabledToken(_rows, account.registration);
+    return PluginModelGrant(account, token ?? '', token != null);
+  }
+
+  List<PluginModelGrant> get grants =>
+      List.unmodifiable(accounts.accounts.map(_grantFor));
 
   Future<void> start() async {
     final saved = await store.read();
@@ -194,6 +206,7 @@ class PluginModelService extends ChangeNotifier {
     if (upgradeService || upgradeRouting)
       await store.write(saved.revision, _data);
     _updateCatalog();
+    accounts.onRegistrationChanged = _replaceGrant;
     accounts.addListener(_changed);
     directory?.addListener(_changed);
     if (enabled) {
@@ -221,9 +234,15 @@ class PluginModelService extends ChangeNotifier {
     final next = _writes.then((_) async {
       if (_closed) throw StateError('Model service closed');
       final doc = await store.read();
+      if (_pendingRevocations.isNotEmpty) {
+        (doc.data['grants'] as Map).removeWhere(
+          (_, row) => _pendingRevocations.contains(row['token']),
+        );
+      }
       change(doc.data);
       try {
         await store.write(doc.revision, doc.data);
+        _pendingRevocations.clear();
       } catch (_) {
         try {
           _data = (await store.read()).data;
@@ -246,6 +265,52 @@ class PluginModelService extends ChangeNotifier {
     await enableRegistrations({account.registration}, value);
   }
 
+  /// Preserve only the user's choice for this exact predecessor. Never infer
+  /// consent from a mismatched row at startup or reuse the previous secret.
+  Future<void> _replaceGrant(
+    AccountRegistration previous,
+    AccountRegistration? current,
+  ) async {
+    final revoked = _enabledToken(_rows, previous);
+    if (revoked == null) return;
+    try {
+      await _edit((data) {
+        final rows = data['grants'] as Map;
+        if (_enabledToken(rows, previous) != revoked) return;
+        rows.remove(previous.key);
+        if (current != null && current.key == previous.key) {
+          _setGrants(rows, {current}, true);
+        }
+      });
+    } catch (_) {
+      // Never reuse an old token if both stores failed. A successful readback
+      // of a committed replacement is authoritative after a lost acknowledgement.
+      if (!_closed && _enabledToken(_rows, previous) == revoked) {
+        _pendingRevocations.add(revoked);
+        _changed();
+      }
+    }
+  }
+
+  void _setGrants(Map rows, Set<AccountRegistration> selection, bool value) {
+    final current = {for (final a in accounts.accounts) a.registration: a};
+    for (final ref in selection) {
+      final account = current[ref];
+      if (account == null || value && account.authorizationRequired) {
+        throw StateError('Account registration changed');
+      }
+      if (!value) {
+        rows.remove(ref.key);
+      } else if (_enabledToken(rows, ref) == null) {
+        rows[ref.key] = {
+          'token': _token(),
+          'enabled': true,
+          'registrationId': ref.id,
+        };
+      }
+    }
+  }
+
   /// Save a single consent for exactly the registrations the user saw.
   Future<void> enableRegistrations(
     Set<AccountRegistration> selection,
@@ -253,25 +318,7 @@ class PluginModelService extends ChangeNotifier {
   ) {
     final expected = Set.of(selection);
     if (expected.isEmpty) return Future.value();
-    return _edit((data) {
-      final current = {for (final a in accounts.accounts) a.registration: a};
-      final rows = data['grants'] as Map;
-      for (final ref in expected) {
-        final account = current[ref];
-        if (account == null ||
-            value &&
-                (!account.active ||
-                    account.error == 'authorization_required')) {
-          throw StateError('Account registration changed');
-        }
-        final old = rows[ref.key] as Map?;
-        rows[ref.key] = {
-          'token': old?['registrationId'] == ref.id ? old!['token'] : _token(),
-          'enabled': value,
-          'registrationId': ref.id,
-        };
-      }
-    });
+    return _edit((data) => _setGrants(data['grants'] as Map, expected, value));
   }
 
   Future<void> setAutoRoutingPriority(AutoRoutingPriority priority) =>
@@ -373,14 +420,10 @@ class PluginModelService extends ChangeNotifier {
       enabled &&
       accounts.accounts.any(
         (a) =>
-            a.key == grant.account.key &&
-            a.active &&
-            a.registrationId == grant.account.registrationId,
+            a.registration == grant.account.registration &&
+            !a.authorizationRequired,
       ) &&
-      _rows[grant.account.key]?['enabled'] == true &&
-      _rows[grant.account.key]?['token'] == grant.token &&
-      _rows[grant.account.key]?['registrationId'] ==
-          grant.account.registrationId;
+      _enabledToken(_rows, grant.account.registration) == grant.token;
   void _changed() {
     if (_closed) return;
     _updateCatalog();
@@ -441,7 +484,7 @@ class PluginModelService extends ChangeNotifier {
         await _json(request.response, 401, {'error': 'grant_unavailable'});
         return;
       }
-      if (!catalogReady && (!grant.account.catalogObserved || catalogFailed)) {
+      if (!grant.account.catalogObserved || catalogFailed) {
         request.response.headers.set('retry-after', '3');
         await _json(request.response, HttpStatus.serviceUnavailable, {
           'error': catalogFailed ? 'catalog_unavailable' : 'catalog_pending',
@@ -782,6 +825,9 @@ class PluginModelService extends ChangeNotifier {
     _closed = true;
     _quotaBoundary?.cancel();
     _catalog = const [];
+    if (accounts.onRegistrationChanged == _replaceGrant) {
+      accounts.onRegistrationChanged = null;
+    }
     accounts.removeListener(_changed);
     directory?.removeListener(_changed);
     await _stop();

@@ -96,6 +96,8 @@ class _Runtime implements PluginRuntime {
 }
 
 class _Accounts extends ChangeNotifier implements PluginAccounts {
+  @override
+  RegistrationChangeHandler? onRegistrationChanged;
   _Accounts(
     this.runtime, {
     List<PluginAccount> rows = const [],
@@ -126,6 +128,7 @@ class _Accounts extends ChangeNotifier implements PluginAccounts {
   @override
   bool catalogReady = true;
   String? saved;
+  String? expectedRegistration;
   @override
   String? error;
   @override
@@ -148,6 +151,7 @@ class _Accounts extends ChangeNotifier implements PluginAccounts {
       );
     }
     saved = key;
+    expectedRegistration = expectedRegistrationId;
   }
 
   @override
@@ -2082,6 +2086,43 @@ void main() {
         find.widgetWithText(FButton, '开始授权'),
       );
       expect(action.onPress, isNotNull);
+    },
+  );
+
+  testDesktopWidgets(
+    'a provider with only a normal login still checks the original registration on retry',
+    (tester) async {
+      final runtime = _Runtime()..auto = true;
+      final target = PluginAccount(
+        key: 'workbuddy#one',
+        active: true,
+        models: const [],
+        facts: {'provider': 'workbuddy', 'uid': 'user', 'registrationId': 'original'},
+      );
+      final accounts = _Accounts(runtime, rows: [target], providers: {
+        'workbuddy': {
+          'name': 'WorkBuddy',
+          'methods': [{'type': 'oauth', 'label': '官方登录'}],
+        },
+      });
+      addTearDown(accounts.dispose);
+      await tester.pumpWidget(DesktopTestApp(
+        home: PluginSignInDialog(
+          accounts: accounts,
+          providerIds: const {'workbuddy'},
+          title: '更新授权',
+          target: target,
+          quickStart: false,
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('开始授权'));
+      await tester.pump();
+      await tester.pump();
+      runtime.callback!.complete({'ok': true, 'account': target.key});
+      await tester.pump();
+      expect(accounts.saved, target.key);
+      expect(accounts.expectedRegistration, 'original');
     },
   );
 

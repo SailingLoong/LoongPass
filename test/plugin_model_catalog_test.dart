@@ -442,6 +442,25 @@ void main() {
     );
   });
 
+  test('WorkBuddy Hy4.1 flash keeps the published Hy4 Flash route and its live request ID', () {
+    final source = grant('buddy', 'workbuddy', [
+      {'id': 'hy4.1-flash', 'apiId': 'hy4.1-flash', 'name': 'Hy4.1 flash', 'free': true},
+      {'id': 'hy4.1-flash-paid', 'name': 'Hy4.1 flash (PAID)'},
+    ]);
+    final catalog = pluginModelCatalog([source], {
+      'version': modelRoutingVersion,
+      'previous': {
+        'published': {'hy4-flash': true},
+      },
+    }, now);
+    final flash = catalog.where((m) => m.published);
+    expect(flash.map((m) => m.id), ['hy4-flash']);
+    expect(flash.single.availableAccounts, 1);
+    expect(flash.single.bindings.single.native['apiId'], 'hy4.1-flash');
+    expect(MagpieModelRouting(catalog).exposed, {'accounts/buddy/workbuddy/hy4.1-flash'});
+    expect(officialModelId('loomy', {'id': 'hy4.1-flash'}), isNull);
+  });
+
   test('regional channel IDs resolve official model aliases', () {
     for (final (provider, native, expected) in [
       ('trae-cn', 'glm-5.3-max', 'glm-5.3'),
