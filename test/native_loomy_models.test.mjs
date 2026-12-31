@@ -10,7 +10,63 @@ import { LoomyAuthPlugin, _internal } from '../runtime/vendor/plugins/loomy/inde
 const original = globalThis.fetch;
 afterEach(() => { globalThis.fetch = original; });
 
-test('Loomy passes image parts to current Flash models and marks inline images only for the legacy DeepSeek wire format', async () => {
+test('Loomy keeps the original image bytes and selects the vision purpose only for a Qwen image turn', async () => {
+  const sent = [];
+  globalThis.fetch = async (endpoint, init) => {
+    sent.push({url:String(endpoint), body:JSON.parse(init.body), purpose:new Headers(init.headers).get('x-loomy-request-purpose')});
+    return Response.json({model:'qwen3.8-flash', choices:[{message:{content:'fixture'}}]});
+  };
+  const hooks = await LoomyAuthPlugin();
+  const loader = await hooks.auth.loader(async () => ({type:'oauth', access:'fixture'}));
+  const send = body => loader.fetch('https://fixture.invalid/chat/completions', {method:'POST', body:JSON.stringify(body)});
+  const image = {type:'image_url', image_url:{url:'data:image/png;base64,AAEC/w==', detail:'high'}};
+  const request = {model:'qwen3.8-flash', messages:[
+    {role:'user', content:[image, {type:'text', text:'Read both.'},
+      {type:'image_url', image_url:{url:'data:image/jpeg;base64,/9j/AA=='}}]},
+    {role:'assistant', content:'OK'}, {role:'user', content:'Which one came first?'},
+  ]};
+  expect((await (await send(request)).json()).model).toBe(request.model);
+  expect(sent).toEqual([{url:'https://loomyad.xunfei.cn/api/v1/chat/completions', body:request, purpose:'kb.vision'}]);
+  await send({model:request.model, stream:true, messages:[{role:'user',content:[{type:'input_image',image_url:image.image_url.url,detail:'high'}]}]});
+  expect(sent.at(-1).purpose).toBe('kb.vision');
+  expect(sent.at(-1).body.messages[0].content).toEqual([image]);
+  const invalid = await send({model:request.model, messages:[{role:'user',content:[{type:'input_image',image_url:42,detail:'high'}]}]});
+  expect(invalid.status).toBe(400);
+  const blank = await send({model:request.model, messages:[{role:'user',content:[{type:'image_url',image_url:{url:'  '}}]}]});
+  expect(blank.status).toBe(400);
+  expect(sent).toHaveLength(2);
+  for (const model of [request.model, 'Hy4-Flash', 'GLM-5.3-Flash', 'deepseek-v4.1-flash-1214']) {
+    const text = {model, messages:[{role:'user',content:[{type:'text', text:JSON.stringify(image)}]}]};
+    await send(text);
+    expect(sent.at(-1)).toMatchObject({body:text, purpose:null});
+  }
+});
+
+test('Loomy declines a picture before dispatch when its vision route would substitute Qwen', async () => {
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; return Response.json({choices:[]}); };
+  const hooks = await LoomyAuthPlugin();
+  const loader = await hooks.auth.loader(async () => ({type:'oauth',access:'fixture'}));
+  for (const model of ['deepseek-v4.1-flash-1214', 'Hy4-Flash', 'GLM-5.3-Flash']) {
+    for (const part of [
+      {type:'image_url', image_url:{url:'data:image/png;base64,AQID'}},
+      {type:'input_image', image_url:'data:image/jpeg;base64,/9j/AA=='},
+    ]) {
+      const messages = [{role:'user',content:[{type:'text',text:'Read.'},part]}];
+      const response = await loader.fetch('https://fixture.invalid/chat/completions', {
+        method:'POST', body:JSON.stringify({model, messages, stream:true}),
+      });
+      expect(response.status).toBe(422);
+      expect(response.headers.get('x-magpie-shape-refused')).toBe('1');
+      const message = (await response.json()).error.message;
+      expect(message).toContain(model);
+      expect(message).toContain('qwen3.8-flash');
+    }
+  }
+  expect(calls).toBe(0);
+});
+
+test('Loomy preserves other image parts and marks inline images only for the legacy DeepSeek wire format', async () => {
   const image = 'data:image/png;base64,AAEC/w==';
   const url = 'https://example.invalid/card.png';
   const messages = [{role:'user', content:[
@@ -28,7 +84,7 @@ test('Loomy passes image parts to current Flash models and marks inline images o
   const request = model => loader.fetch('https://fixture.invalid/chat/completions', {
     method:'POST', body:JSON.stringify({model, messages}),
   });
-  for (const model of ['GLM-5.3-Flash', 'Hy4-Flash', 'DeepSeek-V4.1-Flash', 'deepseek-v4.1-flash-1017']) {
+  for (const model of ['DeepSeek-V4.1-Flash', 'deepseek-v4.1-flash-1017']) {
     await request(model);
     expect(sent.at(-1).messages).toEqual(messages);
   }
