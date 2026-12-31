@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/personal_plan_schedule.dart';
+import '../lib/applications_view_model.dart';
+import '../lib/managed_app.dart';
 import '../lib/plugin_accounts.dart';
 import '../lib/plugin_model_service.dart';
 import '../lib/magpie_model_routing.dart';
@@ -30,6 +32,42 @@ PluginAccount identity(
 );
 
 void main() {
+  test('WorkBuddy separates a stale grant from an expired login and a working peer', () async {
+    final accounts = WorkspaceFixtureAccounts();
+    addTearDown(accounts.dispose);
+    final pending = identity('workbuddy', 'pending', ['hy4.1-flash']);
+    final ready = identity('workbuddy', 'ready', ['hy4.1-flash']);
+    final expired = identity('workbuddy', 'expired', ['hy4.1-flash']);
+    expired.usage!['signIn'] = 'expired';
+    accounts.accounts..clear()..addAll([pending, ready, expired]);
+    final store = MemoryAccountStore('login')..data = {
+      'version': 5,
+      'grants': {
+        for (final a in accounts.accounts)
+          a.key: {'registrationId': a == pending ? 'previous' : a.key, 'token': a.key, 'enabled': true},
+      },
+    };
+    final service = PluginModelService(accounts: accounts, store: store, port: 0);
+    await service.start();
+    addTearDown(service.close);
+    final apps = ApplicationsViewModel(null, service);
+    addTearDown(apps.dispose);
+    String status(PluginAccount account) => apps.rows[account.registration]!.fields['可用模型']!.value;
+    expect(status(pending), '未启用模型调用');
+    expect(status(expired), '需要重新授权');
+    expect(status(ready), 'hy4-flash');
+    expect(apps[ManagedApp.workbuddy].usable['hy4-flash'], {'ready'});
+    await expectLater(service.enable(expired.key, true), throwsStateError);
+    await service.enable(ready.key, false);
+    await Future<void>.value();
+    expect(apps[ManagedApp.workbuddy].empty.summary, '未启用模型调用');
+    await service.enable(ready.key, true);
+    await service.enable(pending.key, true);
+    await Future<void>.value();
+    expect(status(pending), 'hy4-flash');
+    expect(apps[ManagedApp.workbuddy].usable['hy4-flash'], {'ready', 'pending'});
+  });
+
   test('personal hours survive restart without widening existing ZCode grants', () async {
     final accounts = WorkspaceFixtureAccounts();
     final restricted = identity('zcode', 'gift-account', ['GLM-5.3'], giftOnly: true);

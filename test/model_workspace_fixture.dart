@@ -45,6 +45,8 @@ class ModelWorkspaceFixture implements PluginApplication {
 class WorkspaceFixtureAccounts extends ChangeNotifier
     implements PluginAccounts {
   @override
+  RegistrationChangeHandler? onRegistrationChanged;
+  @override
   final expiryHistory = <AccountExpiryRecord>[];
   @override
   bool catalogReady = true;

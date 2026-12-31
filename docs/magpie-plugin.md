@@ -110,8 +110,17 @@ for each enabled account. It does not log in to WorkBuddy, MiniMax, Qoder, TRAE,
 ZCode or Loomy itself. LoongPass owns the official vendor authorization, native
 credential refresh, reward transactions and client activation. Original vendor
 credentials remain in LoongPass's application-private directory; Magpie saves only
-local invocation grants. Revoking, deleting or reauthorizing an account invalidates
-its former grant. Requests cannot follow a redirect to leak that local grant.
+local invocation grants. Disabling model access, deleting an account or signing
+in again invalidates the former grant. If the same verified account had model
+access enabled immediately before reauthorization, LoongPass issues a new grant
+and synchronizes it with a connected Magpie. A normal background token refresh
+keeps the registration. A disabled, removed or mismatched registration cannot
+grant access to a new login. Requests cannot follow a redirect to leak a grant.
+
+If an earlier version saved the login without enabling its models, open the
+account's model permissions to enable it. The local catalog returns HTTP 401
+for an invalid grant or expired login and HTTP 503 while the current login is
+waiting for its first model list. Other accounts keep their own access.
 
 Direct community provider plugins authorize the vendor account in Magpie. Choose
 this companion when you want LoongPass's multi-account/reward/expiry workflow and

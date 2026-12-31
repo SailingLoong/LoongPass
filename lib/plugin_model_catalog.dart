@@ -28,8 +28,7 @@ class PluginModelGrant {
   final PluginAccount account;
   final String token;
   final bool enabled;
-  bool get authorizationRequired =>
-      !account.active || account.error == 'authorization_required';
+  bool get authorizationRequired => account.authorizationRequired;
   bool get available => enabled && !authorizationRequired;
 }
 

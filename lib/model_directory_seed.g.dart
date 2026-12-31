@@ -1,7 +1,7 @@
 // Generated from the signed website directory by tool/import_model_directory.dart.
 const bundledModelDirectoryJson = r'''{
   "schemaVersion": 1,
-  "revision": 16,
+  "revision": 18,
   "publishers": {
     "deepseek": {
       "source": "https://api-docs.deepseek.com/quick_start/pricing/",
@@ -27,10 +27,12 @@ const bundledModelDirectoryJson = r'''{
         "claude-opus-4-8",
         "claude-opus-5",
         "claude-opus-5-5",
+        "claude-opus-5-6",
         "claude-sonnet-4-5",
         "claude-sonnet-4-6",
         "claude-sonnet-5",
-        "claude-sonnet-5-5"
+        "claude-sonnet-5-5",
+        "claude-sonnet-5-6"
       ]
     },
     "openai": {
@@ -118,7 +120,8 @@ const bundledModelDirectoryJson = r'''{
         "kimi-k2.7-code-highspeed",
         "kimi-k3",
         "kimi-k3.1-pro",
-        "kimi-k3.1-pro-highspeed"
+        "kimi-k3.1-pro-highspeed",
+        "kimi-k3.2-flash"
       ]
     },
     "zhipuai": {
@@ -141,6 +144,7 @@ const bundledModelDirectoryJson = r'''{
     "alibaba": {
       "source": "https://help.aliyun.com/zh/model-studio/newly-released-models",
       "models": [
+        "qwen-audio-3.1-understanding",
         "qwen3-coder-next",
         "qwen3.5-plus",
         "qwen3.6-plus",
@@ -243,7 +247,8 @@ const bundledModelDirectoryJson = r'''{
     },
     "workbuddy": {
       "hy4std": "hy4",
-      "hy4flash-free": "hy4-flash"
+      "hy4flash-free": "hy4-flash",
+      "hy4.1-flash": "hy4-flash"
     },
     "trae": {
       "deepseek-v4-flash-official": "deepseek-flash",

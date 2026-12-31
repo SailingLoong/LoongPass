@@ -13,6 +13,7 @@ import 'temp_directory.dart';
 
 void main() {
   _identityTests();
+  _modelGrantTests();
   test('matching official contact survives restore and failed reauthorization cannot attach a different user', () async {
     final h = await _IdentityHarness.open(auth: {'name': 'Nickname'}, start: false);
     Future<void> reauthorizeAndWaitForProfile() async {
@@ -287,6 +288,182 @@ class _IdentityHarness {
       await accounts.refresh();
     }
     return harness;
+  }
+}
+
+void _modelGrantTests() {
+  Future<(_IdentityHarness, PluginModelService)> setup() async {
+    final h = await _IdentityHarness.open(
+      provider: 'workbuddy',
+      auth: {'domain': 'www.workbuddy.cn'},
+    );
+    final models = PluginModelService(
+      accounts: h.accounts,
+      store: MemoryAccountStore('model-permissions'),
+      port: 0,
+    );
+    await models.start();
+    await models.enable(h.key, true);
+    await models.setEnabled(true);
+    addTearDown(() async {
+      if (models.running) await models.close();
+    });
+    return (h, models);
+  }
+
+  Future<int> catalog(PluginModelService models, String token) async {
+    final client = HttpClient();
+    try {
+      final request = await client.getUrl(models.endpoint!.resolve('/plugin/catalog'));
+      request.headers.set('authorization', 'Bearer $token');
+      final response = await request.close();
+      await response.drain<void>();
+      return response.statusCode;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  test('reauthorizing the same expired WorkBuddy identity issues a fresh grant that survives restart', () async {
+    final (h, models) = await setup();
+    final old = models.grants.single;
+    expect(await catalog(models, old.token), 200);
+    await h.control({'usageResult': {'signIn': 'expired'}});
+    await h.accounts.refresh();
+    expect(models.grants.single.authorizationRequired, isTrue);
+    await h.replace({'access': 'renewed-login'});
+    await h.control({});
+    await h.accounts.authorizationSaved(h.key, expectedRegistrationId: old.account.registrationId);
+    final next = models.grants.single;
+    expect(next.account.registration, isNot(old.account.registration));
+    expect(next.account.catalogObserved, isFalse);
+    expect(next.available, isTrue);
+    expect(next.token, isNotEmpty);
+    expect(next.token, isNot(old.token));
+    expect(await catalog(models, next.token), 503,
+        reason: 'Do not publish an empty catalog while the new login is awaiting its first observation.');
+    await h.accounts.refresh();
+    expect(await catalog(models, old.token), 401);
+    expect(await catalog(models, next.token), 200);
+    final restored = PluginModelService(accounts: h.accounts, store: models.store, port: 0);
+    await models.close();
+    await restored.start();
+    addTearDown(restored.close);
+    expect(await catalog(restored, old.token), 401);
+    expect(await catalog(restored, next.token), 200);
+  });
+
+  test('disabling and re-enabling cannot revive a revoked token', () async {
+    final (h, models) = await setup();
+    final old = models.grants.single.token;
+    await models.enable(h.key, false);
+    expect(await catalog(models, old), 401);
+    await models.enable(h.key, true);
+    expect(await catalog(models, old), 401);
+    final current = models.grants.single.token;
+    expect(await catalog(models, current), 200);
+    await models.enable(h.key, true);
+    expect(await catalog(models, current), 200);
+  });
+
+  test('an expired account cannot query the local catalog or block a subsequent reauthorization', () async {
+    final (h, models) = await setup();
+    final token = models.grants.single.token;
+    await h.control({'usageResult': {'signIn': 'expired'}});
+    await h.accounts.refresh();
+    expect(await catalog(models, token), 401);
+    await h.control({});
+    await h.accounts.authorizationSaved(h.key);
+    await h.accounts.refresh();
+    expect(await catalog(models, token), 401);
+    expect(await catalog(models, models.grants.single.token), 200);
+  });
+
+  test('a failed grant write leaves the verified login usable for explicit enablement', () async {
+    final (h, models) = await setup();
+    final old = models.grants.single;
+    final store = models.store as MemoryAccountStore;
+    store.beforeWrite = () async => throw StateError('write failed');
+    await h.accounts.authorizationSaved(h.key);
+    expect(h.accounts.accounts.single.active, isTrue);
+    expect(models.grants.single.enabled, isFalse);
+    expect(await catalog(models, old.token), 401);
+    store.beforeWrite = null;
+    await models.enable(h.key, true);
+    await h.accounts.refresh();
+    expect(await catalog(models, old.token), 401);
+    expect(await catalog(models, models.grants.single.token), 200);
+  });
+
+  test('an uncommitted registration cannot use the previous grant with changed credentials', () async {
+    final (h, models) = await setup();
+    final old = models.grants.single.token;
+    await h.replace({'access': 'new-login'});
+    h.store.beforeWrite = () async => throw StateError('storage unavailable');
+    await expectLater(h.accounts.authorizationSaved(h.key), throwsStateError);
+    h.store.beforeWrite = null;
+    await h.accounts.refresh();
+    expect(await catalog(models, old), 401);
+    expect(models.grants.single.enabled, isFalse);
+  });
+
+  test('a failed login and grant write cannot resurrect the old token on the next settings edit', () async {
+    final (h, models) = await setup();
+    final token = models.grants.single.token;
+    final store = models.store as MemoryAccountStore;
+    store.beforeWrite = h.store.beforeWrite = () async => throw StateError('write failed');
+    await expectLater(h.accounts.authorizationSaved(h.key), throwsStateError);
+    store.beforeWrite = h.store.beforeWrite = null;
+    await h.accounts.refresh();
+    await models.markRoutingConnected();
+    expect(await catalog(models, token), 401);
+    await models.enable(h.key, true);
+    expect(await catalog(models, token), 401);
+    expect(await catalog(models, models.grants.single.token), 200);
+  });
+
+  test('a lost acknowledgement of a new login never reactivates its predecessor', () async {
+    final (h, models) = await setup();
+    final before = models.grants.single;
+    h.store.afterWrite = () async => throw StateError('lost acknowledgement');
+    await expectLater(h.accounts.authorizationSaved(h.key), throwsStateError);
+    h.store.afterWrite = null;
+    await h.accounts.refresh();
+    expect(await catalog(models, before.token), 401);
+    expect(models.grants.single.enabled, isFalse);
+  });
+
+  test('a background refresh preserves a working grant without issuing another one', () async {
+    final (h, models) = await setup();
+    final before = models.grants.single;
+    await h.replace({'access': 'background-refresh'});
+    await h.accounts.refresh();
+    expect(await catalog(models, before.token), 200);
+    expect(models.grants.single.account.registration, before.account.registration);
+  });
+
+  for (final state in ['disabled', 'removed', 'quarantined', 'stale']) {
+    test('a $state registration cannot confer model access on a later login', () async {
+      final (h, models) = await setup();
+      final old = models.grants.single.token;
+      switch (state) {
+        case 'disabled':
+          await models.enable(h.key, false);
+        case 'removed':
+          await h.accounts.remove(h.key);
+        case 'quarantined':
+          await h.replace({'uid': 'other'});
+          await expectLater(h.accounts.authorizationSaved(h.key), throwsStateError);
+        case 'stale':
+          await h.accounts.edit((data) => data['accounts'][h.key]['registrationId'] = 'changed');
+      }
+      await h.replace({'uid': 'official', 'access': 'fresh'});
+      await h.accounts.authorizationSaved(h.key);
+      await h.accounts.refresh();
+      expect(models.grants.single.enabled, isFalse);
+      expect(models.grants.single.token, isEmpty);
+      expect(await catalog(models, old), 401);
+    });
   }
 }
 

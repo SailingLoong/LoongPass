@@ -1016,10 +1016,7 @@ class PluginAccountsPanelState extends State<PluginAccountsPanel> {
 Map _reward(PluginAccount a) =>
     a.facts['reward'] is Map ? a.facts['reward'] : const {};
 bool _needsAuthorization(PluginAccount a) =>
-    !a.active ||
-    a.error == 'authorization_required' ||
-    a.usage?['signIn'] == 'expired' ||
-    _rewardState(a) == 'authorization_required';
+    a.authorizationRequired || _rewardState(a) == 'authorization_required';
 
 bool _pending(PluginAccount a) =>
     {'pending', 'unknown'}.contains(_reward(a)['status']) &&
@@ -1141,10 +1138,7 @@ String _status(PluginAccount a) {
 }
 
 String _statusLabel(PluginAccount a) {
-  if (!a.active ||
-      a.error == 'authorization_required' ||
-      a.usage?['signIn'] == 'expired')
-    return '需要重新授权';
+  if (a.authorizationRequired) return '需要重新授权';
   if (_pending(a)) return '领取回执未确认';
   if (a.provider != 'zcode' && _usageFailure(a) != null) return '额度查询未完成';
   return switch (_rewardState(a)) {

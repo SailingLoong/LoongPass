@@ -37,6 +37,10 @@ String pluginRewardIdentity(String provider, String realm, String uid) =>
     jsonEncode([provider, realm, uid]);
 
 typedef AccountRegistration = ({String key, String id});
+typedef RegistrationChangeHandler = Future<void> Function(
+  AccountRegistration previous,
+  AccountRegistration? current,
+);
 
 typedef AccountPlan = ({String provider, String realm, String? name});
 
@@ -77,6 +81,10 @@ class PluginAccount {
   final bool usesApiKey;
   bool get usesZcodePlanKey => provider == 'zcode' && usesApiKey;
   final bool active;
+  bool get authorizationRequired =>
+      !active ||
+      error == 'authorization_required' ||
+      usage?['signIn'] == 'expired';
   String get provider => facts['provider'];
   String get uid => facts['uid'] ?? '';
   String get nickname => AccountContacts.redactLabel(facts['label'] ?? uid);
@@ -221,6 +229,10 @@ class PluginAccounts extends ChangeNotifier {
   }) : credentials = PluginCredentials(runtime);
   final PluginRuntime runtime;
   final PluginCredentials credentials;
+
+  /// Only a verified replacement of the same identity has a successor.
+  /// Ordinary token refreshes do not replace a registration.
+  RegistrationChangeHandler? onRegistrationChanged;
   final _tasks = PluginAccountTasks();
   final AccountDocumentStore store;
   final Set<String> enabledProviders;
@@ -794,8 +806,10 @@ class PluginAccounts extends ChangeNotifier {
   }
 
   Future<void> remove(String key) async {
+    late final AccountRegistration removed;
     await edit((data) {
       final row = (data['accounts'] as Map)[key] as Map;
+      removed = (key: key, id: row['registrationId'] as String);
       row['removed'] = true;
       for (final field in [
         'contacts',
@@ -807,6 +821,7 @@ class PluginAccounts extends ChangeNotifier {
       }
       row['registrationId'] = newAccountRegistrationId();
     });
+    await onRegistrationChanged?.call(removed, null);
     await runtime.call('signOut', {
       'provider': key.split('#').first,
       'account': key,
@@ -825,54 +840,80 @@ class PluginAccounts extends ChangeNotifier {
     final identity = _identity(key, auth);
     _native[key] = auth;
     var rejected = false;
-    await edit((data) {
-      final rows =
-          data.putIfAbsent('accounts', () => <String, dynamic>{}) as Map;
-      final old = rows[key] as Map?;
-      if (expectedRegistrationId != null &&
-          (old == null ||
-              old['removed'] == true ||
-              old['registrationId'] != expectedRegistrationId)) {
-        throw StateError('Account registration changed');
+    final priorId = _row(key)?['registrationId'];
+    final previous = priorId is String && priorId.isNotEmpty
+        ? (key: key, id: priorId)
+        : null;
+    var sameOwner = false;
+    final current = (key: key, id: newAccountRegistrationId());
+    try {
+      await edit((data) {
+        final rows =
+            data.putIfAbsent('accounts', () => <String, dynamic>{}) as Map;
+        final old = rows[key] as Map?;
+        if (expectedRegistrationId != null &&
+            (old == null ||
+                old['removed'] == true ||
+                old['registrationId'] != expectedRegistrationId)) {
+          throw StateError('Account registration changed');
+        }
+        if (identity == null || old != null && !_sameIdentity(key, old, auth)) {
+          final row = old ?? _adopted(key, auth);
+          row['quarantine'] ??= 'native_identity_mismatch';
+          rows[key] = row;
+          rejected = true;
+          return;
+        }
+        sameOwner =
+            old != null &&
+            old['registrationId'] == priorId &&
+            old['removed'] != true &&
+            old['quarantine'] == null &&
+            old['profileStatus'] != 'identity_mismatch';
+        // A new registration needs its own model and quota observations.
+        _discard(key);
+        _errors.remove(key);
+        rows[key] =
+            {
+                ...?old,
+                'provider': identity.provider,
+                'uid': identity.uid,
+                'realm': identity.realm,
+                if (identity.accountId != null) 'accountId': identity.accountId,
+                'label': _label(auth),
+                'contacts': {
+                  ...?old?['contacts'] as Map?,
+                  ...AccountContacts.fromGrant(auth).fields,
+                },
+                'registrationId': current.id,
+              }
+              ..remove('profileCheckedAt')
+              ..remove('profileStatus')
+              ..remove('quarantine')
+              ..remove('removed');
+      });
+    } catch (_) {
+      // The native login has already changed, even if recording it failed.
+      if (previous != null &&
+          (expectedRegistrationId == null ||
+              expectedRegistrationId == priorId)) {
+        await onRegistrationChanged?.call(previous, null);
       }
-      if (identity == null || old != null && !_sameIdentity(key, old, auth)) {
-        final row = old ?? _adopted(key, auth);
-        row['quarantine'] ??= 'native_identity_mismatch';
-        rows[key] = row;
-        rejected = true;
-        return;
-      }
-      // Quota and models observed under the previous registration cannot
-      // describe the newly saved login, even if it reused the same slot.
-      _discard(key);
-      _errors.remove(key);
-      rows[key] =
-          {
-              ...?old,
-              'provider': identity.provider,
-              'uid': identity.uid,
-              'realm': identity.realm,
-              if (identity.accountId != null) 'accountId': identity.accountId,
-              'label': _label(auth),
-              'contacts': {
-                ...?old?['contacts'] as Map?,
-                ...AccountContacts.fromGrant(auth).fields,
-              },
-              'registrationId': newAccountRegistrationId(),
-            }
-            ..remove('profileCheckedAt')
-            ..remove('profileStatus')
-            ..remove('quarantine')
-            ..remove('removed');
-    });
+      rethrow;
+    }
     if (rejected) {
       _discard(key);
       throw StateError('Authorization changed the saved identity');
     }
     final row = _row(key);
-    if (row == null) throw StateError('Account unavailable');
+    if (row == null || row['registrationId'] != current.id) {
+      throw StateError('Account registration changed');
+    }
     final expected = Map<String, dynamic>.from(row);
     await _live(key, expected);
+    if (previous != null) {
+      await onRegistrationChanged?.call(previous, sameOwner ? current : null);
+    }
     if (auth['type'] == 'oauth' &&
         _providers[provider]?['accountProfile'] == true) {
       // Queue behind work for this slot without holding the sign-in dialog open.

@@ -344,7 +344,7 @@ void main() {
       accounts.authorizationError = 'authorization_required';
       expect(
         (await request('/plugin/fetch', body: envelope('chat/completions'))).$1,
-        429,
+        401,
       );
       expect(service.catalog.first.availableAccounts, 0);
       accounts.authorizationError = 'usage_unavailable';
@@ -454,6 +454,12 @@ void main() {
       expect((await request('/plugin/catalog', token: 'invalid')).$1, 401);
       await accounts.authorizationSaved('fixture#a');
       expect((await request('/plugin/catalog')).$1, 401);
+      await accounts.refresh();
+      final renewed = service.grants.singleWhere((g) => g.account.key == 'fixture#a');
+      expect(renewed.available, isTrue);
+      expect(renewed.token, isNot(grant.token));
+      expect((await request('/plugin/fetch', body: envelope('chat/completions'))).$1, 401);
+      expect((await request('/plugin/fetch', token: renewed.token, body: envelope('chat/completions'))).$1, 200);
       final other = service.grants.singleWhere(
         (g) => g.account.key == 'fixture#b',
       );
@@ -469,6 +475,9 @@ void main() {
       );
       modelStore.afterWrite = null;
       await service.enable('fixture#b', true);
+      expect((await request('/plugin/catalog', token: other.token)).$1, 401);
+      final reenabled = service.grants.singleWhere((g) => g.account.key == 'fixture#b');
+      expect((await request('/plugin/catalog', token: reenabled.token)).$1, 200);
       await runtime.call('import', {
         'provider': 'fixture',
         'key': 'fixture#b',
@@ -484,7 +493,7 @@ void main() {
       expect(
         (await request(
           '/plugin/fetch',
-          token: other.token,
+          token: reenabled.token,
           body: envelope('chat/completions'),
         )).$1,
         401,

@@ -141,11 +141,9 @@ class PluginRewards {
       }.contains(a.facts['reward']?['status']);
 
   bool _eligible(PluginAccount a) =>
-      a.active &&
+      !a.authorizationRequired &&
       a.uid.trim().isNotEmpty &&
       a.registrationId.isNotEmpty &&
-      a.error != 'authorization_required' &&
-      a.usage?['signIn'] != 'expired' &&
       accounts.enabledProviders.contains(a.provider) &&
       supports(a);
 
@@ -215,10 +213,7 @@ class PluginRewards {
     Set<AccountRegistration> selected,
   ) {
     if (!supports(a)) return '此应用未提供辅助签到';
-    if (!a.active ||
-        a.error == 'authorization_required' ||
-        a.usage?['signIn'] == 'expired')
-      return '登录已失效，需重新授权';
+    if (a.authorizationRequired) return '登录已失效，需重新授权';
     if (a.uid.trim().isEmpty || a.registrationId.isEmpty) return '官方身份待核实';
     if (!accounts.enabledProviders.contains(a.provider)) return '应用渠道未启用';
     final reward = a.facts['reward'] as Map? ?? const {};
