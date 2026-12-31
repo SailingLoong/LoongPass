@@ -47,7 +47,19 @@ reason, to be asked again: unknown isn't "no quota", and the `400` that
 stood in for it rested an account for 15 minutes with 66% of its pack
 left (`plugins#3028`). A sign-in that ran out is a `401` in its own words,
 the account kept; an account with a key alone has no gifts to read and is
-told there are none, as before (`native_zcode_response.test.mjs`).
+told there are none, as before (`native_zcode_response.test.mjs`). Since
+`0.1.93` the reason a gift read failed is given by its status and code
+only, never in the server's words: magpie takes a `503` that says "balance"
+or "billing" for an account out of credit and rests all of it for 30
+minutes (`plugins#3028`). Since
+`0.1.94` the sign-in of an account that has no plan yet — no coding plan,
+and a Start Plan not started on the site — is kept, where the plugin asked
+to sign in again and subscribe: a chat of it is a `403` "No plan yet",
+sent to neither of ZCode's hosts, and its card is the one
+`zcode-empty-activity-balance.patch` gives an observed empty Start Plan
+balance (no windows, the sign-in kept), as an ended Start Plan's is. That
+answer is kept a minute; a plan started on the site since is served
+without signing in again.
 
 The pinned Loomy plugin, since `0.1.25`, sends as `X-Loomy-Device-ID` only
 the id it derives from each account's user id (the SHA-256 of it in a v4
@@ -170,6 +182,16 @@ own network (loopback, a LAN address, a name `NO_PROXY` names) is reached
 directly, as the host's own fetches reach it. No packaged plugin asks it
 yet (`test/native_host_proxy.test.mjs`).
 
+The pinned host, since Magpie `30f582d6` (#11746), answers magpie's `ping`
+with a `pong` event instead of an empty result; refuses, with
+`no loaded plugin serves <provider>`, a fetch for a provider no loaded
+plugin signs in to, where the request went with Bun's own fetch to the
+address the failed plugin's config names; refuses, with `this account is
+signed out, so its request was not sent`, one for an account signed out
+since the request picked it; and takes `bare` on `fetch`, for a request of
+magpie's own that is no plugin's, whose options aren't read. LoongPass's
+Dart sends neither `ping` nor `bare`.
+
 The pinned WorkBuddy plugin, since `0.2.83`, answers a check-in that
 WorkBuddy's security check turned away ("This check-in was blocked for
 security reasons. Please try again later.") as the day's failed one,
@@ -259,7 +281,35 @@ API has no resource summary, so its accounts' credits are read from the
 enterprise meter (`plugins#3122`). LoongPass's sign-in dialog asks the
 address as the method's text prompt and validates it as the host does,
 and the renewal owner schedules the grant as it does a personal one's
-(`native_workbuddy_renewal.test.mjs`).
+(`native_workbuddy_renewal.test.mjs`). Since `0.2.104` a `401` that carries
+neither an `invalid_token` challenge nor a WorkBuddy code — an edge's HTML
+page, an empty answer — isn't taken as WorkBuddy refusing the access token,
+which its own paths answer on accepted sign-ins too: no single-use refresh
+token is spent on one (a failed spend can revoke the whole sign-in,
+`12153`; `plugins#2156`, `#3100`). A chat then goes on with a different
+sign-in already saved if there is one, or answers the `401` with the
+sign-in kept; a usage read ends with an error that says no refresh was
+spent, and `kept`; an `invalid_token` or coded `401` renews as before
+(`native_workbuddy_renewal.test.mjs`). The same version transcribes speech
+live over a WebSocket for WorkBuddy AI's voice input and adds the provider
+option `ai_flash_estimate`, off by default: LoongPass admits no speech
+model and sets no provider option.
+
+The pinned MiniMax plugin, since `0.2.30`, asks the China site's check-in
+(签到) as MiniMax Code's web page does — `device_platform web`, `client
+web`, Windows and Chrome named, a `device_id` made from this computer's
+name, and the sign-in in the `token` header as well as the bearer's —
+because from 2027-01-01 the China site answers a claim sent as the desktop
+client's `claim_result 1` and pays nothing (`plugins#3195`). A claim counts
+there once the week's panel shows the day claimed: the panel is read again
+at once, a second later and three more, and a claim it never shows is told
+as unpaid — `action_required` on a host that takes it (LoongPass's does:
+the accounts panel words it as the step to finish in the official client),
+`failed` elsewhere — with MiniMax asked for no second claim. A panel that
+can't be read after the claim, or has turned to another day, fails the
+check-in saying which read failed. The Global site asks as before and
+reads no panel after its claim. LoongPass's read-only `checkinStatus` hook
+reads the same panel and claims nothing (`native_checkin_status.test.mjs`).
 
 The pinned TRAE plugin, since `0.2.83`, asks a Trae CN personal account's
 chat of Trae CN's agent task (`/api/agent/v3/create_agent_task` on the
@@ -424,10 +474,31 @@ that answered nothing. The same version adds two switches to the
 provider's Plugin options, `agent_v3` and `agent_v5`, both on by default:
 LoongPass sets no provider option and its interface has no switch for
 either, so both channels are on. Since `0.2.114` a request whose `user_input` would be over
-what the task takes (256 KiB; the text counts twice) isn't asked of the
-task: with the chat's 4011 it is a `400 context_length_exceeded` saying the
-conversation is too long for the task, and the sign-in is kept
-(`native_trae_agent_task.test.mjs`).
+what the task takes (256 KiB; the text counts twice) was answered, with the
+chat's 4011, as a `400 context_length_exceeded` and not asked of the task;
+since `0.2.115` it is asked of the task after all: the task takes 256 KiB
+of `user_input`, but the model reads `render_context`'s `variables.input`
+alone, which isn't held to that, so `user_input` and the query carry the
+last 1,000 characters of the prompt and `variables.input` the whole of it.
+`0.2.116`: the task's own refusal of a prompt past the model's context (a
+code `4026` in the stream of a `200`, or a `4011` with `[U001]`) is the
+`400 context_length_exceeded` again, with the sign-in kept and nothing
+rested. `0.2.117`: on v5 a client's own `ToolSearch` or `DeferExecuteTool`
+(Claude Code's, WorkBuddy's) is told from Trae's by its arguments and passed
+on as it is. `0.2.119`: a line the model writes into the task's text,
+`[Assistant called tool … (call_id=…) with arguments: …]` (Kimi K3 does;
+`plugins#3176`), is read as the call for a tool the request has, and what
+the model wrote after it is dropped. `0.2.121`: v5's `available_tool_list`
+is padded to 16 as the task's is, since v5 too refuses fewer than 10 with
+the `4011 [U002]`; a call to a placeholder is dropped, and a turn that held
+one isn't continued on Trae's context. `0.2.122`: a v5 tool result's text
+goes out once, not again as output, and a seat's pictures are uploaded to
+its console on the agent-task path, which LoongPass's enterprise seats
+don't take (`trae-enterprise-billing.patch`). The same days' text matching
+in TRAE and InkStone no longer goes back over long runs of blanks: 4,000
+blanks in a model's text took one of Trae's patterns 13 seconds in the one
+process every plugin shares (`scripts/backtracking.test.mjs` upstream)
+(`native_trae_agent_task.test.mjs`, `native_trae_v5_channel.test.mjs`).
 
 The pinned InkStone plugin, since `0.1.23`, writes no price: a model's
 `free` and `rate` come from the console's public models page, which is
@@ -442,13 +513,17 @@ tool touched, because 端砚's vLLM answers the whole tool-carrying request
 `400` for one; a plain pattern stays. Upstream measured it on 2026-12-28
 on `deepseek-v4.1-flash`: MiniMax Code's `miniapp` tool carries `(?!/)` in
 its path pattern, and the same 20-tool request went from `400` to `200`
-once it was removed (`native_inkstone.test.mjs`).
+once it was removed (`native_inkstone.test.mjs`). Since `0.1.31` the
+expression that hides a bearer credential in a reply's text has no nested
+quantifier to backtrack on (`Bearer`, then blanks or `%20`), and a `data:`
+URL's media type is no longer followed by blanks outside its `;base64`
+part: neither changes what LoongPass sends or reads.
 
 Each package also carries `opencode2.mjs`, the shim that loads the plugin
 in OpenCode 2.x (since plugins `#3097` it forwards a request's
 `chat.headers` there). LoongPass's host loads the packages through their
 `auth` and `provider` hooks and imports no shim; it is pinned only as
-part of its package. Loomy `0.1.27`, MiniMax `0.2.29` and Cloudflare
+part of its package. Loomy `0.1.27` and Cloudflare
 Workers AI `0.0.12` change nothing else LoongPass loads: Workers AI
 `0.0.10`'s switch to turn a model's thinking off, and its new reading of a
 request's body, are in the catalog and loader code

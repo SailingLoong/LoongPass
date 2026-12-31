@@ -227,6 +227,23 @@ const uploaded = new Map()
 const UPLOADED_KEPT = 60 * 60 * 1000
 const UPLOADED_MOST = 500
 
+// uploadBase is the host that takes an image's upload for the account a:
+// the billing host for a consumer sign-in, the enterprise console for a seat
+// signed in there (a.host names the console, as isEnterprise in index.mjs
+// reads it). The console's token is turned away by the billing host (401,
+// code 1001), and the console answers the same upload calls, so an
+// enterprise account's images go to the console instead of failing there
+// (and leaving the model told it can't see them).
+export function uploadBase(a, site) {
+  const consoleHost = String(site?.consoleHost ?? "").toLowerCase()
+  let named = ""
+  try {
+    named = new URL(String(a?.host ?? "")).hostname.toLowerCase()
+  } catch {}
+  if (consoleHost && named === consoleHost && site?.hosts?.console) return site.hosts.console
+  return site.hosts.billing
+}
+
 // uploadImage puts one of flatten's images in Trae's store as the account a
 // and gives the id the task names it by. The store's own host takes the
 // picture with the key Trae gave for it, never the account's token. Telling
@@ -235,8 +252,9 @@ export async function uploadImage(a, site, { data, mime }, { signal, now = Date.
   const key = `${a.uid || a.token}|${createHash("sha256").update(data).digest("hex")}`
   const had = uploaded.get(key)
   if (had && now - had.at < UPLOADED_KEPT) return had.id
+  const base = uploadBase(a, site)
   const ask = async (path, body) => {
-    const res = await fetch(site.hosts.billing + path, { method: "POST", headers: v3Headers(a, site), body: JSON.stringify(body), signal })
+    const res = await fetch(base + path, { method: "POST", headers: v3Headers(a, site), body: JSON.stringify(body), signal })
     const text = await res.text()
     if (!res.ok) throw new Error(`${path} answered ${res.status} ${text.slice(0, 200)}`)
     const d = JSON.parse(text)
@@ -337,7 +355,7 @@ export function toolsOf(req) {
 // placeholders the model must not call; v3Parts drops a call to one.
 const AGENT_TASK_MIN_TOOLS = 16
 const SLOT = "__trae_client_tool_slot_"
-const SLOT_CALL = new RegExp(`^(?:client_)?${SLOT}\\d+$`)
+export const SLOT_CALL = new RegExp(`^(?:client_)?${SLOT}\\d+$`)
 
 // fillTaskTools pads the task's tool declarations up to AGENT_TASK_MIN_TOOLS
 // and returns available_tool_list: every name as client_<name> (its MCP
@@ -376,7 +394,7 @@ function dayOf(now) {
   return { date: `${p.year}-${p.month}-${p.day}`, stamp: `${p.year}${p.month}${p.day} 00:00:00, ${p.weekday}` }
 }
 
-function variablesOf(a, model, prompt, system, now) {
+function variablesOf(a, model, prompt, system, now, raw = prompt) {
   const d = dayOf(now)
   return {
     agent_name: "Agent", agent_type: "solo_agent", is_solo_mode: true, is_in_chat_mode: false, is_in_plan_v2: true,
@@ -395,7 +413,7 @@ function variablesOf(a, model, prompt, system, now) {
     is_command: false, identifier: "", is_inline_chat: false, badge_clickable: true, workspace_path: "", file_path: null,
     is_workspace_folder_changed: false, is_worktree: false, home_dir: "", unique_user_id: String(a.deviceId || a.uid || ""),
     workspace_id: "", user_data_dir: "", skills_dir: null, vm_session_base_dir: null, work_dir: null, upload_dir: null,
-    design_libraries_dir: null, enable_terminal_tool: null, enable_plan_mode: null, language: "", raw_input: prompt,
+    design_libraries_dir: null, enable_terminal_tool: null, enable_plan_mode: null, language: "", raw_input: raw,
     input: prompt, doc_type: "", sandbox_mode_enabled: "true", sandbox_filesystem_config: "", sandbox_network_config: null,
     ralph_loop_context: null, is_scheduled_task: null,
   }
@@ -406,8 +424,14 @@ function variablesOf(a, model, prompt, system, now) {
 // 262,143 bytes were answered and 262,147 came back 403 with a 4011, the
 // words it has for an account it turns away (plugins#3142). The prompt is in
 // it twice (text_content, and query, where it is JSON inside JSON), so a
-// conversation of about 120 KB already reaches it.
+// conversation of about 120 KB already reaches it. The model reads none of
+// it: it reads render_context's variables.input alone, which isn't held to
+// that. With user_input short, 600,000 characters there were answered and
+// read to their end. So a task over it carries the end of the prompt in
+// user_input (shortOf) and the whole of it in variables.input.
 export const V3_INPUT_MAX = 256 * 1024
+// shortOf is the end of the prompt, never from the middle of a character
+const shortOf = (prompt) => prompt.slice(-1000).replace(/^[\udc00-\udfff]/, "")
 // v3InputSize is how much of that a task's user_input takes
 export const v3InputSize = (task) => Buffer.byteLength(JSON.stringify(task.user_input))
 
@@ -424,7 +448,8 @@ export function v3Body(req, a, model, { conv = "", effort = "", now = new Date()
   // size limit (a coding agent's system prompt, a classifier's rules) and
   // reads custom_agent_prompt for no solo_agent task
   const prompt = flat.system ? `${flat.system}\n\n${flat.prompt ?? ""}` : String(flat.prompt ?? "")
-  const query = JSON.stringify([{ type: "text", data: { content: prompt } }, ...imageIds.map((image_id) => ({ type: "image", data: { image_id } }))])
+  const queryOf = (text) => JSON.stringify([{ type: "text", data: { content: text } }, ...imageIds.map((image_id) => ({ type: "image", data: { image_id } }))])
+  const query = queryOf(prompt)
   const body = {
     agent_id: null, tunnel_id: null, is_custom_model: false, provider: "",
     conversation_id: conv || randomUUID(),
@@ -451,6 +476,12 @@ export function v3Body(req, a, model, { conv = "", effort = "", now = new Date()
     raw_rules: [],
   }
   if (effort) body.reasoning_effort_level = String(effort)
+  if (v3InputSize(body) > V3_INPUT_MAX) {
+    const short = shortOf(prompt)
+    body.user_input.messages[0].text_content = short
+    body.query = body.user_input.query = queryOf(short)
+    body.render_context.variables = JSON.stringify(variablesOf(a, model, prompt, flat.system, now, short))
+  }
   return body
 }
 
@@ -557,6 +588,12 @@ const STARTS_AGENT = /(?:^|__)(?:task|(?:(?:spawn|run|start|launch)[_-]?)?(?:sub
 // and the words that say the agent carries the conversation along
 const CARRIES = /(?<!\b(?:not|never|without) |n't )(?:\bfork|\binherit|\balready sees)/i
 
+// omitsFork says a sentence says to omit something and then names a fork
+function omitsFork(sentence) {
+  const at = sentence.search(/\bomit/i)
+  return at >= 0 && /\bfork/i.test(sentence.slice(at + 3))
+}
+
 // startsFresh says whether a declared tool starts an agent that knows only
 // its prompt, as Trae's Task does: not a fork (DeepSeek Harness's
 // subagent_fork), nor a tool that can fork by an argument (fork_turns) or
@@ -566,7 +603,7 @@ function startsFresh(fn) {
   const { prompt } = props
   if (!STARTS_AGENT.test(fn.name) || !prompt || !takes({ type: prompt.type }, "") || Object.keys(props).some((k) => /fork/i.test(k))) return false
   const about = String(fn.description ?? "")
-  return !CARRIES.test(about.split(/[.\n]/, 1)[0]) && !CARRIES.test(String(prompt.description ?? "")) && !/\bomit[^.\n]*\bfork/i.test(about)
+  return !CARRIES.test(about.split(/[.\n]/, 1)[0]) && !CARRIES.test(String(prompt.description ?? "")) && !about.split(/[.\n]/).some(omitsFork)
 }
 
 // the agents Trae's Task starts, which are no other agent's

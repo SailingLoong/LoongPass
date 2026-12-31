@@ -76,7 +76,13 @@ that a refused request led to. Each says what asked for it (`a chat was
 refused (401)`, `a usage read was refused (401)`, `a day old`, `near its
 end`, `magpie's own renewal`), how old the access token was, and `sign-in
 1a2b3c4d`: a hash of the account, the same on every line of that account,
-which names nobody. Since 0.2.88 the line of a refused sign-in also says when
+which names nobody. Since 0.2.100 a 401 that didn't refuse the access token
+has a line as well (`a chat was answered 401 without invalid_token`), with
+nothing spent. Up to 0.2.103 that held for a chat's own 401 only when it was
+an HTML page; since 0.2.104 it holds for any that has neither `invalid_token`
+nor a WorkBuddy code, and the line of one that did refuse the sign-in says
+which of the two it had (`a chat was refused (401) with invalid_token`,
+`… with code 12153`). Since 0.2.88 the line of a refused sign-in also says when
 the account last had a good answer and to what, and how many other accounts
 were refused in the ten minutes before it: a time and a count, kept in memory
 and naming no account. Sign-ins renewed for being a day old go one at a time,
@@ -187,8 +193,11 @@ that the sign-in is gone: the refresh token refused as `invalid_grant`,
 or the access token refused (`WWW-Authenticate: … error="invalid_token"`)
 with no refresh token left to renew it with or just after renewing. A
 failed renewal for another reason, or a bare 401 without `invalid_token`,
-leaves the account as it is; a desktop sign-in is never marked. A 401
-after a renewal takes a mark off (`renewed`).
+leaves the account as it is (and a bare HTML 401, or a card read's 401
+without `invalid_token` or a WorkBuddy code, never spends a refresh token
+on it: only an already-saved token of another process is tried once);
+a desktop sign-in is never marked. A 401 after a renewal takes a mark
+off (`renewed`).
 
 Since 0.2.72 a refresh WorkBuddy says is gone (its words: 0.2.89 below) marks
 the account and keeps the mark in `state.json`: its requests are answered 401
@@ -642,7 +651,8 @@ Since 0.2.43 each site also lists two models that don't chat (#1617):
 | Model | Route | WorkBuddy's API |
 |---|---|---|
 | `workbuddy-tts` | `/v1/audio/speech` | `POST /agenttool/v1/tts`, `{"text"}`, answered as SSE `audio` events of base64 16 kHz mono PCM16 |
-| `workbuddy-transcribe` | `/v1/audio/transcriptions` | `POST /agenttool/v1/asr`, multipart `audio`, answered `{code, msg, text}` |
+| `workbuddy-transcribe`, WorkBuddy | `/v1/audio/transcriptions` | `POST /agenttool/v1/asr`, multipart `audio`, answered `{code, msg, text}` |
+| `workbuddy-transcribe`, WorkBuddy AI | `/v1/audio/transcriptions` | WebSocket `/v2/audio/asr?model=cloud-asr-3`, 16 kHz mono PCM16, answered in `asr.result` and `asr.done` messages |
 
 Both are the APIs WorkBuddy's own app calls for read-aloud and voice
 input (`workbuddy-server`'s tts and asr services), with the same headers,
@@ -654,8 +664,15 @@ voice is all there is, and `voice` and `speed` are ignored.
   is `wav` (16 kHz) for every format but `pcm`, which is raw 24 kHz PCM16 as
   OpenAI's. Asking for `mp3`, `opus`, `aac` or `flac` gets WAV too, with
   its own Content-Type.
-- Transcription: the file goes as sent; the app sends 16 kHz mono WAV.
-  `response_format` is `json` or `text`; `verbose_json`, `srt` and `vtt`
+- Transcription on WorkBuddy: the file goes as sent; the app sends 16 kHz
+  mono WAV.
+- Transcription on WorkBuddy AI: its server fails every file posted to the
+  route above (502, code 15053; #3152), so the recording goes over the
+  WebSocket its app opens. It takes PCM only: a PCM WAV of 4 kHz or more, up
+  to two hours long, is converted whatever its channels, and any other file
+  is refused unsent with a message asking for WAV. It is sent at ten times
+  the speed it was spoken, since 40 seconds sent at once lost the connection.
+- On both, `response_format` is `json` or `text`; `verbose_json`, `srt` and `vtt`
   are refused, since WorkBuddy gives no timings. `/v1/audio/translations`
   is refused.
 - With "Free models only" on, neither is listed and their requests are
@@ -839,6 +856,22 @@ card: the sum is shown and set aside, and a refusal still wins, as above.
 
 Only `kimi-k3.2-flash` was measured; `kimi-k3.2-flash-paid` (`x0.10`) was
 not, and nothing says it shares this window.
+
+#### Counting them yourself (since 0.2.103, off by default)
+
+WorkBuddy AI has a switch in its provider's editor, **Count free models'
+token windows** (`ai_flash_estimate`, plugins#3096), the AI build's
+counterpart of the China one above (`cn_flash_estimate`). It is for accounts
+used **only through this magpie**, for the same reason: the ledger holds
+this machine's spending alone.
+
+With it on, both cards are routed, not set aside: magpie counts them as the
+account's allowance, so a window can be capped ("cap at 90%"), a window
+about to reset can be spent first, and a routing group sees which of several
+Free-plan accounts has the most of a window left. Their names, sizes and
+lengths do not change — `(est.)` already says they are estimates — and a
+vendor's refusal still wins, as it does with the switch off. With it off
+(the default), both are shown and set aside exactly as above.
 
 ### The China build's windows (measured, shown only when refused)
 

@@ -10,16 +10,25 @@ const runtime = process.env.LOONGPASS_CHECKIN_RUNTIME || fileURLToPath(new URL('
 // `status` is the HTTP status of the status reply (500 with code 1406011050 is MiniMax Global's
 // subscribers-only refusal); `plan` answers the plan read that refusal leads to; `claimReply`
 // ({body, status}) answers the claim request; `blocked` is WorkBuddy's security refusal, whose
-// day's end is read from the plugin for fixed times.
-async function native(provider, answer, { claim = false, failure = false, status, plan, claimReply, blocked } = {}) {
+// day's end is read from the plugin for fixed times. `afterClaim` is the status reply once a claim
+// has been asked (MiniMax's China site reads its panel again after a claim): one body, or one for
+// each such read in order, the last repeating, at HTTP status `afterClaimStatus`; `host` is the
+// host's magpie object, given to the plugin as its host gives it; `panelMs` replaces the waits before
+// MiniMax's panel is read again. Each call is kept with its query, its JSON body and the `token`
+// header, and the whole hook's time in `spent`.
+async function native(provider, answer, { claim = false, failure = false, status, plan, claimReply, blocked, afterClaim, afterClaimStatus, host, panelMs } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'loongpass-status-plugin-'))
   try {
     await mkdir(join(directory, 'home'))
     const runner = join(directory, 'fixture.mjs')
     await writeFile(runner, `
       import { pathToFileURL } from 'node:url';
-      const input = ${JSON.stringify({ provider, answer, claim, failure, status, plan, claimReply, blocked })};
+      const input = ${JSON.stringify({ provider, answer, claim, failure, status, plan, claimReply, blocked, afterClaim, afterClaimStatus, host, panelMs })};
       const calls = [];
+      // the status reply once a claim has been asked: MiniMax's panel showing the claim unless said
+      const reads = input.afterClaim === undefined ? null : Array.isArray(input.afterClaim) ? input.afterClaim : [input.afterClaim];
+      const shown = input.provider === 'trae' ? {checked_in: true, enable: true, credits: 12.5}
+        : input.provider === 'minimax' ? {data: {days: ${JSON.stringify(days(3))}}} : null;
       const endpoints = {
         workbuddy: ['/v2/billing/meter/checkin-activity-status', '/v2/billing/meter/daily-checkin'],
         'workbuddy-ai': ['/v2/billing/meter/checkin-activity-status', '/v2/billing/meter/daily-checkin'],
@@ -31,34 +40,45 @@ async function native(provider, answer, { claim = false, failure = false, status
         const u = new URL(String(inputURL));
         const index = endpoints[input.provider].indexOf(u.pathname);
         if (index < 0) throw Error('Unexpected fixture request: ' + u.pathname);
-        calls.push({path: u.pathname, host: u.host, method: init.method || 'GET', agent: new Headers(init.headers).get('user-agent')});
+        calls.push({path: u.pathname, host: u.host, method: init.method || 'GET', agent: new Headers(init.headers).get('user-agent'),
+          query: Object.fromEntries(u.searchParams), body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined,
+          token: new Headers(init.headers).get('token')});
         if (input.failure) throw Error('synthetic read failed');
         if (index === 2) return Response.json(input.plan);
-        const answer = index === 0 ? (input.provider === 'trae' && calls.some(c => c.path.endsWith('/claim'))
-          ? {checked_in: true, enable: true, credits: 12.5} : input.answer) : ({
+        const claimed = calls.some(c => c.path.endsWith('/claim'));
+        // the reads after a claim are the panel's second and later ones, the last said one repeating
+        const sofar = calls.filter(c => c.path === u.pathname).length;
+        const reread = claimed ? reads ? reads[Math.min(Math.max(sofar - 2, 0), reads.length - 1)] : shown : null;
+        const answer = index === 0 && reread ? reread : index === 0 ? input.answer : ({
           workbuddy: {code: 0, data: {credit: 12.5, streak_days: 3}},
           'workbuddy-ai': {code: 0, data: {credit: 12.5, streak_days: 3}},
           minimax: {data: {claim_result: 1, points: 12.5}},
           'minimax-code-global': {data: {claim_result: 1, points: 12.5}},
           trae: {credits: 12.5},
         })[input.provider];
-        const reply = index > 0 && input.claimReply ? input.claimReply : {body: answer, status: input.status};
+        const reply = index > 0 && input.claimReply ? input.claimReply
+          : {body: answer, status: index === 0 && reread && input.afterClaimStatus ? input.afterClaimStatus : input.status};
         return Response.json(reply.body, reply.status ? {status: reply.status} : undefined);
       };
       const names = {workbuddy: 'WorkBuddyAuthPlugin', 'workbuddy-ai': 'WorkBuddyAIAuthPlugin', minimax: 'MiniMaxCodeAuthPlugin',
         'minimax-code-global': 'MiniMaxCodeGlobalAuthPlugin', trae: 'TraeCNAuthPlugin'};
       const module = await import(pathToFileURL(process.argv[2]).href);
-      const hooks = await module[names[input.provider]]({client: {auth: {set: async () => {}}}});
+      if (input.panelMs) module._internal.panelMs.splice(0, module._internal.panelMs.length, ...input.panelMs);
+      const hooks = await module[names[input.provider]]({client: {auth: {set: async () => {}}}, ...(input.host ? {magpie: input.host} : {})});
       const auth = {type: 'oauth', uid: 'synthetic-account', realUserID: 'synthetic-account', accountId: 'synthetic-account', access: 'fake', refresh: '', expires: 4102444800000, patAuth: true};
-      let result, error;
-      try { result = await hooks.auth[input.claim ? 'checkin' : 'checkinStatus'](async () => auth, {id: hooks.auth.provider}); }
+      let result, error, spent;
+      try {
+        const from = Date.now();
+        result = await hooks.auth[input.claim ? 'checkin' : 'checkinStatus'](async () => auth, {id: hooks.auth.provider});
+        spent = Date.now() - from;
+      }
       catch (e) { error = e.message; }
       // the app version each WorkBuddy build asks as, to compare with its user agent
       const apps = module._internal.appOf ? {workbuddy: module._internal.appOf(module._internal.SITES.workbuddy),
         'workbuddy-ai': module._internal.appOf(module._internal.SITES['workbuddy-ai'])} : undefined;
       const turned = input.blocked && module._internal.checkinRefused ? ['2026-12-22T14:31:00+08:00', '2026-12-22T23:59:59+08:00', '2026-12-23T00:00:00+08:00']
         .map(iso => new Date(module._internal.checkinRefused(new Error(input.blocked), Date.parse(iso)).until).toISOString()) : undefined;
-      process.stdout.write(JSON.stringify({result, error, calls, apps, turned}));
+      process.stdout.write(JSON.stringify({result, error, calls, apps, turned, spent}));
     `)
     const child = Bun.spawn([process.execPath, runner, join(runtime, 'vendor/plugins', dirs[provider], 'index.mjs')], {
       cwd: directory, env: { ...process.env, HOME: join(directory, 'home') },
@@ -265,6 +285,76 @@ test('minimax-code-global: another 200 with a base_resp error stays failed, and 
   expect(china.result.message).toContain('Daily check-in Credits are currently unavailable for this account.')
   expect(china.calls.map(c => c.path)).toEqual([STATUS])
   expect(china.calls.map(c => c.host)).toEqual(['agent.minimaxi.com'])
+})
+
+// MiniMax 0.2.30 (plugins#3195): from 2027-01-01 the China site answers a claim that says the desktop
+// client claim_result 1 and pays nothing, its panel keeping the day claimable. The China site now asks
+// as MiniMax Code's web page does, and counts a claim once its panel shows it. A claim the panel never
+// shows waits for the user where the host takes action_required (LoongPass's does: the accounts panel
+// words it as the official client's step to finish), and is failed elsewhere.
+const unpaid = 'MiniMax answered the check-in as made, but its own panel still shows today as not checked in, so no credits came: check in yourself in MiniMax Code'
+
+test('minimax: the China site asks its check-in as the web page and counts the claim once its panel shows it; the Global site asks as before and reads no panel after its claim', async () => {
+  const china = await native('minimax', eligible.minimax, { claim: true })
+  expect([china.error, china.result]).toEqual([undefined, { outcome: 'claimed', credit: 12.5, streak: 1 }])
+  expect(china.calls.map(c => c.path)).toEqual([STATUS, CLAIM, STATUS])
+  for (const call of china.calls) {
+    // the web page's fields in the query, the sign-in in the header of that name as well as the bearer's
+    expect(call.query).toMatchObject({ device_platform: 'web', client: 'web', lang: 'zh-CN', sys_language: 'zh', os_name: 'Windows', browser_name: 'Chrome' })
+    expect(call.query.is_desktop).toBeUndefined()
+    // one number for this computer, as a browser keeps one
+    expect(call.query.device_id).toMatch(/^[1-9]\d{7}$/)
+    expect(Number(call.query.device_id)).toBeGreaterThanOrEqual(10_000_000)
+    expect(call.token).toBe('fake')
+    expect(call.host).toBe('agent.minimaxi.com')
+  }
+  expect(new Set(china.calls.map(c => c.query.device_id)).size).toBe(1)
+  expect([china.calls[1].method, china.calls[1].body]).toEqual(['POST', {}])
+  const global = await native('minimax-code-global', eligible.minimax, { claim: true })
+  expect(global.result.outcome).toBe('claimed')
+  expect(global.calls.map(c => c.path)).toEqual([STATUS, CLAIM])
+  for (const call of global.calls) {
+    expect(call.query).toMatchObject({ device_platform: 'web', is_desktop: '1', desktop_version: '0.6.12', client: 'mcode' })
+    expect(call.token).toBeNull()
+    expect(call.host).toBe('agent.minimax.io')
+  }
+})
+
+test('minimax: a claim the panel shows a moment later is counted at the panel\'s next read, with what the claim paid', async () => {
+  const read = await native('minimax', eligible.minimax, { claim: true, afterClaim: [{ data: { days: days(2) } }, { data: { days: days(3) } }] })
+  expect([read.error, read.result]).toEqual([undefined, { outcome: 'claimed', credit: 12.5, streak: 1 }])
+  // the status, one claim, and the panel read twice more
+  expect(read.calls.map(c => c.path)).toEqual([STATUS, CLAIM, STATUS, STATUS])
+})
+
+test('minimax: a claim MiniMax answers as made while its panel keeps the day claimable pays nothing and waits for the user, on a host that takes action_required', async () => {
+  const read = await native('minimax', eligible.minimax, { claim: true, afterClaim: { data: { days: days(2) } }, host: { checkinActionRequired: true } })
+  expect([read.error, read.result]).toEqual([undefined, { outcome: 'action_required', message: unpaid }])
+  // the status, one claim, and the panel at its three reads: at once, a second later and three more
+  expect(read.calls.map(c => c.path)).toEqual([STATUS, CLAIM, STATUS, STATUS, STATUS])
+  expect(read.spent).toBeGreaterThanOrEqual(4000)
+  expect(read.spent).toBeLessThan(15000)
+}, 20000)
+
+test('minimax: the same claim on a host without action_required is failed with the reason, and no second claim is asked', async () => {
+  for (const host of [{}, undefined]) {
+    const read = await native('minimax', eligible.minimax, { claim: true, afterClaim: { data: { days: days(2) } }, host, panelMs: [0, 0, 0] })
+    expect([read.error, read.result]).toEqual([undefined, { outcome: 'failed', message: unpaid }])
+    expect(read.calls.map(c => c.path)).toEqual([STATUS, CLAIM, STATUS, STATUS, STATUS])
+  }
+})
+
+test('minimax: a panel that can\'t be read after the claim fails the check-in, saying which read failed, rather than counting the claim', async () => {
+  const read = await native('minimax', eligible.minimax, { claim: true, afterClaim: { error: 'internal error', code: 50001 }, afterClaimStatus: 500 })
+  expect([read.error, read.result]).toEqual([undefined, { outcome: 'failed', message: 'check-in status after the claim: HTTP 500: error internal error; code 50001' }])
+  expect(read.calls.map(c => c.path)).toEqual([STATUS, CLAIM, STATUS])
+})
+
+test('minimax: a panel that has turned to another day after the claim fails the check-in too, so whether the credits came isn\'t guessed', async () => {
+  const turned = Array.from({ length: 7 }, (_, i) => ({ day_no: i + 1, is_today: i === 3, status: i === 3 ? 2 : 1, points: 12.5 }))
+  const read = await native('minimax', eligible.minimax, { claim: true, afterClaim: { data: { days: turned } } })
+  expect([read.error, read.result]).toEqual([undefined, { outcome: 'failed', message: 'check-in status after the claim: the day turned' }])
+  expect(read.calls.map(c => c.path)).toEqual([STATUS, CLAIM, STATUS])
 })
 
 test('native host advertises only declared status hooks, isolates accounts and sanitizes failures', async () => {

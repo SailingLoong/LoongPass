@@ -88,12 +88,13 @@ async function provider({ v5 = () => said('from v5'), chatReply = () => refusedB
   };
   const hooks = await Plugin({ client: { auth: { set: async () => {} } } });
   // messages are the request's conversation, the one user turn of content unless said; a streamed
-  // answer is read into its chunks. The list is read first, as the host reads it before a chat.
-  async function chat(record = auth, { model = 'glm-5', content = 'hello', messages = [{ role: 'user', content }], tools, stream = false } = {}) {
+  // answer is read into its chunks; headers are added to the request (the conversation a chat.headers
+  // hook names). The list is read first, as the host reads it before a chat.
+  async function chat(record = auth, { model = 'glm-5', content = 'hello', messages = [{ role: 'user', content }], tools, stream = false, headers = {} } = {}) {
     await hooks.provider.models({ models: {} }, { auth: record });
     const loader = await hooks.auth.loader(async () => record);
     const response = await loader.fetch(loader.baseURL + '/chat/completions', {
-      method: 'POST', body: JSON.stringify({ model, messages, ...(stream ? { stream: true } : {}), ...(tools ? { tools } : {}) }),
+      method: 'POST', headers, body: JSON.stringify({ model, messages, ...(stream ? { stream: true } : {}), ...(tools ? { tools } : {}) }),
     });
     const text = await response.text();
     let json;
@@ -263,8 +264,13 @@ test('TRAE CN answers v5\'s ToolSearch round and gives the client its DeferExecu
   expect(JSON.parse(call.function.arguments)).toEqual({ city: 'Paris' });
   expect(p.v5s).toHaveLength(2);
   const [first, next] = p.v5s.map(ask => ask.body);
-  // the tools ride as the client's deferred MCP tools, behind the two-step form
-  expect(first.run_context.capabilities.available_tool_list).toEqual(['ToolSearch', 'DeferExecuteTool']);
+  // the tools ride as the client's deferred MCP tools, behind the two-step form; the list is padded
+  // to 16 with placeholder slots (0.2.121: v5 refuses fewer than 10 entries with the 4011 [U002] it
+  // gives an account it turns away)
+  expect(first.run_context.capabilities.available_tool_list).toEqual(['ToolSearch', 'DeferExecuteTool',
+    ...Array.from({ length: 14 }, (_, n) => `__trae_client_tool_slot_${n}`)]);
+  // the placeholders are never declared among the tools the model could load
+  expect(first.run_context.capabilities.mcp_tools[0].tools.map(t => t.name)).toEqual(['weather']);
   expect(first.run_context.capabilities.mcp_tool_names).toEqual({ client: ['weather'] });
   expect(first.input.user_message.messages[0].text_content).toContain('ToolSearch({"tool_names":["weather"]})');
   // the turn goes on in requests of its own, on the stream's context and history
@@ -273,6 +279,64 @@ test('TRAE CN answers v5\'s ToolSearch round and gives the client its DeferExecu
   expect(next.input.tool_results.results[0]).toMatchObject({ tool_call_id: 'tc1', tool_name: 'ToolSearch', status: 'success' });
   expect(next.input.tool_results.results[0].content).toContain('## weather');
   expect([p.chats, p.tasks]).toEqual([[], []]);
+});
+
+// 0.2.121: a call to one of the placeholder slots is nothing the client could run, and is dropped,
+// beside a real call or alone (the turn then ends a stop). Trae's own history would hold the dropped
+// call with no result to answer it, so that turn isn't continued on its context: the client's next
+// turn starts afresh from the transcript. A turn whose calls were all real is continued.
+test('TRAE CN drops v5\'s call to a placeholder tool slot, and a turn holding one isn\'t continued on Trae\'s context', async () => {
+  const weather = { type: 'function', function: { name: 'weather', description: 'the weather of a city', parameters: { type: 'object', properties: { city: { type: 'string' } }, required: ['city'] } } };
+  const head = [['context_config', { context_id: 'ctx_s' }], ['history', { history: { history_id: 'h1' } }]];
+  const end = ['request_completion', { status: 'completed', finish_reason: 'tool_calls' }];
+  const through = (id, args) => ['tool_call_delta', { tool_call_id: id, tool_name: 'DeferExecuteTool', arguments_delta: JSON.stringify(args) }];
+  const real = { toolName: 'weather', params: { city: 'Paris' } }, slot = { toolName: '__trae_client_tool_slot_3', params: {} };
+  // the conversation a chat.headers hook names, so v5's turns of it are remembered between requests
+  const session = { 'x-magpie-trae-session': 'slots' }, asked = { role: 'user', content: 'the weather in Paris?' };
+  // v5 answers the conversation's first round as said, and its next with text
+  const turn = async calls => {
+    const p = await provider({ v5: (ask, n) => (n === 1 ? events([...head, ...calls.map(([id, args]) => through(id, args)), end]) : said('fine')) });
+    const answer = await p.chat(auth, { tools: [weather], headers: session, messages: [asked] });
+    expect(answer.status).toBe(200);
+    return { p, choice: answer.json.choices[0] };
+  };
+  const followUp = (p, calls) => p.chat(auth, { tools: [weather], headers: session, messages: [asked,
+    { role: 'assistant', content: '', ...(calls.length ? { tool_calls: calls } : {}) },
+    ...calls.map(c => ({ role: 'tool', tool_call_id: c.id, content: '12 C' }))] });
+  const results = ask => ask.body.input.tool_results?.results ?? [];
+  // the slot alone: nothing goes to the client, and the turn ends a stop
+  let { p, choice } = await turn([['tc1', slot]]);
+  expect([choice.finish_reason, choice.message.tool_calls ?? null]).toEqual(['stop', null]);
+  await followUp(p, []);
+  expect([p.v5s[1].body.context_id, p.v5s[1].body.history_id_list, results(p.v5s[1])]).toEqual([undefined, [], []]);
+  // the slot beside a real call: the real call alone goes out, and that turn isn't continued either
+  ({ p, choice } = await turn([['tc1', slot], ['tc2', real]]));
+  const calls = choice.message.tool_calls;
+  expect([choice.finish_reason, calls.map(c => [c.function.name, c.function.arguments])]).toEqual(['tool_calls', [['weather', '{"city":"Paris"}']]]);
+  await followUp(p, calls);
+  expect([p.v5s[1].body.context_id, p.v5s[1].body.history_id_list, results(p.v5s[1])]).toEqual([undefined, [], []]);
+  // a turn whose calls were all real is continued on its context, the result answering the call as v5 made it
+  ({ p, choice } = await turn([['tc1', real]]));
+  await followUp(p, choice.message.tool_calls);
+  expect([p.v5s[1].body.context_id, p.v5s[1].body.history_id_list, results(p.v5s[1]).map(r => [r.tool_call_id, r.tool_name])]).toEqual(['ctx_s', ['h1'], [['tc1', 'DeferExecuteTool']]]);
+});
+
+// 0.2.120: a client with its own ToolSearch or DeferExecuteTool (Claude Code's tool search; WorkBuddy's,
+// for the tools it defers) has a call to it passed on as it is, where a call to Trae's own is answered
+// by the bridge: a call to a name the client declares is Trae's only by an argument only Trae's tool takes.
+test('TRAE CN passes a client\'s own ToolSearch call on as its tool call, instead of taking it as Trae\'s discovery step', async () => {
+  const own = { type: 'function', function: { name: 'ToolSearch', description: 'Find a tool', parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } } };
+  const p = await provider({ v5: () => events([
+    ['context_config', { context_id: 'ctx_1' }],
+    ['tool_call_delta', { tool_call_id: 'tc1', tool_name: 'ToolSearch', arguments_delta: '{"query":"weather"}' }],
+    ['request_completion', { status: 'completed', finish_reason: 'tool_calls' }],
+  ]) });
+  const answer = await p.chat(auth, { tools: [own] });
+  expect(answer.status).toBe(200);
+  const call = answer.json.choices[0].message.tool_calls[0];
+  expect([answer.json.choices[0].finish_reason, call.function.name, JSON.parse(call.function.arguments)]).toEqual(['tool_calls', 'ToolSearch', { query: 'weather' }]);
+  // v5 is asked once: the bridge answers no round of its own for a call that is the client's
+  expect(p.v5s).toHaveLength(1);
 });
 
 test('TRAE CN asks a v5 round that only reasoned again on its context, at most three times', async () => {

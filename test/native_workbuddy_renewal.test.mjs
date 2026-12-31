@@ -483,6 +483,58 @@ test('WorkBuddy keeps an account whose renewal a passing 12153 refused, and stil
 // left) goes one at a time per site: another's use right after goes on with the token it has, and
 // its next use five minutes on renews it. Before, a start with several such accounts renewed them
 // all at once.
+// WorkBuddy 0.2.104 (plugins#2156, #3100): a 401 that carries neither an invalid_token challenge nor a
+// WorkBuddy code (an edge's HTML page, an empty answer) isn't WorkBuddy refusing the access token,
+// and a single-use refresh token is never spent on one: a failed spend revokes the whole sign-in
+// (12153). The usage read ends with the sign-in kept, and nothing is renewed or saved. A 401 that
+// does carry invalid_token, or a WorkBuddy code, goes to the renewal as ever.
+test('WorkBuddy spends no refresh token on a bare 401 of its usage read and keeps the sign-in; invalid_token and coded 401s still renew', async () => {
+  const { WorkBuddyAuthPlugin } = await import(join(runtime, 'vendor/plugins/workbuddy/index.mjs'))
+  const realFetch = globalThis.fetch
+  const base = Date.now()
+  // a sign-in minted now to live 28 days: renewed by no request ahead of its end
+  const minted = ['e30', Buffer.from(JSON.stringify({ iat: Math.floor(base / 1000), exp: Math.floor((base + 28 * day) / 1000), tag: 'bare' })).toString('base64url'), 'fixture'].join('.')
+  const grant = () => ({
+    type: 'oauth', uid: 'uid-bare', domain: 'www.workbuddy.cn', access: minted, refresh: 'bare-refresh',
+    expires: base + 28 * day, tokenObtainedAt: base,
+  })
+  const read = async reply => {
+    const calls = []
+    let saves = 0
+    globalThis.fetch = async (input, init = {}) => {
+      const { pathname } = new URL(String(input))
+      calls.push([pathname, new Headers(init.headers).get('x-refresh-token')])
+      if (pathname === '/v2/plugin/auth/token/refresh') return new Response(JSON.stringify({ code: 503, message: 'service unavailable' }), { status: 503 })
+      if (pathname.startsWith('/billing/meter/')) return reply()
+      throw Error('Unexpected path: ' + pathname)
+    }
+    const hooks = await WorkBuddyAuthPlugin({ client: { auth: { set: async () => { saves++ } } } })
+    const result = await hooks.auth.usage(async () => structuredClone(grant()))
+    return { calls, saves, result }
+  }
+  try {
+    for (const bare of [
+      () => new Response('<html>401 Unauthorized</html>', { status: 401, headers: { 'content-type': 'text/html' } }),
+      () => new Response('', { status: 401 }),
+    ]) {
+      const { calls, saves, result } = await read(bare)
+      expect(calls.map(c => c[0])).not.toContain('/v2/plugin/auth/token/refresh')
+      expect(calls.every(c => c[1] === null)).toBe(true)
+      expect(saves).toBe(0)
+      expect([result.error, result.signIn]).toEqual([expect.stringContaining('a 401 without an invalid_token challenge; no refresh was spent on this read and the sign-in is kept'), 'kept'])
+    }
+    for (const refused of [
+      () => new Response('', { status: 401, headers: { 'www-authenticate': 'Bearer error="invalid_token"' } }),
+      () => Response.json({ code: 4001, message: 'token refused' }, { status: 401 }),
+    ]) {
+      const { calls, saves } = await read(refused)
+      // the refresh token was spent once on the renewal, as before
+      expect(calls.filter(c => c[0] === '/v2/plugin/auth/token/refresh').map(c => c[1])).toEqual(['bare-refresh'])
+      expect(saves).toBe(0)
+    }
+  } finally { globalThis.fetch = realFetch }
+})
+
 test('WorkBuddy renews day-old sign-ins one at a time, five minutes apart', async () => {
   const { _internal } = await import(join(runtime, 'vendor/plugins/workbuddy/index.mjs'))
   const site = _internal.SITES.workbuddy
