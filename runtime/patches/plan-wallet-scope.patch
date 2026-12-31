@@ -1,9 +1,9 @@
 # Carry observed plan names and wallet scope from native usage into LoongPass.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 499e8fe..f95478d 100644
+index f3744e6..5bf1910 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -4994,6 +4994,8 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
+@@ -5013,6 +5013,8 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
          : null,
      windows: (Array.isArray(u.windows) ? u.windows : []).map((w) => ({
        name: text(w?.name),
@@ -13,10 +13,10 @@ index 499e8fe..f95478d 100644
        resetsAt: when(w?.resetsAt),
        startsAt: when(w?.startsAt),
 diff --git a/runtime/vendor/plugins/loomy/index.mjs b/runtime/vendor/plugins/loomy/index.mjs
-index 963d0ef..340727f 100644
+index cbf4e2e..ec613ec 100644
 --- a/runtime/vendor/plugins/loomy/index.mjs
 +++ b/runtime/vendor/plugins/loomy/index.mjs
-@@ -1437,7 +1437,7 @@ export async function LoomyAuthPlugin({ client } = {}) {
+@@ -1473,7 +1473,7 @@ export async function LoomyAuthPlugin({ client } = {}) {
            // no `signIn` on a clean read: that absence is how magpie takes an
            // expired mark back off the account (Loomy has no renewal, so a
            // "kept" here would leave a transient 401's lapse on forever)
@@ -26,10 +26,10 @@ index 963d0ef..340727f 100644
            if (e?.signIn === "expired") return { error: lapsedText(a, e.message), signIn: "expired" }
            return { error: String(e?.message ?? e), signIn: "kept" }
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index 999edcb..bc89324 100644
+index 6fd4fed..d961ba5 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -8603,7 +8603,7 @@ function makePlugin(site) {
+@@ -8961,7 +8961,7 @@ function makePlugin(site) {
                if (w) out.windows.push(w)
              }
            }
@@ -39,10 +39,10 @@ index 999edcb..bc89324 100644
            relist(a) // back from a failure, all of it is read
            if (e?.signIn === "expired" && auth?.source !== "desktop") return { error: refusedText(site, auth, e?.why ?? e?.message ?? String(e)), signIn: "expired" }
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
-index 33518db..3039f27 100644
+index 2cf0f1e..aad85d7 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
-@@ -699,7 +699,7 @@ async function codingUsage(s) {
+@@ -711,7 +711,7 @@ async function codingUsage(s) {
    const out = {}
    const level = typeof d.level === "string" ? d.level : ""
    if (level) out.plan = "GLM Coding " + level[0].toUpperCase() + level.slice(1)
@@ -51,7 +51,7 @@ index 33518db..3039f27 100644
    notePlan(s.key, out.windows)
    const resets = personalResets(root, s.key)
    let subs = null
-@@ -1433,6 +1433,7 @@ async function startUsage(s) {
+@@ -1455,6 +1455,7 @@ async function startUsage(s) {
    const label = byPlan(g.windows)
    g.windows = countedFirst(g.windows.map(({ _plan, _spent, ...w }, i) => {
      w.name = label(w.name, _plan)
@@ -59,7 +59,7 @@ index 33518db..3039f27 100644
      if (!w.models?.length) return w
      // a model two plans give (Trust Build's and the Start Plan's Flash)
      // counts on the bucket ZCode spends now; the other stays on the card
-@@ -1536,7 +1537,7 @@ async function dualUsage(s, out) {
+@@ -1558,7 +1559,7 @@ async function dualUsage(s, out) {
            const at = name.toLowerCase().indexOf(m.toLowerCase())
            if (at >= 0) name = name.slice(0, at) + giftID(m) + name.slice(at + m.length)
          }
@@ -68,7 +68,7 @@ index 33518db..3039f27 100644
        })))
      }
      if (g) out.windows.push(...pendingLines(g))
-@@ -1577,7 +1578,7 @@ async function teamUsage(s, key) {
+@@ -1599,7 +1600,7 @@ async function teamUsage(s, key) {
    const root = bizRoot(s.base)
    const headers = teamHeaders(s.base, s.org, s.project)
    const d = (await call("GET", root + "/api/monitor/usage/quota/limit?type=2", { auth: key, headers })) ?? {}

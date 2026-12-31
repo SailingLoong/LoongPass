@@ -1,5 +1,5 @@
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index 4b13f63..33b37c9 100644
+index 2249e51..d746591 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
 @@ -127,22 +127,13 @@ const SITES = {
@@ -55,7 +55,7 @@ index 4b13f63..33b37c9 100644
  // ownPage: url is one of Trae's own JSON pages (the daily check-in,
  // credits), which the account's fetch sends as the account rather than as
  // a chat
-@@ -5508,11 +5491,13 @@ const makePlugin = (site) => async ({ client, magpie }) => {
+@@ -5681,11 +5664,13 @@ const makePlugin = (site) => async ({ client, magpie }) => {
    // after, in case Trae lets it chat there again.
    const onV3 = new Map()
    // seatVia: where a seat that chats on its console was answered after the
@@ -74,7 +74,7 @@ index 4b13f63..33b37c9 100644
    const seatVia = new Map()
    // the chat function whose model list has each model, and the __dev
    // model it names there
-@@ -5667,20 +5652,9 @@ const makePlugin = (site) => async ({ client, magpie }) => {
+@@ -5840,20 +5825,9 @@ const makePlugin = (site) => async ({ client, magpie }) => {
      return true
    }
  
@@ -95,7 +95,7 @@ index 4b13f63..33b37c9 100644
  
    // v5Enterprise is what v5 asks an enterprise's built-in model with beside
    // its name (v5Request): its provider, as chatBody sends it, and the console
-@@ -6221,7 +6195,7 @@ const makePlugin = (site) => async ({ client, magpie }) => {
+@@ -6394,7 +6368,7 @@ const makePlugin = (site) => async ({ client, magpie }) => {
    // (plugins#1928).
    // client names another client than the site's own (site.ideClient).
    const batchLists = async (a, client = null) => {
@@ -104,7 +104,7 @@ index 4b13f63..33b37c9 100644
        functions: site.functions, agent_type: "", current_config_info: { config_name: "", is_custom_model: false },
        mode_type: 0, access_type: 0, ab_force_vids: "", ab_autotest_advanced_mode: 0, show_custom_model: true,
      }, client)
-@@ -6240,7 +6214,7 @@ const makePlugin = (site) => async ({ client, magpie }) => {
+@@ -6413,7 +6387,7 @@ const makePlugin = (site) => async ({ client, magpie }) => {
  
    // listOf is one function's model list, as the IDE asks for it
    const listOf = async (a, fn) => {
@@ -113,7 +113,7 @@ index 4b13f63..33b37c9 100644
        function: fn, config_names: null, need_prompt: false, current_config_info: null, poly_prompt: true, mode_type: null, agent_type: null,
      })
      if (r.status === 401 || lapsedCode(errorOf(r.v).code, site)) throw new Expired(`${site.realm}'s sign-in has expired; sign in again`)
-@@ -6592,7 +6566,7 @@ const makePlugin = (site) => async ({ client, magpie }) => {
+@@ -6765,7 +6739,7 @@ const makePlugin = (site) => async ({ client, magpie }) => {
          const a0 = fromAuth(await getAuth(), site)
          if (!a0) return {}
          return {
@@ -122,7 +122,7 @@ index 4b13f63..33b37c9 100644
            apiKey: "trae", // the engine's placeholder; the request carries the JWT
            async fetch(input, init = {}) {
              const r0 = input instanceof Request ? input : null
-@@ -6680,11 +6654,6 @@ const makePlugin = (site) => async ({ client, magpie }) => {
+@@ -6853,11 +6827,6 @@ const makePlugin = (site) => async ({ client, magpie }) => {
              // the account answering it, so a failover inside one conversation
              // is not one Trae reads as another's
              const session = conversationID(req, sessionOf(new Headers(init.headers ?? r0?.headers ?? {})), who)
@@ -134,7 +134,7 @@ index 4b13f63..33b37c9 100644
              // what the last refusal was, and where it was asked: the error
              // the agent gets names the model, the functions and the host
              let why = null
-@@ -6805,22 +6774,20 @@ const makePlugin = (site) => async ({ client, magpie }) => {
+@@ -6970,22 +6939,20 @@ const makePlugin = (site) => async ({ client, magpie }) => {
              // console's v5, as its client does: the console bills the seat
              // pool, v5's own billing host the login's own credits — and since
              // 2026-12-28 it also refuses presets the console answers
@@ -166,7 +166,7 @@ index 4b13f63..33b37c9 100644
                // Trae CN's v5 (v5bridge.mjs) answers as a solo_agent turn: its
                // ToolSearch / DeferExecuteTool bridge for the client's tools
                // exists only there, so solo_agent is tried first when the model
-@@ -6890,7 +6857,7 @@ const makePlugin = (site) => async ({ client, magpie }) => {
+@@ -7055,7 +7022,7 @@ const makePlugin = (site) => async ({ client, magpie }) => {
                  // widens to the Max window (WIDENED)
                  const v5Max = !!max || (WIDENED[site.id]?.has(String(base).toLowerCase()) ?? false)
                  if (v5able && sees) v5ids ??= await imagesUp(dev, v5say)
@@ -175,7 +175,7 @@ index 4b13f63..33b37c9 100644
                  if (!v5) debugSent(host + "/api/agent/v3/llm_utils_chat", rid, sent)
                  // an ask that never became an answer throws, as one that never
                  // reached Trae always has: the turn is not told a model failed
-@@ -6960,7 +6927,6 @@ const makePlugin = (site) => async ({ client, magpie }) => {
+@@ -7125,7 +7092,6 @@ const makePlugin = (site) => async ({ client, magpie }) => {
                    // v5 refuses (500 5900000) a model asked as an agent it is
                    // not listed for: the next function that lists it may take it
                    if (v5on && String(e.code) === "5900000") continue fns
@@ -183,7 +183,7 @@ index 4b13f63..33b37c9 100644
                    if (res.status === 400 && wrongFunction(e.code)) continue fns
                    if (flip(e.code)) continue device
                    break fns
-@@ -6973,7 +6939,6 @@ const makePlugin = (site) => async ({ client, magpie }) => {
+@@ -7138,7 +7104,6 @@ const makePlugin = (site) => async ({ client, magpie }) => {
                    if (traeDebug()) console.error(`trae debug: request ${rid} function ${fn} refused code=${e.code} message=${JSON.stringify(e.message)}`)
                    why = keptRefusal(why, { status: 502, code: e.code, message: e.message, host: hostAsked, plan: planOfText(body) })
                    last = failure(site, why.status, why.code, why.message)
@@ -191,7 +191,7 @@ index 4b13f63..33b37c9 100644
                    if (wrongFunction(e.code)) continue fns
                    if (flip(e.code)) continue device
                    break fns
-@@ -6991,12 +6956,6 @@ const makePlugin = (site) => async ({ client, magpie }) => {
+@@ -7156,12 +7121,6 @@ const makePlugin = (site) => async ({ client, magpie }) => {
                      res.body.cancel?.().catch(() => {})
                      continue fns
                    }
@@ -204,7 +204,7 @@ index 4b13f63..33b37c9 100644
                    if (wrongFunction(err.code)) {
                      // another function may take it: this answer's read goes
                      // with the function it came from, not left hanging
-@@ -7037,7 +6996,7 @@ const makePlugin = (site) => async ({ client, magpie }) => {
+@@ -7202,7 +7161,7 @@ const makePlugin = (site) => async ({ client, magpie }) => {
                    const body = chatBody(again, fn, named?.fn === fn || max ? named.name : "", named?.fn === fn || max ? named.most : 0, max, session, sees, levels, entry)
                    const id = randomUUID()
                    const v5say = (m) => { if (traeDebug()) console.error(`trae debug: request ${id} v5 ${m}`) }
@@ -213,7 +213,7 @@ index 4b13f63..33b37c9 100644
                    if (!v5again) debugSent(host + "/api/agent/v3/llm_utils_chat", id, body)
                    // a next ask is asked again when it never became an answer,
                    // as the first one is: nothing has been read of it yet, and
-@@ -7102,16 +7061,9 @@ const makePlugin = (site) => async ({ client, magpie }) => {
+@@ -7267,16 +7226,9 @@ const makePlugin = (site) => async ({ client, magpie }) => {
                  return out
                  }
                }
@@ -233,7 +233,7 @@ index 4b13f63..33b37c9 100644
                  v3only = true
                  fell = "v3"
                  continue
-@@ -7119,12 +7071,7 @@ const makePlugin = (site) => async ({ client, magpie }) => {
+@@ -7284,12 +7236,7 @@ const makePlugin = (site) => async ({ client, magpie }) => {
                // where it was answered before didn't answer now: the console's
                // v5 is asked first again next time
                seatVia.delete(viaKey)

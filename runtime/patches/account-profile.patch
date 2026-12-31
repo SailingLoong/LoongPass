@@ -1,9 +1,9 @@
 # Signed-in account profile hooks for the pinned native host and providers.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index c330cd5..1203676 100644
+index dc932ec..0e59254 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -3822,6 +3822,7 @@ function rowOf(id, a, keys, stored, p, own) {
+@@ -3825,6 +3825,7 @@ function rowOf(id, a, keys, stored, p, own) {
      calls: typeof a.auth.calls === "function",
      actions: typeof a.auth.action === "function",
      reauthorize: typeof a.auth.reauthorize === "function",
@@ -11,7 +11,7 @@ index c330cd5..1203676 100644
      rewardContext: typeof a.auth.rewardContext === "function",
      checkinStatus: typeof a.auth.checkinStatus === "function",
      // its sign-ins are renewed in the background as they come due, so
-@@ -5095,6 +5096,26 @@ async function actionOf(provider, account, id, signal) {
+@@ -5114,6 +5115,26 @@ async function actionOf(provider, account, id, signal) {
  
  // ---- check-in ----------------------------------------------------------------
  
@@ -38,7 +38,7 @@ index c330cd5..1203676 100644
  // checkin presses the vendor's daily check-in (签到) for the account at key,
  // as the plugin's auth.checkin does it (magpie's own hook, which OpenCode
  // ignores; Lemon on Discord: 签到 belongs in the plugins):
-@@ -5514,6 +5535,7 @@ const handlers = {
+@@ -5535,6 +5556,7 @@ const handlers = {
    calls,
    action,
    checkinStatus,
@@ -47,10 +47,10 @@ index c330cd5..1203676 100644
    // setOptions takes the user's option values over, as init did: the
    // plugin reads them when it next asks (#2038)
 diff --git a/runtime/vendor/plugins/minimax/index.mjs b/runtime/vendor/plugins/minimax/index.mjs
-index 8e33af2..077fc6c 100644
+index d75021c..4d92ae2 100644
 --- a/runtime/vendor/plugins/minimax/index.mjs
 +++ b/runtime/vendor/plugins/minimax/index.mjs
-@@ -693,7 +693,7 @@ async function identity(site, access) {
+@@ -698,7 +698,7 @@ async function identity(site, access) {
    const id = str(u, "realUserID") ?? str(u, "real_user_id")
    if (!id) throw new Error("account: no user id in the reply")
    const first = (...ks) => ks.map((k) => str(u, k)).find(Boolean)
@@ -59,7 +59,7 @@ index 8e33af2..077fc6c 100644
  }
  
  // membershipOf reads a membership answer (or a workspace) as mcode does.
-@@ -1608,6 +1608,10 @@ function makePlugin(site) {
+@@ -1659,6 +1659,10 @@ function makePlugin(site) {
        },
        auth: {
          provider: site.id,
@@ -71,10 +71,10 @@ index 8e33af2..077fc6c 100644
          // account, before its requests, models and usage ask for it; the
          // check before each request below stays for OpenCode, which
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index da006ae..105c5a0 100644
+index ce24c78..98204c0 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
-@@ -6539,6 +6539,18 @@ const makePlugin = (site) => async ({ client, magpie }) => {
+@@ -6712,6 +6712,18 @@ const makePlugin = (site) => async ({ client, magpie }) => {
      },
      auth: {
        provider: site.id,
@@ -94,10 +94,10 @@ index da006ae..105c5a0 100644
          ? {
              // the two Trae CN channels, each a switch in the provider editor's
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index ba36c70..98ed39d 100644
+index 1ad9ddc..195a299 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -8140,6 +8140,16 @@ function makePlugin(site) {
+@@ -8439,6 +8439,16 @@ function makePlugin(site) {
        // its new name, beside its own row (Yanzhongixuy on X: "31" beside
        // 17100571056, which still said to sign in again).
        same: sameAccount,
@@ -115,10 +115,10 @@ index ba36c70..98ed39d 100644
        // the account, before its requests, models and usage ask. The lead
        // stays short: magpie's host takes any lead up to a day, and a sign-in
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
-index e03c34d..ed1bb7b 100644
+index 27536a2..6a05da1 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
-@@ -1756,9 +1756,33 @@ async function teamSignIn(site, root, auth, info) {
+@@ -1778,9 +1778,33 @@ async function teamSignIn(site, root, auth, info) {
  // (onTeam), it is the team seat alone, as ZCode's plan picker gives a team
  // plan beside the account's own (a "team-coding-plan" selection): an
  // account with both is signed in to each as an account of its own (#285).
@@ -153,7 +153,7 @@ index e03c34d..ed1bb7b 100644
    let s = null
    let err = null
    let team = ""
-@@ -1769,12 +1793,7 @@ async function signedIn(site, token, jwt, device, onTeam = false, login = site)
+@@ -1791,12 +1815,7 @@ async function signedIn(site, token, jwt, device, onTeam = false, login = site)
    if (unlinked && onTeam) throw new Error(`${unlinked} — ${subscribe}`)
    if (onTeam) {
      const auth = await bizAuth(site, token)
@@ -167,7 +167,7 @@ index e03c34d..ed1bb7b 100644
      const t = await teamSignIn(site, root, auth, info)
      if (t.s) return { ...t.s, jwt, plan: t.plan }
      if (t.none) throw new Error(`this ${name} account has no seat on a team's GLM Coding Plan — sign in with "${labelOf(login)}" for its own plan`)
-@@ -1783,12 +1802,7 @@ async function signedIn(site, token, jwt, device, onTeam = false, login = site)
+@@ -1805,12 +1824,7 @@ async function signedIn(site, token, jwt, device, onTeam = false, login = site)
    if (!unlinked) {
      try {
        const auth = await bizAuth(site, token)
@@ -181,7 +181,7 @@ index e03c34d..ed1bb7b 100644
        const own = await mintKey(site, root, auth, info).catch((e) => ({ e }))
        if (own.e) err = own.e
        else if (own.plan) return { ...own.s, jwt, plan: own.plan }
-@@ -1927,12 +1941,29 @@ async function authorize(login, log, onTeam = false, context = {}) {
+@@ -1950,12 +1964,29 @@ async function authorize(login, log, onTeam = false, context = {}) {
          const uid = uidOf(got.user)
          if (!uid) return fail("ZCode sign-in: the account's official user ID is missing; sign in again")
          if (expectedUid !== undefined && uid !== expectedUid) return fail("ZCode sign-in: the official account differs from the saved target")
@@ -212,7 +212,7 @@ index e03c34d..ed1bb7b 100644
          const state = { site, device, ...s }
          return {
            type: "success",
-@@ -1943,6 +1974,7 @@ async function authorize(login, log, onTeam = false, context = {}) {
+@@ -1966,6 +1997,7 @@ async function authorize(login, log, onTeam = false, context = {}) {
            accountId: accountIdOf(site, uid) + (onTeam ? ` (${TEAM})` : ""),
            uid,
            name: onTeam ? `${who(got.user)} (${TEAM})` : who(got.user),
@@ -220,7 +220,7 @@ index e03c34d..ed1bb7b 100644
          }
        }
      },
-@@ -3714,6 +3746,13 @@ export async function ZCodeAuthPlugin({ client, magpie } = {}, options = {}) {
+@@ -3742,6 +3774,13 @@ export async function ZCodeAuthPlugin({ client, magpie } = {}, options = {}) {
      },
      auth: {
        provider: PROVIDER,

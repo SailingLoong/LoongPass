@@ -549,30 +549,64 @@ test('TRAE CN drops the agent task\'s call to a placeholder slot, and answers wi
     .toEqual(['stop', false, `Checking.\n${invoke}\nDone.`]);
 });
 
-// 0.2.114: the task answers a user_input over 256 KiB with the 4011 it has for an account it turns
-// away, which would rest the account as a limit no wait clears. So a request that long isn't asked
-// of the task; with the chat's 4011 it is answered as too long, in the words and code an agent
-// compacts on, and the account isn't rested: a shorter request after it goes to the task.
-test('TRAE CN answers a chat too long for the agent task as too long, asking of no task and resting nothing', async () => {
+// 0.2.115: the task takes 256 KiB of user_input, where the prompt counts twice (its message and its
+// query), but the model reads none of it: it reads render_context's variables.input alone, which isn't
+// held to that (600,000 characters were answered there). So a chat past the 256 KiB, which 0.2.114
+// asked of no task and answered as too long off the chat's 4011 alone, goes to the task with the end
+// of the prompt in user_input and the query, and the whole of it in variables.input.
+test('TRAE CN asks a chat too long for the task\'s user_input of the task, with the end of the prompt there and the whole of it where the model reads', async () => {
   const p = await provider(() => taskAnswer('from the task'));
-  // the text counts twice in the task's user_input (its message and its query): 150,000 letters
-  // are past the 256 KiB the task takes
+  // 150,000 letters, counted twice with the task's own framing, are past the 256 KiB it takes
   const long = await p.chat(auth, { content: 'x'.repeat(150000) });
-  // the account is kept: it is the request that was too long
-  expect([long.status, long.type, long.signIn]).toEqual([400, 'application/json', 'kept']);
-  const { error } = JSON.parse(long.text);
-  expect(error).toMatchObject({ type: 'invalid_request_error', code: 'context_length_exceeded' });
-  const words = /^Trae CN: prompt is too long: this account's chats go through Trae CN's agent task, which takes 256 KiB, and this conversation is (\d+) KiB there \(the text counts twice\); compact it, or use another account or model \(llm_utils_chat answered code 4011\)$/.exec(error.message);
-  // 150,000 letters, counted twice, with the task's own framing
-  expect(words && Number(words[1])).toBe(294);
-  // the chat alone was asked
-  expect(p.counts()).toEqual([1, 0]);
-  // a conversation that fits is asked of the task, and answered
+  expect([long.status, long.signIn]).toEqual([200, 'renewed']);
+  expect(JSON.parse(long.text).choices[0].message.content).toBe('from the task');
+  expect(p.counts()).toEqual([1, 1]);
+  const { body } = p.tasks[0];
+  expect(v3InputSize(body)).toBeLessThanOrEqual(V3_INPUT_MAX);
+  // the last 1,000 letters of the prompt are the task's user_input and its query
+  const asked = JSON.stringify([{ type: 'text', data: { content: 'x'.repeat(1000) } }]);
+  expect([body.user_input.messages[0].text_content, body.query, body.user_input.query]).toEqual(['x'.repeat(1000), asked, asked]);
+  // the whole conversation is where the model reads it
+  const variables = JSON.parse(body.render_context.variables);
+  expect([variables.input, variables.raw_input]).toEqual([`User: ${'x'.repeat(150000)}`, 'x'.repeat(1000)]);
+  // a conversation that fits carries its whole prompt in both; the task answers first, as it answered
   const short = await p.chat(auth, { content: 'y'.repeat(120000) });
-  expect([short.status, short.signIn]).toEqual([200, 'renewed']);
-  expect(JSON.parse(short.text).choices[0].message.content).toBe('from the task');
-  expect(p.counts()).toEqual([2, 1]);
-  expect(v3InputSize(p.tasks[0].body)).toBeLessThanOrEqual(V3_INPUT_MAX);
+  expect([short.status, JSON.parse(short.text).choices[0].message.content]).toEqual([200, 'from the task']);
+  const whole = `User: ${'y'.repeat(120000)}`;
+  const { input, raw_input } = JSON.parse(p.tasks[1].body.render_context.variables);
+  expect([p.tasks[1].body.user_input.messages[0].text_content, input, raw_input]).toEqual([whole, whole, whole]);
+  expect(p.counts()).toEqual([1, 2]);
+});
+
+// 0.2.116: a prompt past the model's own context comes back from the task as a code 4026 in the stream
+// of a 200 ("your context length has exceeded the maximum limit", plugins#3168), or as the 4011 with
+// [U001] that others report as the length. Either is the request's length, not the account's: answered
+// as too long, in the words and code an agent compacts on, with the sign-in kept and nothing rested.
+test('TRAE CN answers the agent task\'s own refusal of a prompt past the model\'s context as too long, keeping the sign-in and resting nothing', async () => {
+  const exceeded = 'your context length has exceeded the maximum limit';
+  for (const refused of [
+    () => events([['error', { code: 4026, message: exceeded }]]),
+    () => Response.json({ code: 4026, message: exceeded }, { status: 403 }),
+    () => Response.json({ code: 4011, message: 'access_rejected [U001]' }, { status: 403 }),
+  ]) {
+    // the task refuses the long chat, and answers the one after it
+    let asks = 0;
+    const p = await provider(() => (++asks === 1 ? refused() : taskAnswer('from the task')));
+    const long = await p.chat(auth, { content: 'x'.repeat(400000) });
+    // the account is kept: it is the request that was too long
+    expect([long.status, long.type, long.signIn]).toEqual([400, 'application/json', 'kept']);
+    const { error } = JSON.parse(long.text);
+    expect(error).toMatchObject({ type: 'invalid_request_error', code: 'context_length_exceeded' });
+    // Trae's own words and code, and where it was asked: the chat's 4011 led to the task
+    expect(error.message).toMatch(/^Trae CN: prompt is too long: .+ \(code (4026|4011)\); asked of Trae CN's agent task as glm-5, since llm_utils_chat answers this account 4011 \(limited\)$/);
+    // the chat and the task were each asked once: a refusal of the request isn't asked again at once
+    expect(p.counts()).toEqual([1, 1]);
+    // nothing is rested: a shorter chat after it goes as any chat does, the task first only once it has
+    // answered, and the task answers it
+    const short = await p.chat(auth, { content: 'y'.repeat(120000) });
+    expect([short.status, short.signIn, JSON.parse(short.text).choices[0].message.content]).toEqual([200, 'renewed', 'from the task']);
+    expect(p.counts()).toEqual([2, 2]);
+  }
 });
 
 // Trae's gate on the shape of a request (plugins#2998): from 2026-12-26 Trae CN answers 4011
@@ -643,6 +677,27 @@ test('TRAE CN reads a call the agent task wrote as text as the call, and leaves 
   expect([fenced.message.content, 'tool_calls' in fenced.message, fenced.finish_reason]).toEqual([example, false, 'stop']);
   const plain = await answer('Checking now.\n' + invoke + '\nThere.');
   expect([plain.message.content, 'tool_calls' in plain.message, plain.finish_reason]).toEqual(['Checking now.\n' + invoke + '\nThere.', false, 'stop']);
+});
+
+// plugins#3176 (by 0.2.120): on the agent task the conversation goes as one text, and Kimi K3 sometimes
+// goes on writing it: a line "[Assistant called tool weather (call_id=…) with arguments: {…}]", then a
+// tool result and a user's turn it made up. For a tool the request has, the line is read as the call,
+// and what follows it is dropped; in code it stays text.
+test('TRAE CN reads a copied tool call in the task\'s text as the call, and drops the conversation the model made up after it', async () => {
+  const line = '[Assistant called tool weather (call_id=call_1) with arguments: {"city":"Paris"}]';
+  const made = 'Checking.\n' + line + '\n[Tool result (call_id=call_1): 12 C]\n[User]: and Rome?';
+  const answer = async (text, tools) => (await (await provider(() => events([['output', { response: text }], ['turn_completion', { finish_reason: 'end_turn' }]]))).chat(auth, { tools })).json.choices[0];
+  const read = await answer(made, [WEATHER]);
+  // the text before the line, its line break included; nothing of what the model went on to write
+  expect([read.message.content, read.finish_reason]).toEqual(['Checking.\n', 'tool_calls']);
+  expect(read.message.tool_calls.map(c => [c.function.name, c.function.arguments])).toEqual([['weather', '{"city":"Paris"}']]);
+  // a tool the request doesn't have goes on as written, as any unknown tool does
+  const unknown = await answer(made, []);
+  expect([unknown.message.content, 'tool_calls' in unknown.message]).toEqual([made, false]);
+  // in code it stays text
+  const quoted = 'As written:\n```\n' + line + '\n```\nDone.';
+  const fenced = await answer(quoted, [WEATHER]);
+  expect([fenced.message.content, 'tool_calls' in fenced.message]).toEqual([quoted, false]);
 });
 
 // 0.2.95: a declared tool is found under a name that differs in its letters' case and the - and _

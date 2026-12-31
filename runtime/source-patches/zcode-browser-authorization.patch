@@ -1,9 +1,9 @@
 # LoongPass keeps system-encrypted desktop credentials on the official browser authorization path. Build-time security patch.
 diff --git a/runtime/vendor/plugins/zcode/README.md b/runtime/vendor/plugins/zcode/README.md
-index 4492108..1f54375 100644
+index b5bd64a..b5eebbd 100644
 --- a/runtime/vendor/plugins/zcode/README.md
 +++ b/runtime/vendor/plugins/zcode/README.md
-@@ -119,15 +119,7 @@ over Anthropic's Messages API. Provider id: `zcode`.
+@@ -123,15 +123,7 @@ over Anthropic's Messages API. Provider id: `zcode`.
      what it saved when it was added; when that session has run out, it
      asks to be signed in again. It never sends one account's requests with
      another's credentials: to use both, add the app's sign-in once for each.
@@ -20,7 +20,7 @@ index 4492108..1f54375 100644
  - **GLM Coding Plan API key**
    - Paste a key (`<id>.<secret>`) and say which site it is from.
    - A key reaches the GLM Coding Plan alone. ZCode's gift plans (the
-@@ -175,10 +167,7 @@ In OpenCode's `auth.json` (magpie: `plugin-auth.json`), under `zcode`:
+@@ -179,10 +171,7 @@ In OpenCode's `auth.json` (magpie: `plugin-auth.json`), under `zcode`:
      agent's shell isn't known to the plugin.
  - **A pasted key** is kept as an `api` entry, with the site in `metadata`.
  
@@ -33,7 +33,7 @@ index 4492108..1f54375 100644
  ## How requests are routed
  
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
-index 3039f27..e03c34d 100644
+index aad85d7..27536a2 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
 @@ -18,9 +18,7 @@
@@ -46,7 +46,7 @@ index 3039f27..e03c34d 100644
  import { arch, homedir, release, userInfo } from "node:os"
  import { dirname, isAbsolute, join } from "node:path"
  import PROMPT from "./prompt.mjs"
-@@ -1398,7 +1396,6 @@ const GIFT_SIGN_IN = "ZCode gift plans (-Trial models) need ZCode's sign-in"
+@@ -1419,7 +1417,6 @@ const GIFT_SIGN_IN = "ZCode gift plans (-Trial models) need ZCode's sign-in"
  function giftSignIn(s, key) {
    if (!s.jwt) {
      if (key) return { name: GIFT_SIGN_IN, used: 0, aside: true, display: "not read with an API key: add the account with a ZCode sign-in" }
@@ -54,7 +54,7 @@ index 3039f27..e03c34d 100644
      if (s.source === "zcode" && ownStoreUnreadable()) return { name: GIFT_SIGN_IN, used: 0, aside: true, display: UNREADABLE_SIGN_IN }
      return { name: GIFT_SIGN_IN, used: 0, aside: true, display: "this sign-in has no ZCode session: sign in again" }
    }
-@@ -2059,335 +2056,8 @@ function secret() {
+@@ -2082,335 +2079,8 @@ function secret() {
    return createHash("sha256").update(seed).digest()
  }
  
@@ -391,7 +391,7 @@ index 3039f27..e03c34d 100644
    const parts = v.slice(7).split(".")
    if (parts.length !== 3) return null
    try {
-@@ -2402,62 +2072,16 @@ function decrypt(key, v) {
+@@ -2425,62 +2095,16 @@ function decrypt(key, v) {
  
  // UNREADABLE_SIGN_IN says why a sign-in "as ZCode" has no session to
  // read: ZCode 3.18 writes credentials.json's values as "enc:v2:os:…",
@@ -458,7 +458,7 @@ index 3039f27..e03c34d 100644
  }
  
  function readJSON(path) {
-@@ -2603,7 +2227,6 @@ function planFullUntil(key) {
+@@ -2626,7 +2250,6 @@ function planFullUntil(key) {
  function ownSignIn() {
    const store = readJSON(join(zcodeDir(), "credentials.json"))
    if (!store || typeof store !== "object") return null
@@ -466,7 +466,7 @@ index 3039f27..e03c34d 100644
    const key = secret()
    const settings = readJSON(join(settingDir(), "setting.json"))
    const selected = settings?.providerFamilyDomain
-@@ -2635,7 +2258,7 @@ const TEAM_SIGN_IN = "Use the official team browser sign-in to verify the select
+@@ -2658,7 +2281,7 @@ const TEAM_SIGN_IN = "Use the official team browser sign-in to verify the select
  function asZCode() {
    return {
      url: "",
@@ -475,7 +475,7 @@ index 3039f27..e03c34d 100644
      method: "auto",
      async callback() {
        const own = ownSignIn()
-@@ -2659,9 +2282,6 @@ function stateOf(auth) {
+@@ -2682,9 +2305,6 @@ function stateOf(auth) {
        s = JSON.parse(auth.refresh)
      } catch {}
      if (s.source === "zcode") {
@@ -485,7 +485,7 @@ index 3039f27..e03c34d 100644
        // ZCode's own, read now, while ZCode is signed in to this same
        // account. Signed out, or signed in to another account since, it is
        // what it was when this was signed in: another account's key would
-@@ -4699,4 +4319,4 @@ export async function ZCodeAuthPlugin({ client, magpie } = {}, options = {}) {
+@@ -4732,4 +4352,4 @@ export async function ZCodeAuthPlugin({ client, magpie } = {}, options = {}) {
  // config sets what zcodeConfig has read, for tests: null is ZCode's config
  // out of reach, undefined forgets it
  const config = (cfg) => (cfgCache = cfg === undefined ? null : { cfg, at: Date.now() })

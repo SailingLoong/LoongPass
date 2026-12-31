@@ -1,7 +1,7 @@
 # Native ZCode device-preserving reauthorization and reward request context.
 # Optional public host capabilities; default upstream sign-in behavior is unchanged.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index c0c5f83..7283381 100644
+index 96e2e21..8c72c58 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
 @@ -1693,8 +1693,9 @@ const signIns = new Map()
@@ -15,7 +15,7 @@ index c0c5f83..7283381 100644
      all[key] = info
      signedIn(key)
    })
-@@ -3802,6 +3803,8 @@ function rowOf(id, a, keys, stored, p, own) {
+@@ -3805,6 +3806,8 @@ function rowOf(id, a, keys, stored, p, own) {
      checkin: typeof a.auth.checkin === "function",
      calls: typeof a.auth.calls === "function",
      actions: typeof a.auth.action === "function",
@@ -24,7 +24,7 @@ index c0c5f83..7283381 100644
      checkinStatus: typeof a.auth.checkinStatus === "function",
      // its sign-ins are renewed in the background as they come due, so
      // long before expires (keepSignedIn)
-@@ -3952,8 +3955,9 @@ function validate(provider, index, key, value) {
+@@ -3955,8 +3958,9 @@ function validate(provider, index, key, value) {
  // that one). It gives the provider and where the account is kept. again is
  // the account the sign-in was started for, which settle keeps when the
  // sign-in is that account.
@@ -35,7 +35,7 @@ index c0c5f83..7283381 100644
    if (id !== provider) key = null
    let info
    if ("refresh" in result) {
-@@ -3963,8 +3967,8 @@ async function save(provider, key, result, inputs, apiKey, method, again = "", a
+@@ -3966,8 +3970,8 @@ async function save(provider, key, result, inputs, apiKey, method, again = "", a
      const md = { ...plainAnswers(provider, method, inputs), ...(result.metadata ?? {}) }
      info = { type: "api", key: result.key ?? apiKey, ...(accountId ? { accountId } : {}), ...(Object.keys(md).length ? { metadata: md } : {}) }
    }
@@ -46,7 +46,7 @@ index c0c5f83..7283381 100644
  }
  
  // plainAnswers are the answers to an "api" method's questions that the
-@@ -4017,17 +4021,24 @@ function signInKey(provider, account) {
+@@ -4020,17 +4024,24 @@ function signInKey(provider, account) {
  // the rest: Loomy's web session for its check-in, which went stale on its
  // own while the gateway session it chats with still worked, had no way in
  // but a whole new sign-in by SMS (plugins#2764).
@@ -76,7 +76,7 @@ index c0c5f83..7283381 100644
    if (signal?.aborted) throw abortedSignIn()
    // a plugin that can't start the sign-in may say why as an api method's
    // authorize does ({ type: "failed", error }) rather than throw; with no
-@@ -4038,8 +4049,9 @@ async function authorize({ provider, method, inputs, account, again, proxy }, si
+@@ -4041,8 +4052,9 @@ async function authorize({ provider, method, inputs, account, again, proxy }, si
    if (typeof a?.callback !== "function") return { ok: false, error: `${provider}'s sign-in gave nothing to finish it with` }
    // A late callback or cancel must never reach a new host's first session.
    const session = randomUUID()
@@ -88,7 +88,7 @@ index c0c5f83..7283381 100644
    // opened (not OpenCode's) is a page the plugin's own CLI opened already:
    // Grok Build's `grok login` opens it on macOS and Windows, and magpie's
    // opening it too showed it twice (andyfmyth on X)
-@@ -4091,7 +4103,7 @@ async function callback({ session, code }, signal) {
+@@ -4094,7 +4106,7 @@ async function callback({ session, code }, signal) {
    if (!r || r.type !== "success") return failed(r)
    const kept = keptAs(r)
    if (!kept) return { ok: false, error: `${s.provider}'s sign-in gave nothing to keep` }
@@ -97,7 +97,7 @@ index c0c5f83..7283381 100644
  }
  
  // keptAs is an OAuth callback's success r as save keeps it. save keeps an
-@@ -5436,6 +5448,13 @@ const handlers = {
+@@ -5457,6 +5469,13 @@ const handlers = {
    installCli,
    load,
    usage,
@@ -112,10 +112,10 @@ index c0c5f83..7283381 100644
    calls,
    action,
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
-index b8737b0..498463f 100644
+index 68a2a67..7d4f2e4 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
-@@ -1822,16 +1822,31 @@ const uidOf = (u) => {
+@@ -1845,16 +1845,31 @@ const uidOf = (u) => {
    return typeof uid === "string" ? uid.trim() : Number.isSafeInteger(uid) ? String(uid) : ""
  }
  const accountIdOf = (site, uid) => `${site}:${uid}`
@@ -149,7 +149,7 @@ index b8737b0..498463f 100644
    let flow
    try {
      flow = await call("POST", ZCODE + "/api/v1/oauth/cli/init", { auth: poll, body: { provider: login }, device })
-@@ -1876,6 +1891,7 @@ async function authorize(login, log, onTeam = false) {
+@@ -1899,6 +1914,7 @@ async function authorize(login, log, onTeam = false) {
          if (got.status !== "ready" || (!token && login !== "zai_cn")) return fail("ZCode sign-in: unexpected answer " + got.status)
          const uid = uidOf(got.user)
          if (!uid) return fail("ZCode sign-in: the account's official user ID is missing; sign in again")
@@ -157,7 +157,7 @@ index b8737b0..498463f 100644
          let s
          try {
            s = await signedIn(site, token, first(got.token), device, onTeam, login)
-@@ -4205,6 +4221,23 @@ export async function ZCodeAuthPlugin({ client, magpie } = {}, options = {}) {
+@@ -4233,6 +4249,23 @@ export async function ZCodeAuthPlugin({ client, magpie } = {}, options = {}) {
      },
      auth: {
        provider: PROVIDER,

@@ -146,6 +146,8 @@ const SITES = {
     authID: "workbuddy-desktop-ai",
     platform: "workbuddy-ai",
     ai: true,
+    // its recordings are transcribed over a WebSocket (heardLive)
+    liveSpeech: true,
     // WorkBuddy AI 5.13.4.47406245, its update feed's current build on
     // 2026-12-29 for darwin-arm64, darwin-x64 and win32-x64-user alike
     // (5.12.5.46571376 before, plugins#2732): the China build's CLI
@@ -952,6 +954,12 @@ function renewalSaid(site, said, what, a, level = "info", near = "") {
     r?.catch?.(() => {})
   } catch {}
 }
+
+// bareSaid puts in magpie's log a 401 that didn't refuse the access token
+// (no invalid_token), so a sign-out that follows can be told from one that
+// began with a refused token (plugins#2156).
+const bareSaid = (site, client, a, asked) =>
+  renewalSaid(site, { client, why: `${asked} was answered 401 without invalid_token` }, `${site.name}'s sign-in is kept and no refresh token was spent`, a)
 
 // inLock runs fn(stored) holding magpie's renewal lock of the account
 // (client.auth.lock), stored being its sign-in as saved now. Without one
@@ -4856,7 +4864,7 @@ async function unanswered(site, a, body, err, signal) {
   const asked = await meterRefusal(site, a)
   if (!asked) throw err
   const mb = (size / (1024 * 1024)).toFixed(1)
-  return edgeRefused(site, a, `It closes the connection on a refused request over 2 MiB (this one was ${mb} MiB) instead of answering, which is why it read as ECONNRESET.`, asked.challenge)
+  return edgeRefused(site, a, `It closes the connection on a refused request over 2 MiB (this one was ${mb} MiB) instead of answering, which is why it read as ECONNRESET.`, asked.challenge, asked.code)
 }
 
 // emptyRefusal is what a chat WorkBuddy's front door answered 550 with an
@@ -4874,32 +4882,43 @@ async function emptyRefusal(site, a, res, signal) {
   const asked = await meterRefusal(site, a)
   if (!asked) return res
   await res.body?.cancel().catch(() => {})
-  return edgeRefused(site, a, "It answered 550 with an empty reply instead of 401.", asked.challenge)
+  return edgeRefused(site, a, "It answered 550 with an empty reply instead of 401.", asked.challenge, asked.code)
 }
 
-// meterRefusal is the billing API's 401 to a's sign-in, { challenge }
-// (its WWW-Authenticate), or null when it answered otherwise or not at
-// all. The billing API isn't asked with a key: what it answers one is
+// meterRefusal is the billing API's 401 to a's sign-in, { challenge, code }
+// (its WWW-Authenticate, and any numeric WorkBuddy error code in its JSON
+// body, 0 when it named none), or null when it answered otherwise or not
+// at all. The billing API isn't asked with a key: what it answers one is
 // unknown.
 async function meterRefusal(site, a) {
   if (a.source === "key") return null
   try {
     const signal = AbortSignal.timeout(20000)
     let res = await meterAsked(site, a, SUMMARY, {}, signal)
-    await res.body?.cancel().catch(() => {})
     if (noSummary(a, res)) {
-      res = await meterAsked(site, a, ENTERPRISE_USAGE, {}, signal)
       await res.body?.cancel().catch(() => {})
+      res = await meterAsked(site, a, ENTERPRISE_USAGE, {}, signal)
     }
-    return res.status === 401 ? { challenge: res.headers.get("www-authenticate") ?? "" } : null
+    if (res.status !== 401) {
+      await res.body?.cancel().catch(() => {})
+      return null
+    }
+    const challenge = res.headers.get("www-authenticate") ?? ""
+    const raw = await res.text().catch(() => "")
+    let code = 0
+    try {
+      code = Number.parseInt(JSON.parse(raw)?.code, 10) || 0
+    } catch {}
+    return { challenge, code }
   } catch {
     return null
   }
 }
 
 // edgeRefused is the 401 a chat the front door didn't answer with one
-// stands for, note saying how it answered instead.
-function edgeRefused(site, a, note, challenge) {
+// stands for, note saying how it answered instead, and code the billing
+// API's own 401 code (kept in edgeCodes for the caller, not sent out).
+function edgeRefused(site, a, note, challenge, code = 0) {
   const message =
     `${site.name} refused this account's sign-in (401). ${note} ` +
     (a.source === "desktop" ? `Sign in to ${site.name} desktop again.` : `Sign in to ${site.name} again in magpie.`)
@@ -4912,12 +4931,16 @@ function edgeRefused(site, a, note, challenge) {
     headers,
   })
   edgeNotes.set(res, note)
+  edgeCodes.set(res, code)
   return res
 }
 
 // edgeNotes is what unanswered's 401s say of the reset, for signedOut to
 // say again when the sign-in can't be renewed.
 const edgeNotes = new WeakMap()
+// edgeCodes is the billing API 401's WorkBuddy code behind an edgeRefused
+// (0 for a bare one), which its JSON answer's own code 401 doesn't carry.
+const edgeCodes = new WeakMap()
 
 // ---- a refused sign-in ----------------------------------------------------------
 
@@ -4931,6 +4954,29 @@ const edgeNotes = new WeakMap()
 // sign-in's: WorkBuddy answers some paths with a bare 401 to an accepted
 // sign-in (magpie's check-in, モモコ on Discord).
 const invalidToken = (res) => res?.status === 401 && /invalid_token/i.test(res.headers.get("www-authenticate") ?? "")
+
+// refusalCode is the WorkBuddy error code a chat's 401 names, 0 when it
+// names none: the billing API's behind an edgeRefused (edgeCodes), else the
+// JSON body's, read from a copy as meter reads one. A page, an empty body
+// and one that can't be read within CODE_MS name none, so no refresh token
+// is spent on what isn't known to refuse the sign-in (plugins#2156, #3100).
+const CODE_MS = 5000
+async function refusalCode(res) {
+  if (edgeCodes.has(res)) return edgeCodes.get(res)
+  if (/text\/html/i.test(res.headers.get("content-type") ?? "")) return 0
+  let timer
+  try {
+    const late = new Promise((done) => (timer = setTimeout(done, CODE_MS, "")))
+    return Number.parseInt(JSON.parse(await Promise.race([res.clone().text(), late]))?.code, 10) || 0
+  } catch {
+    return 0
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+// refusedBy says in magpie's log what made a 401 a refusal of the sign-in.
+const refusedBy = (tokenRefused, code) => (tokenRefused ? "with invalid_token" : code ? `with code ${code}` : "without invalid_token or a code")
 
 // GONE_WORDS are WorkBuddy's words for a sign-in that can't come back:
 // "refresh token failed:idsvc token: invalid_grant: refresh token revoked
@@ -4988,7 +5034,7 @@ const signInUnsure = (e) =>
 // renewed here (desktopHeld) is let go, but its refresh token is never
 // spent for a refusal, which would sign the app itself out (see
 // desktopSignIn).
-async function reissued(site, client, getAuth, a, began, asked) {
+async function reissued(site, client, getAuth, a, began, asked, by) {
   if (a.source === "desktop") {
     desktopHeld.delete(desktopKey(site, a))
     const d = readDesktop(site)
@@ -5010,7 +5056,7 @@ async function reissued(site, client, getAuth, a, began, asked) {
   // its last renewal's token was refused a moment ago, or too many were
   const held = anewHeld(site, a)
   if (held) return anewSaid(held)
-  const said = { client, why: `${asked} was refused (401)` }
+  const said = { client, why: `${asked} was refused (401) ${by}` }
   try {
     const next = await renew(site, a, (n) => saveRenewed(site, client, n, a.refresh), client, said)
     return next.access !== a.access ? { a: next } : { why: "renewing it gave the same token", kind: "unknown" }
@@ -5423,6 +5469,17 @@ const CN_WINDOWS = [
 // a plugin to declare. A refusal still wins, as it does with the switch off.
 const CN_ESTIMATE = "cn_flash_estimate"
 
+// AI_ESTIMATE is the WorkBuddy AI build's own switch (plugins#3096): its two
+// free token windows (deepseek's ~50M a day, kimi-k3.2-flash's ~25M in 5
+// hours) are set aside, shown only, so routing never sees them — an account
+// whose window resets soonest can't be preferred, a window that resets can't
+// be spent first, and a Free plan's only routed window is Credits, which every
+// account resets at the same month end. On, each is counted from this
+// machine's ledger against its measured cap and routed, as the China build's
+// are with CN_ESTIMATE (plugins#1806). Off by default: the ledger is this
+// machine's only, so an account also spent in WorkBuddy's app reads short.
+const AI_ESTIMATE = "ai_flash_estimate"
+
 // cnWindows are the China build's windows as the switch has them: off,
 // CN_WINDOWS as they are (refusedOnly); on, each counted and routed.
 function cnWindows(estimate) {
@@ -5437,6 +5494,17 @@ function cnWindows(estimate) {
     // cards cut a unit short ("tok…") beside the nine-digit numbers
     unit: "",
   }))
+}
+
+// aiWindows are WorkBuddy AI's windows as AI_ESTIMATE has them: off, the two
+// as they are — each card set aside, shown only (plugins#641); on, each
+// routed on the same sum, so routing sees the model's own window and its
+// reset (plugins#3096). The card's own words already say "(est.)", so
+// nothing is renamed here, and a vendor's refusal still wins either way
+// (windowCard).
+function aiWindows(estimate) {
+  if (!estimate) return AI_WINDOWS
+  return AI_WINDOWS.map((w) => ({ ...w, routed: true }))
 }
 
 // WorkBuddy AI's window is deepseek-v4.1-flash's while WorkBuddy AI serves
@@ -7512,6 +7580,31 @@ function cnEstimateOption() {
   }
 }
 
+// aiEstimateOption is AI_ESTIMATE as magpie shows it in the provider's
+// editor, beside the China build's cnEstimateOption: the two windows it
+// counts, their sizes and lengths, and whom it is for (plugins#3096).
+function aiEstimateOption() {
+  const days = `${FREE_WINDOW_AI.cap / 1e6}M`
+  const hours = `${KIMI_WINDOW_AI.cap / 1e6}M`
+  return {
+    key: AI_ESTIMATE,
+    label: "Count free models' token windows",
+    description: `For accounts used only through this magpie. Counts WorkBuddy AI's two free-model windows from this computer's usage — deepseek-v4.1-flash's ${days} a day, kimi-k3.2-flash's ${hours} in 5 hours, as measured — and routes on them, so an account cap can sit on one. Use elsewhere isn't counted.`,
+    labels: {
+      zh: "统计免费模型的 token 窗口",
+      "zh-TW": "統計免費模型的 token 窗口",
+      ja: "無料モデルの token ウィンドウを数える",
+      de: "Token-Fenster der kostenlosen Modelle zählen",
+    },
+    descriptions: {
+      zh: `只适用于仅通过本机 magpie 使用的账号。按本机用量统计 WorkBuddy AI 的两个免费模型 token 窗口——实测 deepseek-v4.1-flash 每日 ${days}、kimi-k3.2-flash 每 5 小时 ${hours}——并让路由看到它们，于是可以把账号上限设在这些窗口上，或先花掉即将重置的窗口。在别处的用量不计入。`,
+      "zh-TW": `只適用於僅透過本機 magpie 使用的帳號。依本機用量統計 WorkBuddy AI 的兩個免費模型 token 窗口——實測 deepseek-v4.1-flash 每日 ${days}、kimi-k3.2-flash 每 5 小時 ${hours}——並讓路由看到它們，於是可以在這些窗口上設定帳號上限，或先花掉即將重置的窗口。在別處的用量不計入。`,
+      ja: `この magpie だけで使うアカウント向けです。このコンピューターの使用量から WorkBuddy AI の 2 つの無料モデル token ウィンドウ（実測で deepseek-v4.1-flash は 1 日 ${days}、kimi-k3.2-flash は 5 時間で ${hours}）を数え、ルーティングから見えるようにします。アカウントの上限をこれらのウィンドウに置いたり、リセットが近いウィンドウを先に使ったりできます。ほかでの使用は数えません。`,
+      de: `Nur für Konten, die allein über dieses magpie genutzt werden. Zählt WorkBuddy AIs zwei kostenlose Token-Fenster aus der Nutzung dieses Computers (gemessen: ${days} pro Tag für deepseek, ${hours} in 5 Stunden für kimi-k3.2-flash) und routet darauf. Nutzung anderswo zählt nicht.`,
+    },
+  }
+}
+
 // FREE_ONLY is the switch that keeps an account off credits (#430): its
 // list holds only the models WorkBuddy serves at no cost (priceOf's free),
 // and a request for any other is answered here, never sent. A price that
@@ -7559,7 +7652,9 @@ function notFree(site, model, why) {
 //     an "error" event's data the reason;
 //   POST <endpoint>/agenttool/v1/asr  multipart, the recording as "audio"
 //     (16 kHz mono WAV, recording.wav), answered {code, msg, text}, code 0
-//     or none for a transcript.
+//     or none for a transcript. WorkBuddy AI's server fails every recording
+//     sent this way (HTTP 502, code 15053; plugins#3152), so that site's go
+//     over a WebSocket instead (heardLive).
 //
 // Neither names a model, a voice or a format: WorkBuddy has one voice and
 // one recogniser. They are listed here as two models of their own, named
@@ -7830,6 +7925,200 @@ function partType(body, name) {
   return ""
 }
 
+// wavPcm is a WAV recording as the 16 kHz mono PCM16 the live transcription
+// takes, null for anything else: PCM of 8, 16, 24 or 32 bits or 32-bit
+// floats, its channels mixed to one. {error} is a WAV that isn't converted:
+// its rate is what the file says it is, and at 1 Hz a few KB are hours of
+// sound, hundreds of MB at 16 kHz.
+function wavPcm(bytes) {
+  const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  if (b.length < 12 || b.toString("latin1", 0, 4) !== "RIFF" || b.toString("latin1", 8, 12) !== "WAVE") return null
+  let f = null
+  for (let at = 12; at + 8 <= b.length; ) {
+    const id = b.toString("latin1", at, at + 4)
+    const size = b.readUInt32LE(at + 4)
+    const from = at + 8
+    if (id === "fmt " && size >= 16 && from + 16 <= b.length) {
+      let tag = b.readUInt16LE(from)
+      // WAVE_FORMAT_EXTENSIBLE: the format is the first two bytes of its GUID
+      if (tag === 0xfffe && size >= 26 && from + 26 <= b.length) tag = b.readUInt16LE(from + 24)
+      f = { tag, channels: b.readUInt16LE(from + 2), rate: b.readUInt32LE(from + 4), bits: b.readUInt16LE(from + 14) }
+    }
+    if (id === "data") {
+      // a recording written as it was made can leave its size 0 or all ones:
+      // the audio is then the rest of the file
+      const data = b.subarray(from, size && from + size <= b.length ? from + size : b.length)
+      return f && monoOf(data, f)
+    }
+    at = from + size + (size & 1)
+  }
+  return null
+}
+
+function monoOf(data, { tag, channels, rate, bits }) {
+  const read =
+    tag === 1 && bits === 8 ? (at) => (data[at] - 128) / 128
+    : tag === 1 && bits === 16 ? (at) => data.readInt16LE(at) / 32768
+    : tag === 1 && bits === 24 ? (at) => data.readIntLE(at, 3) / 8388608
+    : tag === 1 && bits === 32 ? (at) => data.readInt32LE(at) / 2147483648
+    : tag === 3 && bits === 32 ? (at) => data.readFloatLE(at)
+    : null
+  if (!read || !channels || !rate) return null
+  const width = bits / 8
+  const n = Math.floor(data.length / (width * channels))
+  if (rate < SPOKEN_SLOWEST) return { error: `the recording is at ${rate} Hz, too low for speech: send a WAV of ${SPOKEN_SLOWEST} Hz or more` }
+  if (n / rate > LIVE_LONGEST) return { error: `the recording is ${Math.round(n / rate / 60)} minutes long: send it in parts of ${LIVE_LONGEST / 60} minutes at most` }
+  if (tag === 1 && bits === 16 && channels === 1 && rate === SPOKEN_RATE) return data.subarray(0, data.length & ~1)
+  // at a higher rate each sample out is the mean of those it stands for,
+  // so what 16 kHz can't hold isn't folded back into the voice
+  const per = Math.max(1, rate / SPOKEN_RATE)
+  const m = rate > SPOKEN_RATE ? Math.floor(n / per) : n
+  const out = Buffer.alloc(m * 2)
+  for (let i = 0; i < m; i++) {
+    const from = Math.floor(i * per)
+    const to = Math.min(n, Math.max(from + 1, Math.floor((i + 1) * per)))
+    let sum = 0
+    for (let j = from; j < to; j++) for (let c = 0; c < channels; c++) sum += read((j * channels + c) * width)
+    const v = sum / ((to - from) * channels)
+    out.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(v * 32768))) || 0, i * 2)
+  }
+  return rate < SPOKEN_RATE ? resampled(out, rate, SPOKEN_RATE) : out
+}
+
+// LIVE_ASR is WorkBuddy AI's live transcription, as its 5.13.4 app opens it
+// (plugins#3152): {"event": "asr.start"} with the audio's format, answered
+// asr.started; the PCM in binary messages; {"event": "asr.end"}, answered by
+// the rest of its asr.result messages (each the whole text so far) and
+// asr.done with all of it. An mp3 sent as format "mp3" is refused as one it
+// can't decode.
+const LIVE_ASR = "/v2/audio/asr?model=cloud-asr-3"
+// LIVE_PIECE is 200 ms of PCM, LIVE_PACE how many times faster than spoken
+// it is sent: 40 seconds sent at once ended in "upstream connection lost",
+// at 4 and 10 times they were transcribed whole (2026-12-31)
+const LIVE_PIECE = SPOKEN_RATE * 2 * 0.2
+const LIVE_PACE = 10
+// SPOKEN_SLOWEST is the lowest rate a recording is taken at, in Hz (a
+// telephone's is 8000), LIVE_LONGEST the longest it may be, in seconds: two
+// hours are 230 MB at 16 kHz
+const SPOKEN_SLOWEST = 4000
+const LIVE_LONGEST = 2 * 3600
+// LIVE_QUIET is how long the live transcription may say nothing while
+// nothing is being sent either
+const LIVE_QUIET = 30_000
+
+// liveHeaders are what the app opens the live transcription with: its own
+// names on top of the account's (speechHeaders)
+function liveHeaders(site, a) {
+  const from = speechHeaders(a, false)
+  const h = {}
+  for (const k of ["Authorization", "X-API-Key", "X-User-Id", "X-Enterprise-Id", "X-Tenant-Id", "X-Domain"]) if (from.has(k)) h[k] = from.get(k)
+  for (const k of ["X-Request-ID", "X-Conversation-ID", "X-Conversation-Request-ID", "X-Conversation-Message-ID"]) h[k] = crypto.randomUUID()
+  h["X-IDE-Type"] = "WorkBuddy"
+  h["X-IDE-Name"] = "WorkBuddy"
+  h["User-Agent"] = "WorkBuddy/" + appOf(site)
+  return h
+}
+
+// heardText is a transcript's text. The server's own runs its sentences
+// together ("…fixed now.Third, we need"), so they are joined here, a space
+// between two that aren't written in Chinese, Japanese or full-width marks;
+// its own is kept when the sentences aren't all of it.
+function heardText(data) {
+  const whole = typeof data?.text === "string" ? data.text : ""
+  const parts = (Array.isArray(data?.sentences) ? data.sentences : []).map((s) => s?.text)
+  if (!parts.length || parts.some((t) => typeof t !== "string")) return whole
+  const bare = (t) => t.replace(/\s+/g, "")
+  if (bare(parts.join("")) !== bare(whole)) return whole
+  const wide = /[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]/
+  return parts
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .reduce((all, t) => all + (all && !wide.test(all.at(-1)) && !wide.test(t[0]) ? " " : "") + t, "")
+}
+
+// heardLive has pcm transcribed over the WebSocket and answers as the
+// one-shot route does, {code, msg, text}. A refused opening is asked once
+// more as a plain GET, as a WebSocket doesn't say why it was refused: its
+// 401 carries the www-authenticate that says whether the token is at fault.
+async function heardLive(site, a, pcm, { signal, proxy, quiet = LIVE_QUIET } = {}) {
+  const url = endpointOf(site, a) + LIVE_ASR
+  const headers = liveHeaders(site, a)
+  const via = (await proxy?.(url)) || ""
+  signal?.throwIfAborted()
+  const failed = (status, msg, code) => Response.json({ ...(code ? { code } : {}), msg }, { status })
+  const got = await new Promise((resolve, reject) => {
+    const ws = new WebSocket(url.replace(/^http/, "ws"), { headers, ...(via ? { proxy: via } : {}) })
+    let opened = false
+    let timer, pace
+    const end = (settle, v) => {
+      clearTimeout(timer)
+      clearTimeout(pace)
+      signal?.removeEventListener("abort", left)
+      try {
+        ws.close()
+      } catch {}
+      settle(v)
+    }
+    const left = () => end(reject, signal.reason)
+    const alive = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => end(resolve, failed(504, `it said nothing for ${Math.round(quiet / 1000)} seconds`)), quiet)
+    }
+    const send = (from, began) => {
+      while (from < pcm.length) {
+        const wait = began + from / (SPOKEN_RATE * 2 * LIVE_PACE) * 1000 - performance.now()
+        if (wait > 1) {
+          pace = setTimeout(send, wait, from, began)
+          return
+        }
+        if (ws.readyState !== WebSocket.OPEN) return
+        ws.send(pcm.subarray(from, (from += LIVE_PIECE)))
+        alive()
+      }
+      ws.send(JSON.stringify({ event: "asr.end" }))
+    }
+    signal?.addEventListener("abort", left, { once: true })
+    alive()
+    ws.onopen = () => {
+      opened = true
+      alive()
+      ws.send(JSON.stringify({ event: "asr.start", audio: { format: "pcm", sample_rate: SPOKEN_RATE, channel: 1 } }))
+    }
+    let started = false
+    ws.onmessage = (e) => {
+      let j
+      try {
+        j = JSON.parse(String(e.data))
+      } catch {
+        return
+      }
+      alive()
+      const type = j?.type ?? j?.event
+      if (type === "error" || j?.error || (j?.code && j.code !== 0)) {
+        const why = j.error?.message || j.msg || j.message || "recognition failed"
+        const code = j.error?.code ?? j.code
+        end(resolve, failed(j.error?.type === "invalid_request_error" ? 400 : 502, why, code))
+      } else if (type === "asr.started" && !started) {
+        started = true
+        send(0, performance.now())
+      } else if (type === "asr.done") end(resolve, Response.json({ code: 0, text: heardText(j.data) }))
+    }
+    let why = ""
+    ws.onerror = (e) => (why = e?.message || why)
+    ws.onclose = (e) => {
+      if (opened) end(resolve, failed(502, `the connection closed before the transcript was done (${[e.code, e.reason].filter(Boolean).join(" ")})`))
+      else end(resolve, { refused: why || "the connection didn't open" })
+    }
+  })
+  if (!got.refused) return got
+  const res = await fetch(url, { headers, signal }).catch((e) => {
+    if (signal?.aborted) throw e
+  })
+  if (res && !res.ok && res.status !== 400 && res.status !== 426) return res
+  await res?.body?.cancel().catch(() => {})
+  return failed(502, got.refused)
+}
+
 // heardAnswer is WorkBuddy's {code, msg, text} as OpenAI answers the format
 async function heardAnswer(res, format) {
   const raw = await res.text().catch(() => "")
@@ -7994,6 +8283,8 @@ function makePlugin(site) {
   // the China build's switch, off unless the user turns it on; the AI
   // build declares none (its window is counted already)
   const cnEstimate = () => !site.ai && magpie?.option?.(site.id, CN_ESTIMATE) === true
+  // WorkBuddy AI's free token windows counted and routed (AI_ESTIMATE)
+  const aiEstimate = () => site.ai && magpie?.option?.(site.id, AI_ESTIMATE) === true
   // on by default: magpie hands over the user's value, else the default;
   // OpenCode, with no magpie, has it on
   const dshOff = () => magpie?.option?.(site.id, HIDE_DSH) !== false
@@ -8046,7 +8337,7 @@ function makePlugin(site) {
       }
       await res.body?.cancel().catch(() => {})
       if (a.source === "key") return mark(keyRefused(site, true))
-      const r = await reissued(site, client, getAuth, a, stored?.access, "a speech request")
+      const r = await reissued(site, client, getAuth, a, stored?.access, "a speech request", refusedBy(true))
       if (!r.a) return mark(signedOut(site, a, r.why, gone(a, r, true)))
       a = r.a
       const again = await send()
@@ -8074,7 +8365,15 @@ function makePlugin(site) {
     }
     const asked = await hearAsk(body, ctype)
     if (asked.error) return speechFailure(400, asked.error)
-    const res = await signed(() => ask("/agenttool/v1/asr", speechHeaders(a, false), asked.form))
+    let hear = () => ask("/agenttool/v1/asr", speechHeaders(a, false), asked.form)
+    if (site.liveSpeech) {
+      const pcm = wavPcm(new Uint8Array(await asked.form.get("audio").arrayBuffer()))
+      if (!pcm) return speechFailure(400, `${site.name} transcribes WAV recordings (PCM, 4 kHz or more); this file isn't one. Convert it to WAV and send it again`)
+      if (pcm.error) return speechFailure(400, pcm.error)
+      if (!pcm.length) return speechFailure(400, "the recording has no sound in it")
+      hear = () => heardLive(site, a, pcm, { signal: init?.signal, proxy: magpie?.proxy })
+    }
+    const res = await signed(hear)
     if (ours.has(res)) return res
     return heardAnswer(res, asked.format)
   }
@@ -8208,7 +8507,7 @@ function makePlugin(site) {
         },
         // the China build's deepseek-v4.1-flash window counted from this
         // machine's ledger and routed on (CN_ESTIMATE, plugins#1806)
-        ...(site.ai ? [] : [cnEstimateOption()]),
+        ...(site.ai ? [aiEstimateOption()] : [cnEstimateOption()]),
       ],
       async loader(getAuth) {
         const auth = await getAuth()
@@ -8386,10 +8685,38 @@ function makePlugin(site) {
                 ours.add(r)
                 return r
               }
+              // A bare 401 without invalid_token or a WorkBuddy code (an HTML 401
+              // page, an empty or codeless answer, or an edgeRefused one built from
+              // a bare, codeless meter 401 after a 550/reset) is not
+              // WorkBuddy's word that the access token was refused — WorkBuddy's own
+              // paths answer bare 401s on accepted sign-ins too (invalidToken's note),
+              // and README's own rule leaves the account as it is on one. Never spend
+              // a single-use refresh token on it (a failed spend can revoke the
+              // sign-in with 12153, plugins#2156). Still take a different token another
+              // process has already saved and send once more with it, without waiting
+              // on settle timers; otherwise pass the 401 back kept. Desktop sign-ins
+              // (reissued rereads the app's file), invalid_token or WorkBuddy-coded
+              // 401s, and sign-ins with no refresh token to spend go on as before.
+              const tokenRefused = invalidToken(res)
+              const code = tokenRefused ? 0 : await refusalCode(res)
+              if (refreshable(a) && a.source !== "desktop" && !tokenRefused && !code) {
+                bareSaid(site, client, a, "a chat")
+                const newer = resendable(b) ? await savedElsewhere(getAuth, [stored?.access, a.access].filter(Boolean)).catch(() => null) : null
+                if (!newer || newer.access === a.access) return kept(res, "kept")
+                await res.body?.cancel().catch(() => {})
+                renewed = true
+                a = newer
+                sign(site, a, headers)
+                chatHeaders(site, headers, model)
+                ids = reattend(headers, ids, who, (who = scopeOf(a)))
+                const again = await post(b)
+                if (again.ok) accepted(site, a, "a chat")
+                return again.status === 401 ? refusedToo(again) : again
+              }
               if (!resendable(b)) return res
               await res.body?.cancel().catch(() => {})
-              const r = await reissued(site, client, getAuth, a, stored.access, "a chat")
-              if (!r.a) return out(r.why, gone(a, r, invalidToken(res)), res)
+              const r = await reissued(site, client, getAuth, a, stored.access, "a chat", refusedBy(tokenRefused, code))
+              if (!r.a) return out(r.why, gone(a, r, tokenRefused), res)
               renewed = true
               a = r.a
               sign(site, a, headers)
@@ -8551,23 +8878,54 @@ function makePlugin(site) {
         let a = seen
         try {
           a = await current(site, client, auth, getAuth)
-          // a 401 is answered as a chat's is: once, by a sign-in with
-          // another access token, else the card says WorkBuddy refused
-          // the sign-in and what to do
+          // an invalid_token (or WorkBuddy-coded) 401 is answered as a chat's
+          // is: once, by a sign-in with another access token; a bare 401
+          // (no invalid_token, no code) never spends the refresh token on a
+          // card read, and keeps the sign-in
           let read
           try {
             read = await accountCredits(site, a)
           } catch (e) {
             if (e?.status !== 401) throw e
-            const r = await reissued(site, client, getAuth, a, auth.access, "a usage read")
-            if (!r.a) return { error: refusedText(site, a, r.why), signIn: gone(a, r, e.invalidToken) ? "expired" : "kept" }
-            a = r.a
-            try {
-              read = await accountCredits(site, a)
-            } catch (e) {
-              if (e?.status !== 401) throw e
-              const too = renewedRefused(site, client, a, "a usage read", e.invalidToken)
-              return { error: refusedText(site, a, too.why), signIn: gone(a, too, e.invalidToken) ? "expired" : "kept" }
+            // An HTML or empty 401 (no invalid_token and no WorkBuddy error code) on
+            // a background usage read doesn't say the access token was refused.
+            // Never spend a refresh token on it: only adopt a different sign-in
+            // already saved in the store (neither the stored token we began with
+            // nor the one just refused, looked up once without settle waits) and
+            // read with it, else keep the sign-in with the card's error. A second
+            // 401 on that adopted token never renews again either: an invalid_token
+            // one still goes through renewedRefused's hold, another just keeps the
+            // sign-in with a fixed message. Desktop sign-ins (reissued rereads the
+            // app's file), 401s carrying invalid_token or a WorkBuddy code, and
+            // sign-ins with no refresh token to spend go through reissued as before.
+            if (!e.invalidToken && !e.code && refreshable(a) && a.source !== "desktop") {
+              bareSaid(site, client, a, "a usage read")
+              const newer = await savedElsewhere(getAuth, [auth.access, a.access].filter(Boolean)).catch(() => null)
+              if (!newer || newer.access === a.access) {
+                return { error: `${site.name} answered the usage read with a 401 without an invalid_token challenge; no refresh was spent on this read and the sign-in is kept`, signIn: "kept" }
+              }
+              a = newer
+              try {
+                read = await accountCredits(site, a)
+              } catch (e2) {
+                if (e2?.status !== 401) throw e2
+                if (e2.invalidToken) {
+                  const too = renewedRefused(site, client, a, "a usage read", true)
+                  return { error: refusedText(site, a, too.why), signIn: gone(a, too, true) ? "expired" : "kept" }
+                }
+                return { error: `${site.name} answered the usage read with a 401 on the already-saved token too; the sign-in is kept`, signIn: "kept" }
+              }
+            } else {
+              const r = await reissued(site, client, getAuth, a, auth.access, "a usage read", refusedBy(e.invalidToken, e.code))
+              if (!r.a) return { error: refusedText(site, a, r.why), signIn: gone(a, r, e.invalidToken) ? "expired" : "kept" }
+              a = r.a
+              try {
+                read = await accountCredits(site, a)
+              } catch (e) {
+                if (e?.status !== 401) throw e
+                const too = renewedRefused(site, client, a, "a usage read", e.invalidToken)
+                return { error: refusedText(site, a, too.why), signIn: gone(a, too, e.invalidToken) ? "expired" : "kept" }
+              }
             }
           }
           // WorkBuddy took the sign-in: a mark on the account comes off
@@ -8653,7 +9011,7 @@ function makePlugin(site) {
             // known is the list spareFree read for this poll: no request
             // of its own (none read: shown, as the card names its model and
             // says it is an estimate)
-            const wins = site.ai ? AI_WINDOWS.filter((w) => aiWindowApplies(known, w)) : cnWindows(cnEstimate())
+            const wins = site.ai ? aiWindows(aiEstimate()).filter((w) => aiWindowApplies(known, w)) : cnWindows(cnEstimate())
             for (const win of wins) {
               const rows = await freeWindowRows(account, Date.now(), process.cwd(), process.env, homedir(), win)
               // CN_ESTIMATE on: a routed card from the sum, or unknown
@@ -8965,4 +9323,4 @@ export const WorkBuddyAuthPlugin = makePlugin(SITES.workbuddy)
 export const WorkBuddyAIAuthPlugin = makePlugin(SITES["workbuddy-ai"])
 
 // for tests
-export const _internal = { answeredAt, refusedAt, refusedAnew, agedTurns, checkinRefused, OFFLINE_CODE, OFFLINE_TEXT, OFFLINE_FOR, offlineSaid, offlineAnswer, offlineKept, invalidAt, invalidKey, keepInvalid, dropInvalid, tokenDigest, readState, stateFile, installedClient, clientVersionOf, CLIENT_VERSIONS, APP_BUNDLE, APP_BUNDLE_AI, appOf, cliOf, buildOf, checkinAgent, sameAccount, settleMs: SETTLE_MS, SIGN_IN, unsavedSignIns, SPEAKER, LISTENER, speechRoute, speechHeaders, spokenParts, speechAsk, spokenPcm, resampled, wavOf, speechAnswer, hearAsk, heardAnswer, speechModels, speechConfig, callText, normalizeParts, FILE_TEXT_MAX, replyFacts, reportEvents, stepOf, reporting, machineOf, endpointOf, moved, at, signInsIn, importSignIns, importFrom, otherSite, withGrowth, inputLengthOf, HIDE_DSH, hideDsh, dshHidden, planCodes, listedExtra, idFor, OFF_TAKEN, replyAfterToolsOn, withDefaultEffort, SMALL_BUDGET, defaultEffortOf, gzipped, FREE_ONLY, PRICE_TTL, LISTS_KEPT, CHAT_SETTLES, repriced, keyAccount, remoteConfig, cycleOf, typeUnions, systemAsUser, systemKey, DEFAULT_SYSTEM, EDGE_READS, fitShape, replyAfterTools, AFTER_TOOLS_REFUSED, enterpriseUsageOf, accountName, notDesktop, textOnly, runsOutOf, outlastsOf, packagesOf, endOf, enterpriseHeaders, enterpriseOf, liveModels, browserSignIn, withSystem, asReasoning, normalizeToolChoice, fitTools, fitted, renamed, unsaid, undsml, dsmlText, unechoed, echoText, offersTools, DSML_CUT, CUT_SHORT, coalesced, FILTER_SAYS, unflagged, usageOf, desktopHeld, explained, saidOf, requestIdOf, SAID_MAX, messagesHint, mergeExtraFields, extraTap, extraKept, extraFieldsOn, extraScope, extraConversation, keepExtra, withoutExtraFields, REFUSED_HINT, RESTRICTED_HINT, EXHAUSTED_HINT, REFUSED_DOC, commaPaused, commaPausedOn, opened, freeCredits, creditsOf, priceOf, fresh, ahead, lifeOf, ageOf, merge, renewedTokens, AHEAD_MS, AGED_MS, aheadHeld, SITES, renewing, renewed, refusedRefresh, refusedSignIn, signInGone, signInUnsure, unsure, failed, UNSURE_MOST, SESSION, attend, scopeOf, turnKey, conversationKey, signatureOf, isMessages, withoutUnsigned, withoutSignedThinking, prepared, answeredBefore, nativeOf, modelOf, configModels, freeWindowOf, aiWindowApplies, tokensShort, freeWindowRows, freeWindowLedger, freeWindowRouting, routingRefusalRows, readRoutingRefusals, readLedgerTail, ledgerBack, freeWindowIndex, ledgerHeld, ledgerReads, LEDGER_PRUNE, pinned, pinning, rowTime, rowAccount, ofAccount, windowOffset, windowReset, CN_WINDOWS, CN_FLASH_CAP, CN_ESTIMATE, cnWindows, routedWindowOf, idleWindowOf, cnEstimateOption, FREE_WINDOW_AI, FREE_WINDOW_SPAN, FREE_WINDOW_GAP, FREE_WINDOW_LEAD, checkinOf, API_MESSAGES: NPM_MESSAGES, API_CHAT: NPM, routingReads, routingParsed, restIdentity, routingLines, ROUTING_LINE_MAX, KIMI_WINDOW_AI, AI_WINDOWS }
+export const _internal = { wavPcm, heardLive, heardText, answeredAt, refusedAt, refusedAnew, agedTurns, checkinRefused, OFFLINE_CODE, OFFLINE_TEXT, OFFLINE_FOR, offlineSaid, offlineAnswer, offlineKept, invalidAt, invalidKey, keepInvalid, dropInvalid, tokenDigest, readState, stateFile, installedClient, clientVersionOf, CLIENT_VERSIONS, APP_BUNDLE, APP_BUNDLE_AI, appOf, cliOf, buildOf, checkinAgent, sameAccount, settleMs: SETTLE_MS, SIGN_IN, unsavedSignIns, SPEAKER, LISTENER, speechRoute, speechHeaders, spokenParts, speechAsk, spokenPcm, resampled, wavOf, speechAnswer, hearAsk, heardAnswer, speechModels, speechConfig, callText, normalizeParts, FILE_TEXT_MAX, replyFacts, reportEvents, stepOf, reporting, machineOf, endpointOf, moved, at, signInsIn, importSignIns, importFrom, otherSite, withGrowth, inputLengthOf, HIDE_DSH, hideDsh, dshHidden, planCodes, listedExtra, idFor, OFF_TAKEN, replyAfterToolsOn, withDefaultEffort, SMALL_BUDGET, defaultEffortOf, gzipped, FREE_ONLY, PRICE_TTL, LISTS_KEPT, CHAT_SETTLES, repriced, keyAccount, remoteConfig, cycleOf, typeUnions, systemAsUser, systemKey, DEFAULT_SYSTEM, EDGE_READS, fitShape, replyAfterTools, AFTER_TOOLS_REFUSED, enterpriseUsageOf, accountName, notDesktop, textOnly, runsOutOf, outlastsOf, packagesOf, endOf, enterpriseHeaders, enterpriseOf, liveModels, browserSignIn, withSystem, asReasoning, normalizeToolChoice, fitTools, fitted, renamed, unsaid, undsml, dsmlText, unechoed, echoText, offersTools, DSML_CUT, CUT_SHORT, coalesced, FILTER_SAYS, unflagged, usageOf, desktopHeld, explained, saidOf, requestIdOf, SAID_MAX, messagesHint, mergeExtraFields, extraTap, extraKept, extraFieldsOn, extraScope, extraConversation, keepExtra, withoutExtraFields, REFUSED_HINT, RESTRICTED_HINT, EXHAUSTED_HINT, REFUSED_DOC, commaPaused, commaPausedOn, opened, freeCredits, creditsOf, priceOf, fresh, ahead, lifeOf, ageOf, merge, renewedTokens, AHEAD_MS, AGED_MS, aheadHeld, SITES, renewing, renewed, refusedRefresh, refusedSignIn, signInGone, signInUnsure, unsure, failed, UNSURE_MOST, SESSION, attend, scopeOf, turnKey, conversationKey, signatureOf, isMessages, withoutUnsigned, withoutSignedThinking, prepared, answeredBefore, nativeOf, modelOf, configModels, freeWindowOf, aiWindowApplies, tokensShort, freeWindowRows, freeWindowLedger, freeWindowRouting, routingRefusalRows, readRoutingRefusals, readLedgerTail, ledgerBack, freeWindowIndex, ledgerHeld, ledgerReads, LEDGER_PRUNE, pinned, pinning, rowTime, rowAccount, ofAccount, windowOffset, windowReset, CN_WINDOWS, CN_FLASH_CAP, CN_ESTIMATE, cnWindows, AI_ESTIMATE, aiWindows, aiEstimateOption, routedWindowOf, idleWindowOf, cnEstimateOption, FREE_WINDOW_AI, FREE_WINDOW_SPAN, FREE_WINDOW_GAP, FREE_WINDOW_LEAD, checkinOf, API_MESSAGES: NPM_MESSAGES, API_CHAT: NPM, routingReads, routingParsed, restIdentity, routingLines, ROUTING_LINE_MAX, KIMI_WINDOW_AI, AI_WINDOWS }

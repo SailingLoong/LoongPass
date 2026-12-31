@@ -1,6 +1,6 @@
 // Native grant routing and reply transforms, based on the upstream dual-account
 // and ToolSearch contracts. Network and account data are entirely synthetic.
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, setSystemTime, test } from 'bun:test';
 import { cp, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -75,6 +75,42 @@ test('an observed empty gift balance is a successful usage read, with no claim o
   expect((await hooks.auth.usage(getAuth)).error).toBeTruthy();
   response = { code: 401 };
   expect((await hooks.auth.usage(getAuth)).error).toBeTruthy();
+});
+
+// ZCode 0.1.94 keeps the sign-in of an account that has no plan yet (no coding plan, and a Start Plan
+// not started on the site), where it asked to sign in again. A chat of it is answered 403 "No plan
+// yet" from its own balance, and goes to neither of ZCode's hosts; its card is the one LoongPass gives
+// an observed empty Start Plan balance (no windows, the sign-in kept), not a failed read.
+test('a sign-in kept with no plan yet is answered 403 "No plan yet" from its own balance, sent to no host, and reads as a card with no windows', async () => {
+  const hooks = await plugin();
+  const bare = { ...auth, access: '', refresh: JSON.stringify({ site: 'bigmodel', base: 'https://open.bigmodel.cn/api/anthropic', jwt,
+    device: '11111111-2222-4333-8444-555555555555', plan: 'No plan yet' }) };
+  let live = false;
+  globalThis.fetch = async (url, init = {}) => {
+    const path = new URL(url).pathname;
+    if (path === '/api/v1/zcode-plan/billing/balance') return Response.json({ code: 0, data: live ? balance : { server_time: now, plans: [], balances: [] } });
+    sent.push({ path });
+    return Response.json({ type: 'message', model: 'glm-5.3-flash', content: [{ type: 'text', text: 'from the Start Plan' }], stop_reason: 'end_turn' });
+  };
+  const loader = await hooks.auth.loader(async () => bare, { id: 'zcode' });
+  const ask = () => loader.fetch('https://open.bigmodel.cn/api/anthropic/v1/messages', {
+    method: 'POST', body: JSON.stringify({ model: 'glm-5.3-flash', max_tokens: 16, messages: [{ role: 'user', content: 'hi' }] }) });
+  const response = await ask();
+  expect([response.status, response.headers.get('X-Magpie-Sign-In')]).toEqual([403, 'kept']);
+  expect(JSON.parse(await response.text()).error).toMatchObject({ type: 'invalid_request_error', message: 'No plan yet' });
+  // only the balance was read: nothing went to either of ZCode's hosts
+  expect(sent).toEqual([]);
+  expect(await hooks.auth.usage(async () => bare)).toMatchObject({ signIn: 'kept', windows: [] });
+  expect(sent).toEqual([]);
+  // a Start Plan started on the site since is served without signing in again: the answer that no
+  // plan is there is kept a minute, then the balance is read again
+  live = true;
+  try {
+    setSystemTime(new Date(Date.now() + 61_000));
+    const served = await ask();
+    expect([served.status, JSON.parse(await served.text()).content[0].text]).toEqual([200, 'from the Start Plan']);
+    expect(sent.map(s => s.path)).toEqual(['/api/v1/zcode-plan/anthropic/v1/messages']);
+  } finally { setSystemTime(); }
 });
 
 test('gift quota exposes the remaining batch expiry for model routing', async () => {
