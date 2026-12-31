@@ -31,6 +31,12 @@ Loomy 的模型清单给 DeepSeek、Hy4、GLM 和 Qwen 都声明了视觉输入�
 本地回归覆盖图片字节与顺序、历史图片、Responses 图片块、无效图片字段、
 纯文本和请求拒绝。保留供应方版本与原始校验值，通过源锁补丁重放校验。
 
+Magpie 0.1.8010 隔离配置加载项目桥接插件，通过测试用本地模型服务调用
+本版原生插件。真实 Loomy Qwen 分别通过 Chat Completions、Messages 和
+Responses 读对单图数字、两张图的数字顺序和随机色块。只有 Loomy 的 Hy4
+组返回 422。模拟第二个同型号渠道时，DeepSeek 的首次请求与接续请求
+具有相同图片摘要。以上测试没有使用已安装的旧版桌面服务，也未使用图片代读。
+
 协议对照见 [Magpie 独立插件的讨论](https://github.com/MYCF711/magpie-loomy-auth/issues/22)、
 [Loomy2API 的实测](https://github.com/706412584/loomy2api/commit/409de61242ba1999cb178de3b606019b52c6e5f7)
 和 [Magpie 的插件请求拒绝契约](https://github.com/yetone/magpie/blob/37a84e498edc2741611f3d87c7a0f89a458c2b24/internal/provider/plugins.go#L1195-L1205)。
