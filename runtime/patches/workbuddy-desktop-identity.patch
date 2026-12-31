@@ -1,6 +1,6 @@
 
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index 4a0040b..dcea1bb 100644
+index 0a81e26..69207fc 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
 @@ -792,6 +792,11 @@ function renew(site, a, save, client, said) {
@@ -58,7 +58,7 @@ index 4a0040b..dcea1bb 100644
        if (saved) return await fresh(site, client, saved, getAuth)
        // it is marked (refusedOnce), so no wait asks the dead token again and
        // its next request is answered signed out unsent. A desktop sign-in is
-@@ -4453,7 +4463,9 @@ function readDesktop(site) {
+@@ -4517,7 +4527,9 @@ function readDesktop(site) {
    try {
      const f = JSON.parse(readFileSync(desktopFile(site), "utf8"))
      const t = f?.auth ?? {}
@@ -69,7 +69,7 @@ index 4a0040b..dcea1bb 100644
      const now = Date.now()
      const acct = f.account
      return {
-@@ -4499,7 +4511,7 @@ function desktopSignIn(site) {
+@@ -4563,7 +4575,7 @@ function desktopSignIn(site) {
      async callback() {
        const d = readDesktop(site)
        if (!d) return { type: "failed", error: notDesktop(site) }
@@ -78,7 +78,7 @@ index 4a0040b..dcea1bb 100644
      },
    }
  }
-@@ -4655,6 +4667,9 @@ async function importSignIns(site, texts) {
+@@ -4736,6 +4748,9 @@ async function importSignIns(site, texts) {
  // desktopHeld is what a desktop sign-in was renewed to here, by site and
  // account: kept in memory only, never written where the app keeps it.
  const desktopHeld = new Map()
@@ -88,7 +88,7 @@ index 4a0040b..dcea1bb 100644
  
  // current is the sign-in a stored auth names, fresh: WorkBuddy desktop's,
  // read where it keeps it, or one kept here.
-@@ -4662,9 +4677,13 @@ async function current(site, client, auth, getAuth) {
+@@ -4743,9 +4758,13 @@ async function current(site, client, auth, getAuth) {
    if (auth?.source !== "desktop") return fresh(site, client, auth, getAuth)
    const d = readDesktop(site)
    if (!d) throw new Error(notDesktop(site))
@@ -103,7 +103,7 @@ index 4a0040b..dcea1bb 100644
    desktopHeld.set(k, a)
    return a
  }
-@@ -4865,11 +4884,12 @@ const signInUnsure = (e) =>
+@@ -4951,11 +4970,12 @@ const signInUnsure = (e) =>
  // desktopSignIn).
  async function reissued(site, client, getAuth, a, began, asked) {
    if (a.source === "desktop") {
@@ -118,7 +118,7 @@ index 4a0040b..dcea1bb 100644
        return { a: d }
      }
      return { why: `${site.name} desktop's own sign-in is the one refused`, kind: "unknown" }
-@@ -4877,7 +4897,7 @@ async function reissued(site, client, getAuth, a, began, asked) {
+@@ -4963,7 +4983,7 @@ async function reissued(site, client, getAuth, a, began, asked) {
    // settle: WorkBuddy has just turned the refresh token away as spent, so a
    // save another process of magpie's is making of what it got is waited
    // for (SETTLE_MS) before the sign-in is taken as gone (plugins#1909)
@@ -127,7 +127,7 @@ index 4a0040b..dcea1bb 100644
    const saved = await newer()
    if (saved) return { a: saved }
    if (!refreshable(a)) return { why: a.refresh ? "its refresh token has ended" : "there is no refresh token to renew it with", kind: "nothing to renew with" }
-@@ -4889,6 +4909,7 @@ async function reissued(site, client, getAuth, a, began, asked) {
+@@ -4975,6 +4995,7 @@ async function reissued(site, client, getAuth, a, began, asked) {
      const next = await renew(site, a, (n) => saveRenewed(site, client, n, a.refresh), client, said)
      return next.access !== a.access ? { a: next } : { why: "renewing it gave the same token", kind: "unknown" }
    } catch (e) {

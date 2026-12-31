@@ -71,10 +71,10 @@ index 8e33af2..077fc6c 100644
          // account, before its requests, models and usage ask for it; the
          // check before each request below stays for OpenCode, which
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index 4316b06..a4590d3 100644
+index da006ae..105c5a0 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
-@@ -6492,6 +6492,18 @@ const makePlugin = (site) => async ({ client }) => {
+@@ -6539,6 +6539,18 @@ const makePlugin = (site) => async ({ client, magpie }) => {
      },
      auth: {
        provider: site.id,
@@ -90,14 +90,14 @@ index 4316b06..a4590d3 100644
 +        const user = body.Result
 +        return { uid: user?.UserID, phone: user?.NonPlainTextMobile, email: user?.NonPlainTextEmail }
 +      },
-       usage,
-       checkin: (getAuth) => checkin(getAuth),
-       ...(site.checkin ? { checkinStatus: (getAuth) => checkin(getAuth, true) } : {}),
+       ...(site.id === "trae-cn"
+         ? {
+             // the two Trae CN channels, each a switch in the provider editor's
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index 5937948..defbf73 100644
+index ba36c70..98ed39d 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -8030,6 +8030,16 @@ function makePlugin(site) {
+@@ -8140,6 +8140,16 @@ function makePlugin(site) {
        // its new name, beside its own row (Yanzhongixuy on X: "31" beside
        // 17100571056, which still said to sign in again).
        same: sameAccount,
@@ -115,7 +115,7 @@ index 5937948..defbf73 100644
        // the account, before its requests, models and usage ask. The lead
        // stays short: magpie's host takes any lead up to a day, and a sign-in
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
-index 9da263c..392b3e1 100644
+index e03c34d..ed1bb7b 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
 @@ -1756,9 +1756,33 @@ async function teamSignIn(site, root, auth, info) {

@@ -23,10 +23,10 @@ index 1203676..5642fec 100644
        listError: (i === 0 ? p.fellBack && p.listError : own[i - 1]?.listError) || "",
      })),
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index a4590d3..b113f00 100644
+index 105c5a0..7ac96bd 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
-@@ -6483,6 +6483,11 @@ const makePlugin = (site) => async ({ client }) => {
+@@ -6530,6 +6530,11 @@ const makePlugin = (site) => async ({ client, magpie }) => {
            // the last list that answered, when this read failed: OpenCode
            // takes it as it is, and magpie is told it wasn't read now
            if (failed) listed[FELL_BACK] = true

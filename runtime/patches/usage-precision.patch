@@ -99,7 +99,7 @@ index 2b265ed..b9b40d4 100644
    }
  }
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index 5a62329..3d1d5c1 100644
+index ef27134..86d2268 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
 @@ -225,7 +225,7 @@ const SITES = {
@@ -108,8 +108,8 @@ index 5a62329..3d1d5c1 100644
            else if (tokens) windows.push(tokens.window)
 -          else if (q.limit > 0) windows.push(seatUsageWindow(q, seatSpentOf(spent, quota?.user_model_quota?.user_id), entResetOf(core), yuan, "CNY"))
 +          else if (q.limit >= 0) windows.push(seatUsageWindow(q, seatSpentOf(spent, quota?.user_model_quota?.user_id), entResetOf(core), yuan, "CNY"))
-           // beside the seat, not instead of it: a sentinel or a missing
-           // paygo_currency_quota adds nothing (#2659)
+           // beside the seat, not instead of it: a missing paygo_currency_quota
+           // adds nothing, and a sentinel adds only a spend it names (#2659)
            const over = paygoWindow(quota, core, yuan, "CNY")
 @@ -236,8 +236,8 @@ const SITES = {
                name: "Credits",
@@ -144,7 +144,7 @@ index 5a62329..3d1d5c1 100644
            if (windows.length) out.windows = windows
            return out
          },
-@@ -5227,13 +5224,13 @@ function seatUsageWindow(pool, used, until, money, unit, name = "Seat Usage") {
+@@ -5251,13 +5248,13 @@ function seatUsageWindow(pool, used, until, money, unit, name = "Seat Usage") {
    const w = {
      name,
      display: used === null ? `? / ${money(pool.limit)}` : `${money(used)} / ${money(pool.limit)}`,
@@ -161,7 +161,7 @@ index 5a62329..3d1d5c1 100644
    }
    if (until) w.resetsAt = until
    return w
-@@ -5284,6 +5281,7 @@ function seatSpentOf(v, uid, field = "total_cost_currency") {
+@@ -5308,6 +5305,7 @@ function seatSpentOf(v, uid, field = "total_cost_currency") {
    const me = uid === undefined || uid === null || uid === "" ? null : String(uid)
    const ids = new Set(list.map((u) => (u?.user_id === undefined || u?.user_id === null ? "" : String(u.user_id))).filter((s) => s !== ""))
    let seats = list
@@ -169,3 +169,12 @@ index 5a62329..3d1d5c1 100644
    if (ids.size > 0) {
      // the seats carry ids: take the account's own. With no id from the quota,
      // a single seat's answer is that seat; several seats' is not knowable.
+@@ -5382,7 +5380,7 @@ function paygoWindow(quota, core, money, unit) {
+   const raw = quota?.user_model_quota?.paygo_currency_quota
+   const used = Number.isFinite(Number(raw)) && Number(raw) >= PAYGO_UNLIMITED ? paygoSpentOf(core) : null
+   if (!(used > 0)) return null
+-  const w = { name, used: null, display: `${money(used)} used`, amount: round(used), unit }
++  const w = { name, used: null, display: `${money(used)} used`, amount: used, unit }
+   const until = entResetOf(core)
+   if (until) w.resetsAt = until
+   return w

@@ -312,7 +312,7 @@ index fa9a27c..499e8fe 100644
    // take gives the accounts named (else every account of the provider) and
    // forgets them in one step: nothing renews a token between the two
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
-index 20a547c..500dbd3 100644
+index 231c699..33518db 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
 @@ -1880,7 +1880,8 @@ async function authorize(login, log, onTeam = false, context = {}) {

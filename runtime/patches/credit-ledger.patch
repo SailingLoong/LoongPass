@@ -258,7 +258,7 @@ index 6684379..8e33af2 100644
 -export const _internal = { settleMs: SETTLE_MS, saidIn, SITES, MODELS, createToolRequest, postTool, makeTokenRequest, parseToolEnvelope, toolHttpError, signed, md5, parseModels, planWindows, membershipOf, usageOf, resetCards, resetsOf, useReset, RESET_ACTION, credits, creditsWindow, onCredits, requestModel, namingModel, ledgerBatches, variants, renewing, renewed, startDevice, pollDevice, checkinOf }
 +export const _internal = { settleMs: SETTLE_MS, saidIn, SITES, MODELS, createToolRequest, postTool, makeTokenRequest, parseToolEnvelope, toolHttpError, signed, md5, parseModels, planWindows, membershipOf, usageOf, resetCards, resetsOf, useReset, RESET_ACTION, credits, creditsWindow, onCredits, requestModel, namingModel, ledgerBatches, expiryLedger, variants, renewing, renewed, startDevice, pollDevice, checkinOf }
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index 46d202d..4316b06 100644
+index 33b37c9..da006ae 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
 @@ -222,6 +222,7 @@ const SITES = {
@@ -296,7 +296,7 @@ index 46d202d..4316b06 100644
            // no pack with credits left: they can come again with the next
            // day's check-in, so the window turns over then (OUT), and a
            // reading after a check-in or a pack bought, its reset later,
-@@ -5125,6 +5126,20 @@ const effortOf = (levels, effort) => {
+@@ -5149,6 +5150,20 @@ const effortOf = (levels, effort) => {
  // the soonest end of a pack that still has credits left and has not ended:
  // a spent daily pack or one already past its end changes nothing on the
  // account, so it does not name the date the credits turn over (#718, #1157).
@@ -318,10 +318,10 @@ index 46d202d..4316b06 100644
  // free is whether a pack that still has credits left and has not ended was
  // given for nothing: Trae charged nothing for it (charge_amount 0, as the
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index fbe960c..5937948 100644
+index bc89324..ba36c70 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -6799,6 +6799,30 @@ function heldTo(lapse, w) {
+@@ -6909,6 +6909,30 @@ function heldTo(lapse, w) {
    return lapse && left > 0 ? { ...lapse, runsOut: Math.min(lapse.runsOut, left) } : null
  }
  
@@ -352,7 +352,7 @@ index fbe960c..5937948 100644
  // runsOutOf is the soonest moment credits left in one of the account's
  // packages are lost, and how many (cdredfox on X): smart routing spends
  // the account whose credits expire first. Only packages the summary
-@@ -8436,6 +8460,7 @@ function makePlugin(site) {
+@@ -8550,6 +8574,7 @@ function makePlugin(site) {
                // lists read a while ago never say more is lost than the
                // summary has left; credits it doesn't list aren't held to it
                const lapse = (w, ...of) => (kept && !pack.unsummed ? heldTo(runsOutOf(sum, packages, Date.now(), ...of), w) : runsOutOf(sum, packages, Date.now(), ...of)) ?? {}

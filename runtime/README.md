@@ -41,7 +41,13 @@ LoongPass's own activity requests wait for it too; a new session of the
 account lifts it. The plugin keeps the hold in `suspended.json` under
 `XDG_STATE_HOME`, which LoongPass points into the private runtime
 directory as it does `OPENCODE_WORKBUDDY_STATE`. The file holds no
-credential: the session is kept as a digest.
+credential: the session is kept as a digest. Since `0.1.90` an explicit
+`-Trial` pick whose gift read failed is a `503` naming the model and the
+reason, to be asked again: unknown isn't "no quota", and the `400` that
+stood in for it rested an account for 15 minutes with 66% of its pack
+left (`plugins#3028`). A sign-in that ran out is a `401` in its own words,
+the account kept; an account with a key alone has no gifts to read and is
+told there are none, as before (`native_zcode_response.test.mjs`).
 
 The pinned Loomy plugin, since `0.1.25`, sends as `X-Loomy-Device-ID` only
 the id it derives from each account's user id (the SHA-256 of it in a v4
@@ -238,6 +244,22 @@ credits was told of no free tokens at the account. `kimi-k3.2-flash`'s
 five-hour window does the same; the China build's routed cards are
 unchanged. LoongPass shows such a card as it does any set-aside window,
 as a reference that names no end (`native_workbuddy_usage.test.mjs`).
+Since `0.2.93` WorkBuddy AI asks as its update feed's build, 5.13.4.
+`0.2.95`: a mixed provider backup's import reads only the chosen build's
+sign-ins, and the two builds' sign-ins stay apart in a provider map
+(LoongPass calls neither import). `0.2.98`: two more phrases WorkBuddy
+refuses a chat for — DSH's path-preface lead, and the refusal's own code
+written bare — are reworded before the request, in assistant `reasoning`
+and `reasoning_content` too. Since `0.2.99` the China build has a sign-in
+of its own for a cloud-hosted enterprise (`<enterprise>.sso.copilot.tencent.com`
+and its like), after its other three: it asks for the enterprise's
+address, signs in at it, and the record keeps the address as the
+account's domain beside its enterprise id; such an enterprise's billing
+API has no resource summary, so its accounts' credits are read from the
+enterprise meter (`plugins#3122`). LoongPass's sign-in dialog asks the
+address as the method's text prompt and validates it as the host does,
+and the renewal owner schedules the grant as it does a personal one's
+(`native_workbuddy_renewal.test.mjs`).
 
 The pinned TRAE plugin, since `0.2.83`, asks a Trae CN personal account's
 chat of Trae CN's agent task (`/api/agent/v3/create_agent_task` on the
@@ -379,7 +401,33 @@ copy would take is counted, and past the room a `$ref` beside a type
 loses the type, as one that can't be written out does; what each
 schema says of its type is read once for each depth it is met at. A
 schema within the room goes byte for byte as before
-(`native_trae_schema_bound.test.mjs`).
+(`native_trae_schema_bound.test.mjs`). Since `0.2.107` a turn of several
+model calls keeps the first ask's prompt and cache read in the usage it
+reports, and a record that counts no cache read leaves it unknown
+(`0.2.109`); `0.2.108` answers a `ToolSearch` the model wrote out as text
+itself, and doesn't send it on as the client's call. `0.2.110` and
+`0.2.111`: a pay-as-you-go pool the console leaves at its no-limit sentinel
+(`9999999999`) is a window of its own when the core page names a spend
+under it — measured by upstream on 2026-12-29 on a tenant whose seat sat
+still while its requests drew ¥268.36 — the spend alone, with no `limit`
+and no `used`, so no share is taken of it. `usage-precision.patch` keeps
+that row's amount exactly as the core page gives it, where upstream rounds
+it to money's two decimals, and the display rounds as every money figure
+does (`native_usage.test.mjs`). Since `0.2.112` the agent task's tools are
+padded to 16 entries with placeholders (`__trae_client_tool_slot_N`,
+listed for Trae as `client_<name>` and described as reserved), because
+the task answers `403 4011 access_rejected [U002]` to a request whose
+`available_tool_list` holds fewer than 10 (`plugins#3140`; upstream's probe
+of 2026-12-30 kept every account answering at 16); a call to a placeholder
+is dropped, and a turn that called one and said nothing counts as a task
+that answered nothing. The same version adds two switches to the
+provider's Plugin options, `agent_v3` and `agent_v5`, both on by default:
+LoongPass sets no provider option and its interface has no switch for
+either, so both channels are on. Since `0.2.114` a request whose `user_input` would be over
+what the task takes (256 KiB; the text counts twice) isn't asked of the
+task: with the chat's 4011 it is a `400 context_length_exceeded` saying the
+conversation is too long for the task, and the sign-in is kept
+(`native_trae_agent_task.test.mjs`).
 
 The pinned InkStone plugin, since `0.1.23`, writes no price: a model's
 `free` and `rate` come from the console's public models page, which is
@@ -387,7 +435,25 @@ read again every ten minutes, and a read that fails keeps the prices
 last read. Before any read nothing is marked free or rated. LoongPass
 reads those two fields as it does for every channel: a free model is
 left out of a plan's quota total and of the models a credit batch may
-be spent on.
+be spent on. Since `0.1.28` a chat's tool schemas are cleaned before the
+request: a `pattern` that xgrammar cannot compile (a lookaround, a
+backreference, `\b`, `\p{…}` or `(?i)`) is deleted and nothing else of the
+tool touched, because 端砚's vLLM answers the whole tool-carrying request
+`400` for one; a plain pattern stays. Upstream measured it on 2026-12-28
+on `deepseek-v4.1-flash`: MiniMax Code's `miniapp` tool carries `(?!/)` in
+its path pattern, and the same 20-tool request went from `400` to `200`
+once it was removed (`native_inkstone.test.mjs`).
+
+Each package also carries `opencode2.mjs`, the shim that loads the plugin
+in OpenCode 2.x (since plugins `#3097` it forwards a request's
+`chat.headers` there). LoongPass's host loads the packages through their
+`auth` and `provider` hooks and imports no shim; it is pinned only as
+part of its package. Loomy `0.1.27`, MiniMax `0.2.29` and Cloudflare
+Workers AI `0.0.12` change nothing else LoongPass loads: Workers AI
+`0.0.10`'s switch to turn a model's thinking off, and its new reading of a
+request's body, are in the catalog and loader code
+`workers-ai-allowance.patch` replaces, and the patched `src/index.mjs` is
+byte for byte as it was.
 
 A native model hook can report plan-restricted IDs and display names alongside its callable list. The TRAE adapter derives both from the same authenticated catalog and plan read. The host sends the restrictions to the desktop account snapshot separately, so only eligible models enter native routing or client discovery.
 

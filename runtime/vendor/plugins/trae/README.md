@@ -287,7 +287,9 @@ agent's `POST https://trae-api-cn.mchost.guru/api/agent/v3/llm_utils_chat`:
     `usage.credits`): magpie's ledger reads the singular `credit`, as kiro
     reports it (yetone/magpie#4328), and its
     `extra_info.cache_read_token` fills `cached_tokens` when `token_usage`
-    named no cache read (0.2.58). A cache count the stream did name wins;
+    named no cache read (0.2.58). A record that counts 0 read leaves the
+    cache unknown: since 12-28 Trae CN settles every turn with 0 while it
+    charges the cache price (#3102, 0.2.109). A cache count the stream did name wins;
     a refused or failed lookup leaves the answer unchanged. The host is
     `TRAE_USAGE_API_HOST` when set, else the realm's own — and Trae CN is the
     one realm that has one: Trae Global's commercial host is not known
@@ -630,6 +632,14 @@ server error, the 4011 goes out as before. If it refuses the request itself
 refusal goes out instead, with its code, as a 502 or Trae's own status and
 not a 429, and the account's chats still go to the task first (0.2.85).
 
+The task takes at most 256 KiB of `user_input`, and answers a larger one with
+the same 403 and 4011 as an account it turns away: a contributor measured
+262,143 bytes answered and 262,147 refused (plugins#3142). The conversation is
+in it twice, so about 120 KB of text reaches it. Since 0.2.114 such a request
+isn't sent to the task. `llm_utils_chat` is still asked, and when that answers
+4011 too, the reply is a 400 `context_length_exceeded` that says the prompt is
+too long, which agents compact on, not a 429 that rests the account.
+
 A host still on 0.2.82 or older answers the same 4011: it needs this
 release or newer. Magpie holds a plugin's automatic update while requests
 keep going through the plugins (up to 12 hours); Update on the Plugins page
@@ -769,6 +779,16 @@ form: v5 refuses a tool called by its bare name without a `tool_call_delta`
 history, finish `tool_calls`), which reached the agent as a stop with no tool
 call. A round refused that way, or a `tool_calls` finish with no call parsed,
 is asked again on the same context with that reminder, at most twice (0.2.100).
+A model can also write those two calls in its text, as `<tool_call>`, `<invoke>`
+or DeepSeek's blocks or as the prompt shows them (`1. ToolSearch({…})`). They
+are read as the calls they are: a written `ToolSearch` is answered on the same
+context like a native one and a written `DeferExecuteTool` is unwrapped, unless
+the request declares a tool of that name. Before, the client was handed a
+`ToolSearch` it doesn't have (#3103, 0.2.108). A model that writes only the
+search three times ends as an error. In a code block or inside a sentence the
+prompt's form stays text. The v3 agent task unwraps a written
+`DeferExecuteTool` too, and drops a written call to another of Trae's own loop
+tools, as it does a native one.
 v5 routes by the agent the request is asked as (`solo_agent`, `chat_v3`,
 `solo_work_lite`, …): a model the request's function refuses with `500 5900000`
 is asked as the next function that lists it, `solo_agent` first. A host that
@@ -864,6 +884,41 @@ dropped when the round only searched (as the agent task's `visible()` does);
 a round that answers or makes the client's call sends its reasoning, and a
 long or slow stream (4096 characters, 2 s) goes out at once. Events carrying
 `parent_agent_run_id` are another run's and are skipped.
+
+### The two Trae CN channels are Plugin options (0.2.112)
+
+Since 2026-12-29 Trae CN answers 4011 `access_rejected [U002]` on
+`v5/generate` too, on every account reported, while its desktop client keeps
+chatting (plugins#2998). The 3.4.46 client's own chat is
+`POST /api/agent/v3/create_agent_task` with a flat body, and that task still
+answers 200 an account v5 turns away. The task also refuses a request whose
+tools are too few: since 2026-12-26 it answers 403 `4011 access_rejected
+[U002]` when `available_tool_list` holds fewer than 10 entries (upstream's
+probe: `dsh-our-free-model`'s `trae-agent-v3.ts` and plugins#2998). Before,
+`v3Body` sent an empty list, so every turn the task was asked refused.
+
+Both fixes are here:
+
+- `v3Body` pads the task's tool declarations to 16 entries, the client's
+  own tools first and `__trae_client_tool_slot_N` placeholders after them,
+  and sends every name in `available_tool_list` as `client_<name>`; a
+  declared tool keeps its own `full_label`. The placeholders are named as
+  reserved protocol slots; a call to one is dropped (`v3Parts`), and a turn
+  that called nothing else ends as a plain answer.
+- `agent_v3` and `agent_v5`, the two switches in the provider's **Plugin
+  options** (magpie's `auth.options`), both on by default. `agent_v5` off
+  skips `v5/generate`: `llm_utils_chat` is asked first and, on 4011, the
+  agent task when `agent_v3` is on. `agent_v3` off keeps the task out of
+  the fallback and the task-first hour after a 4011. The chat path itself
+  is unaffected by both.
+
+Verified on a real Trae CN account on 2026-12-30 (0.2.111 + these changes):
+`trae-cn/deepseek-v4.1-flash` answers 200 through the gateway with both
+options on (v5 answers 4011, the agent task answers), with `agent_v5` off
+(task first), and answers 429/4011 with both off; a direct task request
+with the padded list answers 200 on all four signed-in accounts. With the
+values cleared (`magpie plugin options … off`) both options read on and
+the chat answers 200.
 
 ### When an ask doesn't become an answer
 
@@ -1061,13 +1116,20 @@ as its console's with no new sign-in (plugins#1516):
   `total_cost_currency` summed — the console gives no total of its own. A
   `paygo_currency_quota` below that sentinel is a second allowance (the
   core page's `PayAsYouGoTotal` stays 0 and is not the limit); what was
-  spent of it is `PayAsYouGoUsed`. The console answers an empty body with
+  spent of it is `PayAsYouGoUsed`. A pool left at the sentinel is no
+  allowance, but a real `PayAsYouGoUsed` beside it is a spend of real money
+  all the same — measured 12-29 on a tenant whose seat sat still while its
+  requests burned ¥268.36 of pay-as-you-go — and since 0.2.111 it is a row
+  of its own. The console answers an empty body with
   the current period's spend, which is what the pool resets on; a real
   account's sum matches its usage page. Only the account's own seat is
   counted: an administrator's answer carries every seat in the tenant.
-- **What it shows:** a Seat Usage window, `¥used / ¥total` and the share,
-  resetting when the console says the period does, then a Pay-as-you-go
-  window when that quota is a real one, then a Credits window of the
+- **What it shows:** a Seat Usage window, `¥used / ¥total` and the
+  share, resetting when the console says the period does, then a
+  Pay-as-you-go window — the allowance and its share when
+  that quota is a real one, the
+  spend alone when the pool is the sentinel and is being spent — then a
+  Credits window of the
   consumer page's allowance, marked `aside`. A spend page that fails
   leaves the seat row saying `? / ¥total` rather than reading as nothing
   spent; a pay-as-you-go figure the core page does not give says
@@ -1106,7 +1168,8 @@ deployment's own enterprise console, which bills in dollars:
   `total_cost_currency` summed.
 - **What it shows:** one Seat Usage window, `$used / $total` and the share,
   resetting when the console says the period does, and a Pay-as-you-go
-  window when that quota is a real one, as on Trae CN. The international
+  window when that quota is a real one or is being spent under the
+  sentinel, as on Trae CN. The international
   realm has no consumer credits page, so there is no credits row.
 - **Which accounts:** the sign-in named `console.enterprise.trae.ai` as the
   account's host. Any other account is read as before.

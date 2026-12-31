@@ -19,7 +19,7 @@ const balance = {
 };
 let directory, plugin, native;
 const sent = [];
-let stream, fallback, hold, empty;
+let stream, fallback, hold, empty, giftDown;
 beforeAll(async () => {
   directory = await mkdtemp(join(tmpdir(), 'loongpass-zcode-response-'));
   await cp(join(runtime, 'vendor/plugins/zcode'), join(directory, 'zcode'), {recursive:true});
@@ -30,12 +30,12 @@ beforeEach(() => {
   native.edge.until = 0;
   native.busyHold.until = 0; native.busyHold.hits.length = 0;
   native.startGate.lanes.clear(); native.startGate.narrow?.clear();
-  sent.length = 0; hold = false; empty = false;
+  sent.length = 0; hold = false; empty = false; giftDown = false;
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
     const path = url.pathname;
     if (path === '/api/biz/subscription/list') return Response.json({code:0,data:[{productName:'GLM Coding Pro',status:'VALID'}]});
-    if (path === '/api/v1/zcode-plan/billing/balance') return Response.json({code:0,data:balance});
+    if (path === '/api/v1/zcode-plan/billing/balance') return giftDown ? new Response('', {status:500}) : Response.json({code:0,data:balance});
     if (!path.endsWith('/messages')) throw new Error('Unexpected synthetic endpoint: '+path);
     sent.push({path, headers:new Headers(init.headers), body:JSON.parse(init.body)});
     // zcode.z.ai's answer to a client version it no longer serves: an empty 200 envelope
@@ -179,6 +179,60 @@ test('ZCode gift-first sidelines the gift model on an empty 200 envelope and ans
   expect((await envelopeAsk(loader, 'GLM-5.3-Flash-Trial')).status).toBe(400);
   expect(sent.at(-1).path).toBe('/api/v1/zcode-plan/anthropic/v1/messages');
   expect(native.blocked.size).toBe(0);
+});
+
+// ZCode 0.1.92 (plugins#3028): an explicit Trial pick reads the account's gifts first. A read that
+// fails is unknown, not "no quota": told as the 400 that stood in for it, it rested an account for
+// 15 minutes while 66% of its pack was left. So it is a 503 naming the model and the reason,
+// resting nothing, and an expired sign-in is a 401 asking to sign in again.
+test('ZCode answers a Trial pick whose gift read failed as one to ask again, and rests nothing', async () => {
+  stream = false; fallback = false; giftDown = true;
+  const hooks = await plugin({client:{auth:{set:async()=>{}}}}, {freeFirst:false});
+  const loader = await hooks.auth.loader(async()=>auth,{id:'zcode'});
+  const fixture = globalThis.fetch;
+  let reads = 0;
+  globalThis.fetch = async (input, init) => {
+    if (new URL(input instanceof Request ? input.url : String(input)).pathname === '/api/v1/zcode-plan/billing/balance') reads++;
+    return fixture(input, init);
+  };
+  for (const pick of [1, 2]) {
+    const before = reads;
+    const response = await envelopeAsk(loader, 'GLM-5.3-Flash-Trial');
+    expect(response.status).toBe(503);
+    const out = await response.json();
+    expect(out.error.type).toBe('server_error');
+    expect(out.error.message).toContain('ZCode could not read this account\'s gifts (');
+    expect(out.error.message).toContain('), so whether GLM-5.3-Flash-Trial has any left is unknown');
+    expect(out.error.message).not.toContain('no active limited quota');
+    // nothing was asked of the model, and the pick reads the gifts again rather than standing on
+    // the last answer
+    expect(sent.length).toBe(0);
+    expect(reads).toBeGreaterThan(before);
+  }
+  expect(native.blocked.size).toBe(0);
+  // the read answering once more, the pick goes to the gift as any Trial pick does
+  const before = reads;
+  giftDown = false;
+  expect((await envelopeAsk(loader, 'GLM-5.3-Flash-Trial')).status).toBe(200);
+  expect([reads > before, sent.map(r => r.path)]).toEqual([true, ['/api/v1/zcode-plan/anthropic/v1/messages']]);
+  // a sign-in that ran out is a 401 in its own words, the account kept as ZCode's always are
+  const expired = 'e30.' + Buffer.from(JSON.stringify({exp:now-60})).toString('base64url') + '.fake';
+  const stale = {...auth, refresh:JSON.stringify({...JSON.parse(auth.refresh), jwt:expired})};
+  const signedOut = await hooks.auth.loader(async()=>stale,{id:'zcode'});
+  const response = await envelopeAsk(signedOut, 'GLM-5.3-Flash-Trial');
+  expect([response.status, response.headers.get('X-Magpie-Sign-In')]).toEqual([401, 'kept']);
+  const out = await response.json();
+  expect([out.error.type, out.error.message]).toEqual(['invalid_request_error',
+    "ZCode's sign-in has expired; sign in to ZCode again (or add the account again in magpie)"]);
+  expect(sent).toHaveLength(1);
+  // an account with a key alone has no ZCode sign-in, so no gifts ever to read: that is none there,
+  // the 400 as before, and the balance isn't asked
+  giftDown = true;
+  const keyed = {...auth, refresh:JSON.stringify({...JSON.parse(auth.refresh), jwt:undefined})};
+  const beforeKeyed = reads;
+  const keyOnly = await hooks.auth.loader(async()=>keyed,{id:'zcode'});
+  const none = await envelopeAsk(keyOnly, 'GLM-5.3-Flash-Trial');
+  expect([none.status, (await none.json()).error.message, reads]).toEqual([400, 'ZCode has no active limited quota for GLM-5.3-Flash-Trial', beforeKeyed]);
 });
 
 

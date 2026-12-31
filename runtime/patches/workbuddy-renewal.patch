@@ -25,7 +25,7 @@ index 38cce60..fa9a27c 100644
  
  // renewal is the renewal of the sign-in at key under way, started now if
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index 38c7042..e08f9ee 100644
+index 53c7b34..999edcb 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
 @@ -481,9 +481,10 @@ function moved(site, a, url) {
@@ -83,16 +83,16 @@ index 38c7042..e08f9ee 100644
  
  // unsavedSignIns is the renewals whose save failed (saveRenewed), by site
  // and the refresh token each spent: while the store still holds that
-@@ -4398,7 +4417,7 @@ async function browserSignIn(site) {
+@@ -4459,7 +4478,7 @@ async function browserSignIn(home, enterprise = "") {
          const q = encodeURIComponent(state.state)
          const token = await poll(site, `/v2/plugin/auth/token?state=${q}`, {}, [11217], deadline, signal, url.host)
          if (!token.accessToken) return { type: "failed", error: `${site.name} sent back no token` }
 -        let a = merge({}, token)
 +        let a = merge(site, {}, token)
-         const who = await poll(site, `/v2/plugin/login/account?state=${q}`, {
-           Authorization: "Bearer " + a.access,
-           "X-Domain": domainOf(site, a),
-@@ -4427,6 +4446,7 @@ function success(site, a, name) {
+         // a token is valid where it was signed in for: the enterprise's
+         // host, whatever domain the answer names, or none
+         if (enterprise && endpointOf(home, a) !== site.endpoint) a.domain = enterprise
+@@ -4491,6 +4510,7 @@ function success(site, a, name) {
      domain: a.domain ?? "",
      ...(a.enterpriseId ? { enterpriseId: a.enterpriseId } : {}),
      ...(a.refreshExpiresAt ? { refreshExpiresAt: a.refreshExpiresAt } : {}),
@@ -100,7 +100,7 @@ index 38c7042..e08f9ee 100644
      ...(a.tokenType ? { tokenType: a.tokenType } : {}),
    }
  }
-@@ -7996,6 +8016,7 @@ function makePlugin(site) {
+@@ -8106,6 +8126,7 @@ function makePlugin(site) {
        // doesn't call this. Desktop's sign-in has no expiry stored and is
        // renewed as before.
        refreshLead: LEAD_MS,

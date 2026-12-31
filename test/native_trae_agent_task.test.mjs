@@ -10,13 +10,16 @@
 // the call, and a declared tool is found under a name in any letters; 0.2.96 leads the prompt with
 // the system prompt (#3011); 0.2.97 answers access_rejected as a limit waiting won't clear (#2998);
 // 0.2.98 asks a Trae CN chat on v5 first (v5bridge.mjs), a host answering 404 there still getting its
-// v3 chat (plugins#2998). The task is asked in agentv3.mjs. These cases run on a host without v5 (it
+// v3 chat (plugins#2998). The task is asked in agentv3.mjs. From 2026-12-29 the task answers 403
+// 4011 access_rejected to a request whose available_tool_list holds fewer than 10 entries, so
+// 0.2.114 pads the task's tools to 16 with placeholders (plugins#3140) and drops a call to one.
+// These cases run on a host without v5 (it
 // answers 404 there, as the fake of upstream's own v3 cases does); v5 itself is
 // native_trae_v5_channel.test.mjs's.
 import { afterEach, expect, setSystemTime, test } from 'bun:test';
 import { TraeCNAuthPlugin, TraeGlobalAuthPlugin } from '../runtime/vendor/plugins/trae/opencode.mjs';
 import { _internal as trae } from '../runtime/vendor/plugins/trae/index.mjs';
-import { unseal, V3_PATH } from '../runtime/vendor/plugins/trae/agentv3.mjs';
+import { unseal, V3_INPUT_MAX, V3_PATH, v3InputSize } from '../runtime/vendor/plugins/trae/agentv3.mjs';
 
 const chatPath = '/api/agent/v3/llm_utils_chat';
 // where Trae CN's own app chats (v5bridge.mjs, 0.2.98): a host without v5 answers 404 there
@@ -42,6 +45,17 @@ const refusedByChat = () => events([['error', limited]]);
 // a host without v5: it answers 404 there, and gets the v3 chat
 const noV5 = () => new Response(null, { status: 404 });
 const taskAnswer = text => events([['output', { response: text }], ['turn_completion', { finish_reason: 'end_turn' }]]);
+
+// The task's tools are padded to 16 (0.2.114): after the client's own tools come placeholders, named
+// __trae_client_tool_slot_N. Trae's own listing names each as client_<slot> (full_label), and the
+// description tells the model to leave them alone.
+const SLOTS = Array.from({ length: 16 }, (_, n) => `__trae_client_tool_slot_${n}`);
+const slot = name => ({ name, full_label: `client_${name}`, description: '预留槽位，仅供协议对齐，不提供任何功能，禁止调用。',
+  input_schema: '{"type":"object","properties":{}}' });
+// padded is the client's tools followed by as many placeholders as bring the list to 16, and
+// paddedNames their names
+const padded = (...tools) => [...tools, ...SLOTS.slice(0, 16 - tools.length).map(slot)];
+const paddedNames = (...names) => [...names, ...SLOTS.slice(0, 16 - names.length)];
 
 // imageStore is Trae's store for a turn's pictures (0.2.92): asked for a place, it names one on its
 // own host with the key that takes the picture there; told the picture is there, it may rename it.
@@ -159,11 +173,13 @@ test('TRAE CN asks a personal sign-in\'s 4011 of its agent task, as the account\
   expect(headers.get('X-Machine-Id')).toBe(device.machineId);
   expect(headers.get('X-Request-Pin')).toMatch(/^[0-9a-f]{16}$/);
   expect(headers.get('X-Requested-At')).toMatch(/^\d+$/);
-  // the sealed task carries the account's own token and device, the chat as one prompt, and the model
+  // the sealed task carries the account's own token and device, the chat as one prompt, and the model;
+  // with no tool of the client's, its tool list is the 16 placeholders
   expect(body).toMatchObject({
     agent_version: 'v3', config_name: 'glm-5', model_name: 'glm-5', config_source: 1,
     user_id: 'test-personal', device_id: device.deviceId, extra: { auth_token: 'fixture' },
-    mcp_tool_list: [], mcp_tool_name: {}, raw_rules: [],
+    mcp_tool_list: [{ server_name: 'client', defer_loading_server_name: 'client', tools: SLOTS.map(slot) }],
+    mcp_tool_name: { client: SLOTS }, available_tool_list: SLOTS.map(name => `client_${name}`), raw_rules: [],
   });
   expect(body.user_input.messages.map(m => m.text_content)).toEqual(['User: hello']);
   expect(JSON.parse(body.render_context.variables).input).toBe('User: hello');
@@ -454,14 +470,16 @@ test('TRAE CN lists the tools the request declares under their own names, and as
   expect((await p.chat(auth, { tools: [WEATHER] })).status).toBe(200);
   const body = p.tasks[0].body;
   // 0.2.94: no note at the end of the prompt; a tool is offered under its own name, and Trae's
-  // model finds it by that (0.2.96: the system prompt, when there is one, leads the prompt)
+  // model finds it by that (0.2.96: the system prompt, when there is one, leads the prompt).
+  // 0.2.114: the list is padded to 16 with placeholders, and every name goes to Trae as client_<name>
   expect(body.user_input.messages.map(m => m.text_content)).toEqual(['User: hello']);
   expect(JSON.parse(body.query)).toEqual([{ type: 'text', data: { content: 'User: hello' } }]);
   expect(JSON.parse(body.render_context.variables).input).toBe('User: hello');
   expect(body.raw_rules).toEqual([]);
-  expect(body.mcp_tool_name).toEqual({ client: ['weather'] });
+  expect(body.mcp_tool_name).toEqual({ client: paddedNames('weather') });
   expect(body.mcp_tool_list).toEqual([{ server_name: 'client', defer_loading_server_name: 'client',
-    tools: [{ name: 'weather', full_label: 'weather', description: 'Get the weather', input_schema: JSON.stringify(WEATHER.function.parameters) }] }]);
+    tools: padded({ name: 'weather', full_label: 'weather', description: 'Get the weather', input_schema: JSON.stringify(WEATHER.function.parameters) }) }]);
+  expect(body.available_tool_list).toEqual(paddedNames('weather').map(name => `client_${name}`));
   await p.chat(auth, { tools: [WEATHER], messages: [{ role: 'system', content: 'You are terse.' }, { role: 'user', content: 'hello' }] });
   expect(p.tasks[1].body.user_input.messages.map(m => m.text_content)).toEqual(['You are terse.\n\nUser: hello']);
   expect(p.tasks[1].body.raw_rules).toEqual([]);
@@ -470,20 +488,91 @@ test('TRAE CN lists the tools the request declares under their own names, and as
   const agent = tool('Agent', 'Launch a subagent', { description: said }, ['description']);
   const clientAgent = tool('client_Agent', 'The client\'s own', { description: said }, ['description']);
   await p.chat(auth, { tools: [WEATHER, agent] });
-  expect(p.tasks[2].body.mcp_tool_list[0].tools.map(t => [t.name, t.full_label])).toEqual([['weather', 'weather'], ['Agent', 'client_Agent']]);
+  expect(p.tasks[2].body.mcp_tool_list[0].tools.map(t => [t.name, t.full_label]))
+    .toEqual([['weather', 'weather'], ['Agent', 'client_Agent'], ...SLOTS.slice(0, 14).map(n => [n, `client_${n}`])]);
   await p.chat(auth, { tools: [agent, clientAgent] });
-  expect(p.tasks[3].body.mcp_tool_list[0].tools.map(t => [t.name, t.full_label])).toEqual([['Agent', 'client_client_Agent'], ['client_Agent', 'client_Agent']]);
-  // the tools held back (tool_choice none) are none: no list
+  expect(p.tasks[3].body.mcp_tool_list[0].tools.map(t => [t.name, t.full_label]))
+    .toEqual([['Agent', 'client_client_Agent'], ['client_Agent', 'client_Agent'], ...SLOTS.slice(0, 14).map(n => [n, `client_${n}`])]);
+  // the tools held back (tool_choice none) are none of the client's: the list holds the placeholders
+  // alone, which is still a list the task takes
   await p.chat(auth, { tools: [WEATHER], toolChoice: 'none' });
-  expect(p.tasks[4].body).toMatchObject({ mcp_tool_list: [], mcp_tool_name: {} });
+  expect(p.tasks[4].body).toMatchObject({ mcp_tool_list: [{ server_name: 'client', defer_loading_server_name: 'client', tools: SLOTS.map(slot) }],
+    mcp_tool_name: { client: SLOTS }, available_tool_list: SLOTS.map(name => `client_${name}`) });
   expect(p.tasks[4].body.user_input.messages.map(m => m.text_content)).toEqual(['User: hello']);
   // a named choice offers that tool alone
   const calc = tool('calc', 'Calculate', { expression: said }, ['expression']);
   await p.chat(auth, { tools: [WEATHER, calc], toolChoice: { type: 'function', function: { name: 'calc' } } });
   const named = p.tasks[5].body;
-  expect(named.mcp_tool_name).toEqual({ client: ['calc'] });
-  expect(named.mcp_tool_list[0].tools.map(t => t.name)).toEqual(['calc']);
+  expect(named.mcp_tool_name).toEqual({ client: paddedNames('calc') });
+  expect(named.mcp_tool_list[0].tools.map(t => t.name)).toEqual(paddedNames('calc'));
   expect(named.user_input.messages.map(m => m.text_content)).toEqual(['User: hello']);
+});
+
+// 0.2.114 (plugins#3140): a placeholder is no tool the client has, so a call to one is dropped, by
+// whichever of its names the model called it, and what the task said beside it is the answer rather
+// than a call the client can't make. A turn that called one and said nothing counts as a task that
+// answered nothing. The client's own call beside it goes on, and a tool the client did declare by
+// such a name is its own.
+test('TRAE CN drops the agent task\'s call to a placeholder slot, and answers with what the task said', async () => {
+  const named = '__trae_client_tool_slot_3';
+  const ways = { bare: named, listed: `client_${named}` };
+  for (const [way, name] of Object.entries(ways)) {
+    for (const tools of [undefined, [WEATHER]]) {
+      // the call said beside text: the text is the answer, ended as an answer and not as a call
+      const said = events([['output', { response: 'It is sunny.' }], ['tool_call', { toolcall_id: 's1', tool_name: name, arguments: '{}' }],
+        ['turn_completion', { finish_reason: 'tool_calls' }]]);
+      const a = await (await provider(() => said)).chat(auth, { tools });
+      expect([a.status, 'tool_calls' in a.json.choices[0].message, a.json.choices[0].finish_reason, a.json.choices[0].message.content])
+        .toEqual([200, false, 'stop', 'It is sunny.']);
+      // the call alone: the task answered nothing, so the chat's 4011 is the answer, as for any task
+      // that says nothing
+      const alone = events([['tool_call', { toolcall_id: 's1', tool_name: name, arguments: '{}' }], ['turn_completion', { finish_reason: 'tool_calls' }]]);
+      const b = await (await provider(() => alone)).chat(auth, { tools });
+      expect([b.status, b.json, 'choices' in b.json]).toEqual([429, { error: { message: 'Trae CN: limited (code 4011)', type: 'rate_limit_error', code: null } }, false]);
+    }
+  }
+  // the client's own call beside it goes on
+  const both = events([['tool_call', { toolcall_id: 's1', tool_name: ways.listed, arguments: '{}' }],
+    ['tool_call', { toolcall_id: 'c1', tool_name: 'weather', arguments: '{"city":"Paris"}' }], ['turn_completion', { finish_reason: 'tool_calls' }]]);
+  const c = await (await provider(() => both)).chat(auth, { tools: [WEATHER] });
+  expect([c.json.choices[0].finish_reason, called(c)]).toEqual(['tool_calls', [['weather', { city: 'Paris' }]]]);
+  // a tool the client did declare by such a name is its own
+  const own = tool(named, 'The client\'s own', { q: said }, ['q']);
+  const d = await (await provider(() => call(named, { q: 'x' }))).chat(auth, { tools: [own] });
+  expect(called(d)).toEqual([[named, { q: 'x' }]]);
+  // one the model wrote out as text instead of calling is no call either: it stays as the answer's
+  // text, since no declared tool goes by that name
+  const invoke = '<invoke name="client___trae_client_tool_slot_3"><parameter name="q">x</parameter></invoke>';
+  const written = events([['output', { response: `Checking.\n${invoke}\nDone.` }], ['turn_completion', { finish_reason: 'end_turn' }]]);
+  const e = await (await provider(() => written)).chat(auth, { tools: [WEATHER] });
+  expect([e.json.choices[0].finish_reason, 'tool_calls' in e.json.choices[0].message, e.json.choices[0].message.content])
+    .toEqual(['stop', false, `Checking.\n${invoke}\nDone.`]);
+});
+
+// 0.2.114: the task answers a user_input over 256 KiB with the 4011 it has for an account it turns
+// away, which would rest the account as a limit no wait clears. So a request that long isn't asked
+// of the task; with the chat's 4011 it is answered as too long, in the words and code an agent
+// compacts on, and the account isn't rested: a shorter request after it goes to the task.
+test('TRAE CN answers a chat too long for the agent task as too long, asking of no task and resting nothing', async () => {
+  const p = await provider(() => taskAnswer('from the task'));
+  // the text counts twice in the task's user_input (its message and its query): 150,000 letters
+  // are past the 256 KiB the task takes
+  const long = await p.chat(auth, { content: 'x'.repeat(150000) });
+  // the account is kept: it is the request that was too long
+  expect([long.status, long.type, long.signIn]).toEqual([400, 'application/json', 'kept']);
+  const { error } = JSON.parse(long.text);
+  expect(error).toMatchObject({ type: 'invalid_request_error', code: 'context_length_exceeded' });
+  const words = /^Trae CN: prompt is too long: this account's chats go through Trae CN's agent task, which takes 256 KiB, and this conversation is (\d+) KiB there \(the text counts twice\); compact it, or use another account or model \(llm_utils_chat answered code 4011\)$/.exec(error.message);
+  // 150,000 letters, counted twice, with the task's own framing
+  expect(words && Number(words[1])).toBe(294);
+  // the chat alone was asked
+  expect(p.counts()).toEqual([1, 0]);
+  // a conversation that fits is asked of the task, and answered
+  const short = await p.chat(auth, { content: 'y'.repeat(120000) });
+  expect([short.status, short.signIn]).toEqual([200, 'renewed']);
+  expect(JSON.parse(short.text).choices[0].message.content).toBe('from the task');
+  expect(p.counts()).toEqual([2, 1]);
+  expect(v3InputSize(p.tasks[0].body)).toBeLessThanOrEqual(V3_INPUT_MAX);
 });
 
 // Trae's gate on the shape of a request (plugins#2998): from 2026-12-26 Trae CN answers 4011

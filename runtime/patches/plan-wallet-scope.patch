@@ -26,10 +26,10 @@ index 963d0ef..340727f 100644
            if (e?.signIn === "expired") return { error: lapsedText(a, e.message), signIn: "expired" }
            return { error: String(e?.message ?? e), signIn: "kept" }
 diff --git a/runtime/vendor/plugins/workbuddy/index.mjs b/runtime/vendor/plugins/workbuddy/index.mjs
-index e08f9ee..fbe960c 100644
+index 999edcb..bc89324 100644
 --- a/runtime/vendor/plugins/workbuddy/index.mjs
 +++ b/runtime/vendor/plugins/workbuddy/index.mjs
-@@ -8489,7 +8489,7 @@ function makePlugin(site) {
+@@ -8603,7 +8603,7 @@ function makePlugin(site) {
                if (w) out.windows.push(w)
              }
            }
@@ -39,7 +39,7 @@ index e08f9ee..fbe960c 100644
            relist(a) // back from a failure, all of it is read
            if (e?.signIn === "expired" && auth?.source !== "desktop") return { error: refusedText(site, auth, e?.why ?? e?.message ?? String(e)), signIn: "expired" }
 diff --git a/runtime/vendor/plugins/zcode/index.mjs b/runtime/vendor/plugins/zcode/index.mjs
-index 500dbd3..f0884ea 100644
+index 33518db..3039f27 100644
 --- a/runtime/vendor/plugins/zcode/index.mjs
 +++ b/runtime/vendor/plugins/zcode/index.mjs
 @@ -699,7 +699,7 @@ async function codingUsage(s) {

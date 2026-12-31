@@ -1,5 +1,5 @@
 diff --git a/runtime/vendor/plugins/cloudflare-workers-ai/src/index.mjs b/runtime/vendor/plugins/cloudflare-workers-ai/src/index.mjs
-index c0d14b5..3df3fd8 100644
+index d2a1db5..3df3fd8 100644
 --- a/runtime/vendor/plugins/cloudflare-workers-ai/src/index.mjs
 +++ b/runtime/vendor/plugins/cloudflare-workers-ai/src/index.mjs
 @@ -1,25 +1,10 @@
@@ -31,7 +31,7 @@ index c0d14b5..3df3fd8 100644
  const FREE_ALLOCATION_NEURONS = 10000; // per day, both plans
  const DAY_MS = 24 * 60 * 60 * 1000;
  const DAY_S = 86400; // magpie's UsageWindow.span unit is seconds, not ms
-@@ -29,338 +14,316 @@ function nextUtcMidnight(now = Date.now()) {
+@@ -29,363 +14,316 @@ function nextUtcMidnight(now = Date.now()) {
    return new Date((Math.floor(now / DAY_MS) + 1) * DAY_MS);
  }
  
@@ -41,6 +41,10 @@ index c0d14b5..3df3fd8 100644
 -    throw new Error("Expected a plain HTTP(S) base URL");
 -  }
 -  return url.href.replace(/\/+$/, "");
+-}
+-
+-function interpolateTemplate(template, vars) {
+-  return template.replace(/\$\{(\w+)\}/g, (_, key) => vars[key] ?? `\${${key}}`);
 -}
 +const MODELS = new Map([
 +  ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
@@ -53,12 +57,6 @@ index c0d14b5..3df3fd8 100644
 +  }],
 +]);
  
--function interpolateTemplate(template, vars) {
--  return template.replace(/\$\{(\w+)\}/g, (_, key) => vars[key] ?? `\${${key}}`);
-+function accountURL(accountId) {
-+  return CF_API + "/accounts/" + accountId;
- }
- 
 -async function fetchModelsDev({ fetchImpl = fetch } = {}) {
 -  const resp = await fetchImpl(MODELS_DEV_URL, {
 -    signal: AbortSignal.timeout(15_000),
@@ -68,9 +66,11 @@ index c0d14b5..3df3fd8 100644
 -    throw new Error(`models.dev returned HTTP ${resp.status}`);
 -  }
 -  return resp.json();
--}
--
--function buildModels(catalog, baseURL) {
++function accountURL(accountId) {
++  return CF_API + "/accounts/" + accountId;
+ }
+ 
+-function buildModels(catalog, baseURL, toggleModels) {
 -  const cfSection = catalog["cloudflare-workers-ai"]?.models;
 -  if (!cfSection || typeof cfSection !== "object") {
 -    throw new Error("cloudflare-workers-ai section not found in models.dev catalog");
@@ -81,6 +81,15 @@ index c0d14b5..3df3fd8 100644
 -  for (const [modelId, meta] of Object.entries(cfSection)) {
 -    const limit = meta.limit ?? {};
 -    const cost = meta.cost ?? {};
+-    const options = meta.reasoning_options ?? [];
+-    const hasToggle = options.some((o) => o?.type === "toggle");
+-    const efforts = [...new Set(options
+-      .filter((o) => o?.type === "effort")
+-      .flatMap((o) => o.values ?? [])
+-      .filter((value) => typeof value === "string"))];
+-    // A bare toggle needs both an off and an on choice in the effort picker.
+-    if (hasToggle && !efforts.length) efforts.push("high");
+-    if (hasToggle && !efforts.includes("none")) efforts.unshift("none");
 -    result[modelId] = {
 -      id: modelId,
 +  for (const [id, meta] of MODELS) {
@@ -105,39 +114,82 @@ index c0d14b5..3df3fd8 100644
 -        input: Object.fromEntries((meta.modalities?.input ?? ["text"]).map((m) => [m, true])),
 -        output: Object.fromEntries((meta.modalities?.output ?? ["text"]).map((m) => [m, true])),
 -        interleaved: meta.interleaved?.field === "reasoning_content" || false,
-+        temperature: true, reasoning: false, attachment: meta.image, toolcall: true,
-+        input: { text: true, image: meta.image }, output: { text: true }, interleaved: false,
-       },
+-      },
 -      cost: {
 -        input: cost.input ?? 0,
 -        output: cost.output ?? 0,
 -        cache: { read: cost.cache_read ?? 0, write: cost.cache_write ?? 0 },
--      },
--      variants: meta.reasoning_options
--        ? Object.fromEntries(
--            meta.reasoning_options
--              .filter((o) => o.type === "effort")
--              .flatMap((o) => o.values ?? [])
--              .map((effort) => [effort, { reasoningEffort: effort }])
--          )
--        : {},
++        temperature: true, reasoning: false, attachment: meta.image, toolcall: true,
++        input: { text: true, image: meta.image }, output: { text: true }, interleaved: false,
+       },
+-      variants: Object.fromEntries(efforts.map((effort) => [effort, { reasoningEffort: effort }])),
 +      cost: { ...meta.cost, cache: { read: 0, write: 0 } },
 +      variants: {},
        status: "active",
 -      release_date: meta.release_date ?? "",
      };
+-    if (hasToggle) toggleModels.add(result[modelId]);
    }
    return result;
+ }
+ 
+-function isJsonObject(value) {
+-  return value !== null && typeof value === "object" && !Array.isArray(value);
++const ACCOUNT_ERROR = "无法核对 Cloudflare 账号，请检查 Account ID、令牌及 Account Settings 读取权限。";
++const PLAN_ERROR = "仅支持 Workers Free，请先在 Cloudflare 控制台核对 Workers 套餐。";
++const MODEL_ERROR = "无法读取支持的模型，请检查 Workers AI 的读取和编辑权限。";
++const USAGE_ERROR = "无法核对今日 Neurons 用量，请检查 Account Analytics 读取权限。";
++
++function localError(e) {
++  return [ACCOUNT_ERROR, PLAN_ERROR, MODEL_ERROR, USAGE_ERROR].includes(e?.message) ? e.message : ACCOUNT_ERROR;
+ }
+ 
+-function disableThinking(body) {
+-  const effort = body.reasoning_effort ?? body.reasoning?.effort;
+-  if (effort !== "none" && body.thinking?.type !== "disabled" && body.enable_thinking !== false) return false;
++function validAccountId(value) {
++  return typeof value === "string" && /^[0-9a-f]{32}$/i.test(value);
++}
+ 
+-  const kwargs = body.chat_template_kwargs;
+-  body.chat_template_kwargs = {
+-    ...(isJsonObject(kwargs) ? kwargs : {}),
+-    enable_thinking: false,
+-  };
+-  delete body.reasoning_effort;
+-  delete body.thinking;
+-  delete body.enable_thinking;
+-  if (isJsonObject(body.reasoning)) delete body.reasoning.effort;
+-  if (!isJsonObject(body.reasoning) || !Object.keys(body.reasoning).length) delete body.reasoning;
+-  return true;
++function credentials(auth) {
++  const key = auth?.key;
++  if (typeof key !== "string" || !/^[!-~]+$/.test(key) || !validAccountId(auth?.metadata?.accountId)) {
++    throw new Error(ACCOUNT_ERROR);
++  }
++  const { accountId, models, workersPlan } = auth.metadata;
++  return { key, accountId, models, workersPlan };
  }
  
 -function createDiscovery({ load, initial = {}, ttlMs = DEFAULT_DISCOVERY_TTL_MS, now = Date.now }) {
 -  let current = initial;
 -  let verifiedAt;
 -  let pending;
-+const ACCOUNT_ERROR = "无法核对 Cloudflare 账号，请检查 Account ID、令牌及 Account Settings 读取权限。";
-+const PLAN_ERROR = "仅支持 Workers Free，请先在 Cloudflare 控制台核对 Workers 套餐。";
-+const MODEL_ERROR = "无法读取支持的模型，请检查 Workers AI 的读取和编辑权限。";
-+const USAGE_ERROR = "无法核对今日 Neurons 用量，请检查 Account Analytics 读取权限。";
++// A plain "Free" zone designation does not establish the Workers plan.
++// Treat only a Workers-specific answer as authoritative. A user confirmation
++// cannot override an explicit Paid plan, even after a successful sign-in.
++function workersPlan(account, confirmed) {
++  const name = account.plan?.name ?? account.plan;
++  if (typeof name === "string" && /^workers free$/i.test(name.trim())) {
++    return { source: "verified-free", label: "Workers Free" };
++  }
++  if (name != null && !(typeof name === "string" && /^free$/i.test(name.trim()))) {
++    throw new Error(PLAN_ERROR);
++  }
++  return confirmed === "free"
++    ? { source: "free", label: "Workers Free（用户确认）" }
++    : { source: "unknown", label: "Workers 套餐未知（仅查看额度）" };
++}
  
 -  async function refresh(force = false) {
 -    if (!force && verifiedAt !== undefined && now() - verifiedAt < ttlMs) return current;
@@ -154,39 +206,6 @@ index c0d14b5..3df3fd8 100644
 -      return await pending;
 -    } finally {
 -      pending = undefined;
-+function localError(e) {
-+  return [ACCOUNT_ERROR, PLAN_ERROR, MODEL_ERROR, USAGE_ERROR].includes(e?.message) ? e.message : ACCOUNT_ERROR;
-+}
-+
-+function validAccountId(value) {
-+  return typeof value === "string" && /^[0-9a-f]{32}$/i.test(value);
-+}
-+
-+function credentials(auth) {
-+  const key = auth?.key;
-+  if (typeof key !== "string" || !/^[!-~]+$/.test(key) || !validAccountId(auth?.metadata?.accountId)) {
-+    throw new Error(ACCOUNT_ERROR);
-+  }
-+  const { accountId, models, workersPlan } = auth.metadata;
-+  return { key, accountId, models, workersPlan };
-+}
-+
-+// A plain "Free" zone designation does not establish the Workers plan.
-+// Treat only a Workers-specific answer as authoritative. A user confirmation
-+// cannot override an explicit Paid plan, even after a successful sign-in.
-+function workersPlan(account, confirmed) {
-+  const name = account.plan?.name ?? account.plan;
-+  if (typeof name === "string" && /^workers free$/i.test(name.trim())) {
-+    return { source: "verified-free", label: "Workers Free" };
-+  }
-+  if (name != null && !(typeof name === "string" && /^free$/i.test(name.trim()))) {
-+    throw new Error(PLAN_ERROR);
-+  }
-+  return confirmed === "free"
-+    ? { source: "free", label: "Workers Free（用户确认）" }
-+    : { source: "unknown", label: "Workers 套餐未知（仅查看额度）" };
-+}
-+
 +function dailyUsage(info, accountId) {
 +  const accounts = info?.data?.viewer?.accounts;
 +  if ((info?.errors != null && (!Array.isArray(info.errors) || info.errors.length)) ||
@@ -316,14 +335,17 @@ index c0d14b5..3df3fd8 100644
 -  const baseTemplate = options.baseTemplate ?? CF_API_BASE_TEMPLATE;
    const fetchImpl = options.fetchImpl ?? fetch;
 -  const discoveryTTL = options.discoveryTTLMs ?? DEFAULT_DISCOVERY_TTL_MS;
-+  const spentUntil = new Map();
- 
+-
 -  // accountId is optional at init: it is provided per account at sign-in time
 -  // (metadata.accountId) or via plugin options. Do not fail the plugin load.
 -  const baseURL = accountId
 -    ? interpolateTemplate(baseTemplate, { CLOUDFLARE_ACCOUNT_ID: accountId })
 -    : baseTemplate; // placeholder left intact until sign-in provides the id
 -  checkedURL(baseURL);
++  const spentUntil = new Map();
+ 
+-  // Key by catalog row so a refresh replaces the toggle information with the models.
+-  const toggleModels = new WeakSet();
 +  // Only local messages cross the host boundary on failure. Never include
 +  // the API Token, Account ID or a vendor response in sign-in errors.
 +  async function read(url, key, signal, error, query) {
@@ -354,7 +376,7 @@ index c0d14b5..3df3fd8 100644
 -    ttlMs: discoveryTTL,
 -    load: async () => {
 -      const catalog = await fetchModelsDev({ fetchImpl });
--      return buildModels(catalog, baseURL);
+-      return buildModels(catalog, baseURL, toggleModels);
 -    },
 -  });
 +  async function snapshot({ key, accountId, workersPlan: confirmed }, signal) {
@@ -545,46 +567,21 @@ index c0d14b5..3df3fd8 100644
 -              if (v) headers.set(h, v);
 -            }
 -
+-            const chatPath = /\/chat\/completions\/?$/.test(parsed.pathname);
+-            const embeddingPath = /\/embeddings\/?$/.test(parsed.pathname);
+-            const inspectBody = chatPath || embeddingPath;
 -            let body = init?.body;
--            if (req.method === "POST" && !body && req.body) {
--              body = await req.json().catch(() => null);
--              if (body) {
--                body = JSON.stringify(body);
--                if (!headers.get("content-type")) headers.set("content-type", "application/json");
--              }
--            }
--
 -            let parsedBody = null;
--            if (body && typeof body === "string") {
+-            // Keep the original bytes when inspecting a Request that may not contain JSON.
+-            if (req.body && typeof body !== "string" && (inspectBody || body == null)) {
+-              body = await req.arrayBuffer();
+-            }
+-            if (inspectBody && body != null) {
 -              try {
--                parsedBody = JSON.parse(body);
+-                parsedBody = JSON.parse(typeof body === "string" ? body : new TextDecoder().decode(body));
 -              } catch {
 -                /* non-JSON body: forward as-is */
 -              }
--            }
--
--            // models.dev only catalogs chat models; Cloudflare decides all other requests.
--            const chatPath = /\/chat\/completions\/?$/.test(parsed.pathname);
--            if (
--              chatPath &&
--              parsedBody &&
--              typeof parsedBody === "object" &&
--              parsedBody.model
--            ) {
--              const known = discovery.current;
--              const catalogPrimed = known && Object.keys(known).length;
--              if (catalogPrimed && !Object.hasOwn(known, parsedBody.model)) {
--                throw new Error(`Model ${JSON.stringify(parsedBody.model)} is absent from the last known Workers AI catalog`);
--              }
--            }
--
--            // Cloudflare's OpenAI endpoint rejects this model; /ai/run wraps the same payload in result.
--            const embeddingGemma2 =
--              effectiveBaseURL.endsWith("/ai/v1") &&
--              /\/embeddings\/?$/.test(parsed.pathname) &&
--              parsedBody?.model === "@cf/google/embeddinggemma-2";
--            if (embeddingGemma2) {
--              targetURL = effectiveBaseURL.replace(/\/v1$/, "") + "/run/" + parsedBody.model + parsed.search;
 +            const body = await chatBody(req, targetURL, models);
 +            const signal = init?.signal ?? req.signal;
 +            signal.throwIfAborted();
@@ -594,6 +591,29 @@ index c0d14b5..3df3fd8 100644
 +              return Response.json({ errors: [{ code: SPENT_ALLOCATION_CODE, message: "今日 Neurons 额度已用尽。" }] },
 +                { status: 429, headers: { "Retry-After": untilReset(midnight) } });
              }
+-
+-            // models.dev only catalogs chat models; Cloudflare decides all other requests.
+-            if (chatPath && isJsonObject(parsedBody) && parsedBody.model) {
+-              const known = discovery.current;
+-              const catalogPrimed = known && Object.keys(known).length;
+-              if (catalogPrimed && !Object.hasOwn(known, parsedBody.model)) {
+-                throw new Error(`Model ${JSON.stringify(parsedBody.model)} is absent from the last known Workers AI catalog`);
+-              }
+-              // Effort-only models may accept "none" directly. Only translate confirmed toggles.
+-              if (toggleModels.has(known[parsedBody.model]) && disableThinking(parsedBody)) {
+-                body = JSON.stringify(parsedBody);
+-                headers.set("content-type", "application/json");
+-              }
+-            }
+-
+-            // Cloudflare's OpenAI endpoint rejects this model; /ai/run wraps the same payload in result.
+-            const embeddingGemma2 =
+-              effectiveBaseURL.endsWith("/ai/v1") &&
+-              embeddingPath &&
+-              parsedBody?.model === "@cf/google/embeddinggemma-2";
+-            if (embeddingGemma2) {
+-              targetURL = effectiveBaseURL.replace(/\/v1$/, "") + "/run/" + parsedBody.model + parsed.search;
+-            }
 -
 +            signal.throwIfAborted();
              const resp = await fetchImpl(targetURL, {
@@ -620,7 +640,7 @@ index c0d14b5..3df3fd8 100644
              // A spent daily free allocation is refused until 00:00 UTC, but
              // Cloudflare's 429 says nothing of when (no Retry-After, no
              // timestamp), so magpie would retry every 15 minutes until
-@@ -380,118 +343,49 @@ export async function CloudflareWorkersAIPlugin(_input, options = {}) {
+@@ -405,118 +343,49 @@ export async function CloudflareWorkersAIPlugin(_input, options = {}) {
              if (!spentAllocation) {
                return new Response(text, { status: resp.status, statusText: resp.statusText, headers: resp.headers });
              }
@@ -648,7 +668,8 @@ index c0d14b5..3df3fd8 100644
 -        let plan = "Workers Free / Paid (confirm in the dashboard)";
 -        // Only a confirmed Free plan treats the included allowance as a hard cap.
 -        let planIsFree = false;
--        try {
++      async usage(getAuth, _provider, { signal } = {}) {
+         try {
 -          const res = await fetchImpl(`https://api.cloudflare.com/client/v4/accounts/${acct}`, {
 -            headers: { authorization: `Bearer ${auth?.key ?? apiKey}` },
 -            redirect: "error",
@@ -667,8 +688,7 @@ index c0d14b5..3df3fd8 100644
 -        }
 -        const nextMidnight = nextUtcMidnight();
 -        let used = null;
-+      async usage(getAuth, _provider, { signal } = {}) {
-         try {
+-        try {
 -          const res = await fetchImpl("https://api.cloudflare.com/client/v4/graphql", {
 -            method: "POST",
 -            headers: {
