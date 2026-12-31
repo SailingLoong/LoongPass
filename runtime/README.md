@@ -303,13 +303,19 @@ because from 2027-01-01 the China site answers a claim sent as the desktop
 client's `claim_result 1` and pays nothing (`plugins#3195`). A claim counts
 there once the week's panel shows the day claimed: the panel is read again
 at once, a second later and three more, and a claim it never shows is told
-as unpaid — `action_required` on a host that takes it (LoongPass's does:
-the accounts panel words it as the step to finish in the official client),
+as unpaid — `action_required` on a host that takes it (LoongPass's does),
 `failed` elsewhere — with MiniMax asked for no second claim. A panel that
 can't be read after the claim, or has turned to another day, fails the
 check-in saying which read failed. The Global site asks as before and
-reads no panel after its claim. LoongPass's read-only `checkinStatus` hook
-reads the same panel and claims nothing (`native_checkin_status.test.mjs`).
+reads no panel after its claim. LoongPass's Dart (`lib/plugin_rewards.dart`)
+takes the five definite outcomes and `failed` only: an `action_required`
+reply is kept as an unconfirmed receipt — the accounts panel says
+未能确认本次领取的官方回执。同一活动不会重复提交。 and does not show the plugin's
+reason — and the claim is not asked again that day. Whether it gets its own
+wording is left to Allen: the panel has “请先使用官方客户端完成活动要求。” for a
+state named `activationRequired`, and nothing maps `action_required` to it.
+LoongPass's read-only `checkinStatus` hook reads the same panel and claims
+nothing (`native_checkin_status.test.mjs`).
 
 The pinned TRAE plugin, since `0.2.83`, asks a Trae CN personal account's
 chat of Trae CN's agent task (`/api/agent/v3/create_agent_task` on the
