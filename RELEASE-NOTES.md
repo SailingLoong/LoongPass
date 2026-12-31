@@ -1,8 +1,7 @@
-LoongPass 1.0.8-beta.89
+LoongPass 1.0.8-beta.90
 
-- 支持通过 Magpie 使用 WorkBuddy 混元和 Loomy 的混元 3.5 预览版、Seedream 5.5 与 5 Lite。生图模型单独发布，聊天 Auto 不会调用它们。
-- 在「模型」中发布后，点击「使用模型」复制模型组 ID。带参考图用 `/v1/images/edits`，文生图用 `/v1/images/generations`。生图会消耗渠道积分或套餐额度，部分账号没有生图权限。
-- MiniMax Code 生图工具会提示所需额度。账号的通用积分余额不足以确认生图资格。
+- Loomy 的 Qwen 3.8 Flash 支持直接读图。在「模型 → 全部模型」找到 `qwen3.8-flash`，点「发布模型」，通过 Magpie 调用 `loongpass/qwen3.8-flash`。如果有多个来源，可在各应用的模型设置中只保留 Loomy 提供此型号。
+- 修复 Loomy 的 DeepSeek V4.1 Flash 1214、GLM 5.3 Flash 和 Hy4 Flash 忽略图片仍继续作答的问题。指定这些型号时，Magpie 可以尝试同组的其他渠道。只剩 Loomy 时会提示改选，避免把 Qwen 的回答记到其他型号下。纯文本请求保持原样。
 
 **安装与升级**
 
