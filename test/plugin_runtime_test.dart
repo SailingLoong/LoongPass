@@ -251,6 +251,73 @@ export { MiniMaxCodeGlobalAuthPlugin }
     );
   });
 
+  test('a fetch body reaches the host as the bytes sent, in one part or many', () async {
+    runtime = await open();
+    await importAccount('a');
+
+    // The fixture answers with the bytes the plugin's fetch was given.
+    Future<List<int>> sent(List<int> bytes) async {
+      final answer = await runtime!
+          .fetch({
+            ...request('raw'),
+            'body': base64Encode(bytes),
+          })
+          .response;
+      return base64Decode(
+        jsonDecode(await utf8.decoder.bind(answer.body).join())['body']
+            as String,
+      );
+    }
+
+    // Below the size decoded off the UI isolate, and not UTF-8 text, which
+    // the host hands a plugin as bytes rather than as a string.
+    const short = [0x00, 0x22, 0x5c, 0x0a, 0xff, 0xfe, 0x80, 0xc3, 0x28];
+    // More than a pipe holds at once, so it comes to the host in parts,
+    // with line ends and quotes among its bytes.
+    final long = List<int>.generate(
+      300 * 1024 + 1,
+      (i) => (i * 7 + (i >> 3)) & 0xff,
+    );
+    expect(await sent(short), equals(short));
+    expect(await sent(long), equals(long));
+    // The host reads the next message from after the body's last byte.
+    final echo = await runtime!.fetch(request('echo')).response;
+    expect(
+      jsonDecode(await utf8.decoder.bind(echo.body).join())['access'],
+      'fake-a',
+    );
+  });
+
+  test('a fetch cancelled while its large body is decoded is not sent', () async {
+    runtime = await open();
+    await importAccount('a');
+    Future<List<Object?>> seen() async => jsonDecode(
+      await utf8.decoder
+          .bind((await runtime!.fetch(request('stats')).response).body)
+          .join(),
+    )['seen'] as List;
+    expect(await seen(), ['/stats']);
+    final waiting = runtime!.fetch({
+      ...request('hang'),
+      'body': base64Encode(List<int>.filled(300 * 1024, 97)),
+    });
+    final cancelled = expectLater(
+      waiting.response,
+      throwsA(isA<PluginRuntimeFailure>()),
+    );
+    await waiting.cancel();
+    await cancelled;
+    // The body is decoded on another isolate: were it to be sent all the
+    // same, it would be by now.
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    expect(await seen(), ['/stats', '/stats']);
+    final echo = await runtime!.fetch(request('echo')).response;
+    expect(
+      jsonDecode(await utf8.decoder.bind(echo.body).join())['access'],
+      'fake-a',
+    );
+  });
+
   test(
     'the host keeps the WorkBuddy chat state inside its private directory',
     () async {

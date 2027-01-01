@@ -1,10 +1,10 @@
 # A provider's web sign-in page and session cookie, declared on its prompt and passed through by the host for a client with its own web view.
 # Source: https://github.com/magpie-community/plugins @ f1689ba2e13317ff0af4a8692b8c7a9b8138b5ce (Loomy), https://github.com/yetone/magpie @ 30f582d62e7d1a2e123d82ec66b3765423fb82ac (host)
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 1312a4a..7cdb6da 100644
+index ab6dabf..a2b7526 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -4003,6 +4003,9 @@ async function nextPrompt(provider, index, inputs) {
+@@ -4009,6 +4009,9 @@ async function nextPrompt(provider, index, inputs) {
        ...byLang(p.messages, "messages"),
        placeholder: p.placeholder ?? "",
        options: p.type === "select" ? p.options.map((o) => ({ label: o.label, value: o.value, hint: o.hint ?? "", ...byLang(o.labels, "labels"), ...byLang(o.hints, "hints") })) : undefined,

@@ -1,8 +1,8 @@
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index a524403..c3a9499 100644
+index c0de507..f37bd26 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -4083,7 +4083,9 @@ async function authorize({ provider, method, inputs, account, again, proxy, cont
+@@ -4089,7 +4089,9 @@ async function authorize({ provider, method, inputs, account, again, proxy, cont
    // opened (not OpenCode's) is a page the plugin's own CLI opened already:
    // Grok Build's `grok login` opens it on macOS and Windows, and magpie's
    // opening it too showed it twice (andyfmyth on X)
@@ -14,7 +14,7 @@ index a524403..c3a9499 100644
  
  // The user left before pasting a code. A callback already in flight owns
 diff --git a/runtime/vendor/plugins/minimax/index.mjs b/runtime/vendor/plugins/minimax/index.mjs
-index 4d92ae2..8f47172 100644
+index 8118c4e..4337818 100644
 --- a/runtime/vendor/plugins/minimax/index.mjs
 +++ b/runtime/vendor/plugins/minimax/index.mjs
 @@ -24,7 +24,7 @@ const AUDIENCE = "agent-backend"
@@ -48,7 +48,7 @@ index 4d92ae2..8f47172 100644
      intervalMs: byUser && interval !== undefined ? interval : (interval ?? 5) * 1000,
    }
  }
-@@ -1840,6 +1842,7 @@ function makePlugin(site) {
+@@ -1852,6 +1854,7 @@ function makePlugin(site) {
                const d = await startDevice(site)
                return {
                  url: d.url,
@@ -56,7 +56,7 @@ index 4d92ae2..8f47172 100644
                  instructions: `Sign in to ${site.name} in the browser and confirm the code ${d.userCode}; this finishes by itself.`,
                  method: "auto",
                  async callback() {
-@@ -1862,6 +1865,7 @@ function makePlugin(site) {
+@@ -1874,6 +1877,7 @@ function makePlugin(site) {
                        ...(who.name ? { name: who.name } : {}),
                      }
                    } catch (e) {
@@ -65,7 +65,7 @@ index 4d92ae2..8f47172 100644
                    }
                  },
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index 17ee6c2..035885d 100644
+index 7d25eef..7e374f5 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
 @@ -487,7 +487,7 @@ function accountOf(info) {

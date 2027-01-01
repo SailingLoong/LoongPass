@@ -1,6 +1,7 @@
 import { get } from 'node:http';
 
 let aborted = 0;
+const seen = [];
 export const FixturePlugin = async (_, options = {}) => ({
   auth: {
     provider: options.provider ?? "fixture",
@@ -32,6 +33,7 @@ export const FixturePlugin = async (_, options = {}) => ({
       baseURL: "https://fixture.invalid/v1",
       apiKey: (await getAuth()).access,
       fetch: async (url, init) => {
+        seen.push(new URL(url).pathname);
         if (url.endsWith('/large')) {
           let count = 0;
           return new Response(new ReadableStream({
@@ -48,7 +50,9 @@ export const FixturePlugin = async (_, options = {}) => ({
             },
           }));
         }
-        if (url.endsWith('/stats')) return Response.json({aborted});
+        if (url.endsWith('/stats')) return Response.json({aborted, seen});
+        // The request's bytes as they came: text or not, whatever their size.
+        if (url.endsWith('/raw')) return Response.json({body: init.body == null ? null : Buffer.from(init.body).toString('base64')});
         if (url.endsWith('/environment')) return Response.json({state: process.env.OPENCODE_WORKBUDDY_STATE, stateHome: process.env.XDG_STATE_HOME});
         if (url.endsWith('/exit')) process.exit(17);
         if (url.endsWith('/refused')) return new Response('{"error":{"code":11128,"message":"vendor detail"}}', {

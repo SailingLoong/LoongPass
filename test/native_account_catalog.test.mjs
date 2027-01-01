@@ -14,7 +14,11 @@ const rpc = (method, params) => new Promise((resolve, reject) => {
   const id = ++next;
   const timer = setTimeout(() => { pending.delete(id); reject(new Error(`Native ${method} timed out`)); }, 4000);
   pending.set(id, { resolve, reject, timer, events: [] });
-  child.stdin.write(JSON.stringify({ id, method, params }) + '\n');
+  // The host takes a fetch body as the bytes it is, after the line that names its size.
+  const { body, ...rest } = params;
+  const bytes = typeof body === 'string' ? Buffer.from(body, 'base64') : null;
+  child.stdin.write(JSON.stringify({ id, method, params: bytes?.length ? { ...rest, bytes: bytes.length } : rest }) + '\n');
+  if (bytes?.length) child.stdin.write(Buffer.concat([bytes, Buffer.from('\n')]));
 });
 // `backfill` makes the fixture's models hook save into the credential store while it lists, as a
 // plugin may (Magpie 624aa0ab reads the store again after the models hooks).

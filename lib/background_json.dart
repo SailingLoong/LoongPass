@@ -24,3 +24,6 @@ Uint8List encodeJsonLine(Map<String, Object?> message) =>
 
 Future<Uint8List> encodeLargeJsonLine(Map<String, Object?> message) =>
     Isolate.run(() => encodeJsonLine(message));
+
+Future<Uint8List> decodeLargeBase64(String base64) =>
+    Isolate.run(() => base64Decode(base64));
