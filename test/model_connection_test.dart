@@ -84,6 +84,7 @@ Future<PluginModelService> _expiringModels(
   List<PluginAccount> sources, {
   required bool connected,
   String priority = 'modelOrder',
+  DateTime Function()? now,
 }) async {
   final accounts = WorkspaceFixtureAccounts();
   accounts.accounts
@@ -108,7 +109,12 @@ Future<PluginModelService> _expiringModels(
         'published': {'deepseek-flash': true, 'deepseek-v4-pro': true},
       },
     };
-  final models = PluginModelService(accounts: accounts, store: store, port: 0);
+  final models = PluginModelService(
+    accounts: accounts,
+    store: store,
+    port: 0,
+    now: now,
+  );
   await models.start();
   addTearDown(() async {
     await models.close();
@@ -313,7 +319,9 @@ void main() {
     ('creditExpiry', 'dmodel'),
   ])
     test('$priority advances at a partial expiry without new snapshots', () async {
-      final now = DateTime.now();
+      // Held still until the first write is seen, so that a slow runner
+      // cannot reach it after the earlier credit's end.
+      var now = DateTime.now();
       final models = await _expiringModels(
         [
           for (final (key, seconds) in [('one', 1), ('two', 30)])
@@ -340,8 +348,12 @@ void main() {
         ],
         connected: true,
         priority: priority,
+        now: () => now,
       );
       final order = <String>[];
+      final firstWrite = Completer<void>();
+      final advancedWrite = Completer<void>();
+      var advanced = false;
       final connection = ModelConnection(
         models,
         '/bridge',
@@ -355,6 +367,9 @@ void main() {
                 : 'loongpass-auto';
             if (args.take(3).join(' ') == 'group set $target') {
               order.add(args.singleWhere((arg) => arg.startsWith('models=')));
+              if (order.length == 1) firstWrite.complete();
+              if (advanced && !advancedWrite.isCompleted)
+                advancedWrite.complete();
             }
             return '';
           },
@@ -362,13 +377,17 @@ void main() {
       );
       addTearDown(connection.dispose);
       connection.start();
-      await Future<void>.delayed(const Duration(milliseconds: 350));
+      await firstWrite.future.timeout(const Duration(seconds: 20));
       expect(
         order.single,
         'models=loongpass/accounts/one/qoder/dfmodel,loongpass/accounts/two/qoder/$secondModel',
       );
-      // No account notification and no read-triggered work across the boundary.
-      await Future<void>.delayed(const Duration(milliseconds: 950));
+      // No account notification and no read-triggered work across the boundary:
+      // the service's own boundary timer reads the clock moved past the earlier
+      // credit, and writes the group again.
+      now = now.add(const Duration(seconds: 2));
+      advanced = true;
+      await advancedWrite.future.timeout(const Duration(seconds: 20));
       expect(
         order.last,
         'models=loongpass/accounts/two/qoder/$secondModel,loongpass/accounts/one/qoder/dfmodel',
