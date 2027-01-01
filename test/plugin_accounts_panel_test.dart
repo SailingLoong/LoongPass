@@ -31,6 +31,8 @@ import '../lib/managed_app.dart';
 class _Runtime implements PluginRuntime {
   final calls = <(String, Map<String, Object?>)>[];
   final authorization = <String, Object?>{};
+  // Asked in order in place of the default region and password questions.
+  final prompts = <Map<String, Object?>>[];
   bool auto = false, cancelled = false;
   Completer<Object?>? callback;
   @override
@@ -43,6 +45,12 @@ class _Runtime implements PluginRuntime {
     calls.add((method, {...params}));
     if (method == 'prompt') {
       if (auto) return {'prompt': null};
+      if (prompts.isNotEmpty) {
+        final inputs = params['inputs'] as Map;
+        return {
+          'prompt': prompts.where((p) => !inputs.containsKey(p['key'])).firstOrNull,
+        };
+      }
       final inputs = params['inputs'] as Map;
       if (!inputs.containsKey('region'))
         return {
@@ -2432,6 +2440,190 @@ void main() {
       );
       await tester.pumpWidget(const SizedBox());
       nativeAccounts.dispose();
+    },
+  );
+
+  const webLogin = {
+    'url': 'https://loomy.xunfei.cn/login',
+    'cookie': 'loomy_web_session',
+  };
+
+  // A sign-in whose one method asks for the web session, with or without the
+  // web sign-in a provider declares for it, open at that prompt.
+  Future<void> openWebSessionPrompt(
+    WidgetTester tester,
+    _Runtime runtime, {
+    Map<String, Object?> login = webLogin,
+  }) async {
+    // A code sign-in: after the prompt it waits for a code instead of a page.
+    runtime.auto = false;
+    runtime.prompts.add({
+      'type': 'password',
+      'key': 'webSession',
+      'message': '网页会话',
+      'placeholder': '',
+      if (login.isNotEmpty) 'webLogin': login,
+    });
+    final accounts = _Accounts(
+      runtime,
+      providers: {
+        'loomy': {
+          'name': 'Loomy',
+          'methods': [
+            {'type': 'oauth', 'label': '短信验证码登录'},
+          ],
+        },
+      },
+    );
+    addTearDown(accounts.dispose);
+    await tester.pumpWidget(
+      DesktopTestApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => FButton(
+              mainAxisSize: MainAxisSize.min,
+              size: FButtonSizeVariant.sm,
+              onPress: () => showDialog<void>(
+                context: context,
+                builder: (_) => PluginSignInDialog(
+                  accounts: accounts,
+                  providerIds: const {'loomy'},
+                  title: '添加账号',
+                ),
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('开始授权'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('plugin-auth-input')), findsOneWidget);
+  }
+
+  testDesktopWidgets(
+    'a prompt with a web sign-in is filled from the app\'s own web view and goes on to authorize',
+    (tester) async {
+      final runtime = _Runtime();
+      await openWebSessionPrompt(tester, runtime);
+      expect(find.text('网页登录并获取'), findsOneWidget);
+      expect(find.text('在官方网页登录一次即可自动填入，也可以手动粘贴。'), findsOneWidget);
+      final native = <MethodCall>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        native.add(call);
+        return call.method == 'captureWebSession' ? 'session-from-web' : null;
+      });
+      await tester.tap(find.byKey(const Key('plugin-auth-web-login')));
+      await tester.pumpAndSettle();
+      expect(
+        native.where((c) => c.method == 'captureWebSession').single.arguments,
+        {'url': 'https://loomy.xunfei.cn/login', 'cookie': 'loomy_web_session'},
+      );
+      // The field is still the prompt's own, only filled.
+      expect(
+        tester.widget<FTextField>(find.byKey(const Key('plugin-auth-input'))).obscureText,
+        isTrue,
+      );
+      expect(find.text('已从网页登录取得会话。'), findsOneWidget);
+      await tester.tap(find.text('继续'));
+      await tester.pumpAndSettle();
+      expect(find.text('官方验证码'), findsOneWidget);
+      expect(
+        runtime.calls.where((c) => c.$1 == 'authorize').single.$2['inputs'],
+        {'webSession': 'session-from-web'},
+      );
+      expect(native.where((c) => c.method == 'cancelWebSession'), isEmpty);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testDesktopWidgets(
+    'an unfinished web sign-in leaves the prompt to be typed, and an unavailable one says so',
+    (tester) async {
+      final runtime = _Runtime();
+      await openWebSessionPrompt(tester, runtime);
+      var captures = 0;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        if (call.method != 'captureWebSession') return null;
+        // Closed by the user first, then a device that cannot open it at all.
+        if (++captures == 1) return null;
+        throw PlatformException(code: 'web_session_unavailable');
+      });
+      await tester.tap(find.byKey(const Key('plugin-auth-web-login')));
+      await tester.pumpAndSettle();
+      expect(find.text('登录没有完成，未取得会话。可以再试，或手动粘贴。'), findsOneWidget);
+      expect(
+        tester.widget<FTextField>(find.byKey(const Key('plugin-auth-input'))).enabled,
+        isTrue,
+      );
+      await tester.tap(find.byKey(const Key('plugin-auth-web-login')));
+      await tester.pumpAndSettle();
+      expect(find.text('这台设备上未能打开网页登录，可以手动粘贴。'), findsOneWidget);
+      expect(find.textContaining('授权未完成'), findsNothing);
+      await tester.enterText(
+        find.byKey(const Key('plugin-auth-input')),
+        'typed-session',
+      );
+      await tester.tap(find.text('继续'));
+      await tester.pumpAndSettle();
+      expect(
+        runtime.calls.where((c) => c.$1 == 'authorize').single.$2['inputs'],
+        {'webSession': 'typed-session'},
+      );
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testDesktopWidgets(
+    'closing the sign-in dialog while its web login is open closes that window too',
+    (tester) async {
+      final runtime = _Runtime();
+      await openWebSessionPrompt(tester, runtime);
+      final pending = Completer<String?>();
+      final native = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        native.add(call.method);
+        return call.method == 'captureWebSession' ? pending.future : null;
+      });
+      await tester.tap(find.byKey(const Key('plugin-auth-web-login')));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('已打开登录窗口，请在其中登录。完成后会自动填入。'), findsOneWidget);
+      expect(native, ['captureWebSession']);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(native, ['captureWebSession', 'cancelWebSession']);
+      pending.complete(null);
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testDesktopWidgets(
+    'a prompt without a usable web sign-in offers no button for it',
+    (tester) async {
+      for (final login in [<String, Object?>{}, {'url': 'http://loomy.xunfei.cn/login', 'cookie': 'loomy_web_session'}]) {
+        final runtime = _Runtime();
+        await openWebSessionPrompt(tester, runtime, login: login);
+        expect(find.text('网页登录并获取'), findsNothing);
+        expect(find.byKey(const Key('plugin-auth-web-login')), findsNothing);
+        await tester.tap(find.text('取消'));
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(const SizedBox());
+      }
     },
   );
 

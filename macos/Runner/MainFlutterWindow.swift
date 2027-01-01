@@ -6,6 +6,7 @@ class MainFlutterWindow: NSWindow {
   private let appUpdater = AppUpdater()
   private let zcodeSwitchBridge = ZcodeSwitchBridge()
   private let zcodeCaptcha = ZcodeCaptchaWindow()
+  private let webSession = WebSessionWindow()
   private let workBuddyDesktop = WorkBuddyDesktopBridge()
   private var codexAccounts: CodexBridge? { (NSApp.delegate as? AppDelegate)?.codexAccounts }
   private var selectedURL: URL?
@@ -65,6 +66,14 @@ class MainFlutterWindow: NSWindow {
           guard let args = call.arguments as? [String: Any] else { throw ZcodeCaptchaWindow.Failure.unavailable }
           try self.zcodeCaptcha.present(args, parent: self) { result($0) }
         } catch { result(FlutterError(code: "verification_unavailable", message: nil, details: nil)) }
+      case "captureWebSession":
+        do {
+          guard let args = call.arguments as? [String: Any] else { throw WebSessionWindow.Failure.unavailable }
+          try self.webSession.present(args, parent: self) { result($0) }
+        } catch { result(FlutterError(code: "web_session_unavailable", message: nil, details: nil)) }
+      case "cancelWebSession":
+        self.webSession.cancel()
+        result(nil)
       case "zcodeClientVersion":
         result(ZcodeRequestContext.installedVersion())
       case "zcodeRequestContext":

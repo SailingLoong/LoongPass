@@ -1,0 +1,30 @@
+# A provider's web sign-in page and session cookie, declared on its prompt and passed through by the host for a client with its own web view.
+# Source: https://github.com/magpie-community/plugins @ f1689ba2e13317ff0af4a8692b8c7a9b8138b5ce (Loomy), https://github.com/yetone/magpie @ 30f582d62e7d1a2e123d82ec66b3765423fb82ac (host)
+diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
+index 1312a4a..7cdb6da 100644
+--- a/runtime/vendor/magpie/host.js
++++ b/runtime/vendor/magpie/host.js
+@@ -4003,6 +4003,9 @@ async function nextPrompt(provider, index, inputs) {
+       ...byLang(p.messages, "messages"),
+       placeholder: p.placeholder ?? "",
+       options: p.type === "select" ? p.options.map((o) => ({ label: o.label, value: o.value, hint: o.hint ?? "", ...byLang(o.labels, "labels"), ...byLang(o.hints, "hints") })) : undefined,
++      // LoongPass: a sign-in page a client with its own web view opens for
++      // this prompt, and the cookie the site sets there
++      ...(p.webLogin ? { webLogin: { url: String(p.webLogin.url ?? ""), cookie: String(p.webLogin.cookie ?? "") } } : {}),
+     }
+   }
+   return null
+diff --git a/runtime/vendor/plugins/loomy/index.mjs b/runtime/vendor/plugins/loomy/index.mjs
+index 975ffcb..ed166da 100644
+--- a/runtime/vendor/plugins/loomy/index.mjs
++++ b/runtime/vendor/plugins/loomy/index.mjs
+@@ -1173,6 +1173,9 @@ const WEB_SESSION_PROMPT = {
+   message: "网页会话 loomy_web_session（可选，每日签到要用：loomy.xunfei.cn 网页登录后从浏览器 Cookie 复制）",
+   required: false,
+   validate: (v) => (!String(v ?? "").trim() || webSessionOf(v) ? undefined : "这不像 loomy_web_session 的值：只填 Cookie 里它的值"),
++  // LoongPass: where a client with its own web view signs in for this prompt
++  // and the cookie the site sets there, so nobody has to copy it by hand
++  webLogin: { url: new URL("/login", webBase()).href, cookie: "loomy_web_session" },
+ }
+ function webSessionInput(inputs) {
+   const raw = String(inputs?.webSession ?? "").trim()

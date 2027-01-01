@@ -92,6 +92,8 @@ class _PluginSignInDialogState extends State<PluginSignInDialog> {
   _Step _step = _Step.preparing;
   bool _busy = false, _ended = false;
   bool _registrationOpened = false;
+  bool _capturing = false;
+  String? _webLoginNote;
   late final PluginAccount? _target = switch (widget.target) {
     final target?
         when target.uid.isNotEmpty &&
@@ -101,6 +103,62 @@ class _PluginSignInDialogState extends State<PluginSignInDialog> {
     _ => null,
   };
   bool _useLocalDevice = false;
+
+  /// The sign-in page a prompt may be answered from, as its provider declared
+  /// it: the page's address and the cookie the site sets there once signed in.
+  ({Uri url, String cookie})? get _webLogin {
+    final login = _prompt?['webLogin'];
+    if (login is! Map) return null;
+    final url = Uri.tryParse(login['url'] as String? ?? '');
+    final cookie = login['cookie'] as String? ?? '';
+    if (url == null ||
+        url.scheme != 'https' ||
+        url.host.isEmpty ||
+        url.userInfo.isNotEmpty ||
+        cookie.isEmpty)
+      return null;
+    return (url: url, cookie: cookie);
+  }
+
+  Future<void> _capture() => _run(() async {
+    final login = _webLogin;
+    if (login == null) return;
+    setState(() {
+      _capturing = true;
+      _webLoginNote = '已打开登录窗口，请在其中登录。完成后会自动填入。';
+    });
+    String? value;
+    var unavailable = false;
+    try {
+      value = await _channel.invokeMethod<String>('captureWebSession', {
+        'url': login.url.toString(),
+        'cookie': login.cookie,
+      });
+    } on PlatformException {
+      unavailable = true;
+    } on MissingPluginException {
+      unavailable = true;
+    }
+    if (!mounted || _ended) return;
+    setState(() {
+      _capturing = false;
+      if (value != null && value.isNotEmpty) {
+        _input.text = value;
+        _webLoginNote = '已从网页登录取得会话。';
+      } else if (unavailable) {
+        _webLoginNote = '这台设备上未能打开网页登录，可以手动粘贴。';
+      } else {
+        _webLoginNote = '登录没有完成，未取得会话。可以再试，或手动粘贴。';
+      }
+    });
+  });
+
+  /// The sign-in window belongs to this dialog: it closes with it.
+  void _closeWebLogin() {
+    if (!_capturing) return;
+    _capturing = false;
+    unawaited(_channel.invokeMethod<void>('cancelWebSession').catchError((_) {}));
+  }
 
   DateTime? get _codeExpiry {
     final milliseconds = _authorization?['deviceCodeExpiresAt'];
@@ -295,6 +353,9 @@ class _PluginSignInDialogState extends State<PluginSignInDialog> {
         _step = _Step.prompt;
         _selected = null;
         _input.clear();
+        _webLoginNote = _webLogin == null
+            ? null
+            : '在官方网页登录一次即可自动填入，也可以手动粘贴。';
       });
       return;
     }
@@ -520,6 +581,7 @@ class _PluginSignInDialogState extends State<PluginSignInDialog> {
   void dispose() {
     widget.accounts.removeListener(_providersChanged);
     _signIn.cancel();
+    _closeWebLogin();
     _input.dispose();
     super.dispose();
   }
@@ -789,12 +851,42 @@ class _PluginSignInDialogState extends State<PluginSignInDialog> {
                                     setState(() => _selected = value),
                               ),
                             )
-                          else
+                          else ...[
                             _entry(
                               _prompt!['message'] as String? ?? '请填写',
                               secret: _prompt!['type'] == 'password',
                               placeholder: _prompt!['placeholder'] as String?,
                             ),
+                            if (_webLogin != null) ...[
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  FButton(
+                                    key: const Key('plugin-auth-web-login'),
+                                    variant: FButtonVariant.ghost,
+                                    size: FButtonSizeVariant.sm,
+                                    mainAxisSize: MainAxisSize.min,
+                                    onPress: _busy ? null : _capture,
+                                    child: const Text('网页登录并获取'),
+                                  ),
+                                  if (_webLoginNote != null)
+                                    Text(
+                                      _webLoginNote!,
+                                      style: context.theme.typography.body.xs
+                                          .copyWith(
+                                            color: context
+                                                .theme
+                                                .colors
+                                                .mutedForeground,
+                                          ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ],
                         if (_step == _Step.key)
                           _entry(
                             _chosen['label'] as String? ?? 'API key',
