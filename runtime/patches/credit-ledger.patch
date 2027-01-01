@@ -1,9 +1,9 @@
 # Carry native provider batch evidence and dated debit totals into the local usage snapshot.
 diff --git a/runtime/vendor/magpie/host.js b/runtime/vendor/magpie/host.js
-index 5bf1910..dc932ec 100644
+index 426545e..63f0f40 100644
 --- a/runtime/vendor/magpie/host.js
 +++ b/runtime/vendor/magpie/host.js
-@@ -4988,9 +4988,18 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
+@@ -4996,9 +4996,18 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
    const num = (v) => (typeof v === "number" && isFinite(v) ? v : 0)
    const quantity = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null) // null: unknown, not zero
    const ids = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : [])
@@ -22,7 +22,7 @@ index 5bf1910..dc932ec 100644
      plan: text(u.plan),
      until: when(u.until),
      renew: u.renew === "auto" || u.renew === "off" ? u.renew : "",
-@@ -5030,7 +5039,7 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
+@@ -5038,7 +5047,7 @@ async function usageOf(provider, account, signal, printOnly = false, asked = fal
        family: text(w?.family),
        pool: text(w?.pool),
        aside: !!w?.aside,
@@ -186,10 +186,10 @@ index ec613ec..8ec9790 100644
    bodyCapRefusal,
    vendorSaid,
 diff --git a/runtime/vendor/plugins/minimax/index.mjs b/runtime/vendor/plugins/minimax/index.mjs
-index 7469d45..d75021c 100644
+index d37fcb4..b57e8a9 100644
 --- a/runtime/vendor/plugins/minimax/index.mjs
 +++ b/runtime/vendor/plugins/minimax/index.mjs
-@@ -1005,8 +1005,7 @@ function amountOf(v, clampNegative = false) {
+@@ -1007,8 +1007,7 @@ function amountOf(v, clampNegative = false) {
  
  // ledgerBatches is the batches of every page, or null when the list
  // couldn't be read whole: a part of the ledger would tell a wrong share.
@@ -199,7 +199,7 @@ index 7469d45..d75021c 100644
    for (let page = 1; page <= LEDGER_PAGES; page++) {
      const env = await accountCall(site, "/minimax-cloud/api/v1/credit/details", {
        access, userID, origin: site.agent,
-@@ -1020,6 +1019,30 @@ async function ledgerBatches(site, access, userID) {
+@@ -1022,6 +1021,30 @@ async function ledgerBatches(site, access, userID) {
    return null
  }
  
@@ -230,7 +230,7 @@ index 7469d45..d75021c 100644
  // creditsWindow is the batches not yet expired as one window: what they
  // granted, what of it is used, and when the soonest of them runs out. None
  // when no batch is live or a batch can't be read. free when a live check-in
-@@ -1755,17 +1778,19 @@ function makePlugin(site) {
+@@ -1767,17 +1790,19 @@ function makePlugin(site) {
                ])
              }
              const resets = resetsOf(cards)
@@ -251,14 +251,14 @@ index 7469d45..d75021c 100644
                ...(resets ? { resets } : {}),
                // magpie shows the button and runs it on the user's click (action)
                ...(resets && magpie?.cardActions ? { actions: [RESET_ACTION] } : {}),
-@@ -2045,4 +2070,4 @@ export const MiniMaxCodeAuthPlugin = makePlugin(SITES["minimax-code"])
+@@ -2057,4 +2082,4 @@ export const MiniMaxCodeAuthPlugin = makePlugin(SITES["minimax-code"])
  export const MiniMaxCodeGlobalAuthPlugin = makePlugin(SITES["minimax-code-global"])
  
  // for tests
 -export const _internal = { settleMs: SETTLE_MS, panelMs: PANEL_MS, saidIn, SITES, MODELS, createToolRequest, postTool, makeTokenRequest, parseToolEnvelope, toolHttpError, signed, md5, parseModels, planWindows, membershipOf, usageOf, resetCards, resetsOf, useReset, RESET_ACTION, credits, creditsWindow, onCredits, requestModel, namingModel, ledgerBatches, variants, renewing, renewed, startDevice, pollDevice, checkinOf }
 +export const _internal = { settleMs: SETTLE_MS, panelMs: PANEL_MS, saidIn, SITES, MODELS, createToolRequest, postTool, makeTokenRequest, parseToolEnvelope, toolHttpError, signed, md5, parseModels, planWindows, membershipOf, usageOf, resetCards, resetsOf, useReset, RESET_ACTION, credits, creditsWindow, onCredits, requestModel, namingModel, ledgerBatches, expiryLedger, variants, renewing, renewed, startDevice, pollDevice, checkinOf }
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index d746591..ce24c78 100644
+index 4a19208..5d6ef2a 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
 @@ -222,6 +222,7 @@ const SITES = {
@@ -296,7 +296,7 @@ index d746591..ce24c78 100644
            // no pack with credits left: they can come again with the next
            // day's check-in, so the window turns over then (OUT), and a
            // reading after a check-in or a pack bought, its reset later,
-@@ -5322,6 +5323,20 @@ const effortOf = (levels, effort) => {
+@@ -5326,6 +5327,20 @@ const effortOf = (levels, effort) => {
  // the soonest end of a pack that still has credits left and has not ended:
  // a spent daily pack or one already past its end changes nothing on the
  // account, so it does not name the date the credits turn over (#718, #1157).

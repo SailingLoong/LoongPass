@@ -221,7 +221,11 @@ async function nativeHost(directory, run) {
   let next = 0;
   const rpc = async (method,params = {}) => {
     const id = ++next;
-    child.stdin.write(JSON.stringify({id,method,params}) + '\n');
+    // The host takes a fetch body as the bytes it is, after the line that names its size.
+    const {body, ...rest} = params;
+    const bytes = typeof body === 'string' ? Buffer.from(body, 'base64') : null;
+    child.stdin.write(JSON.stringify({id,method,params: bytes?.length ? {...rest, bytes: bytes.length} : rest}) + '\n');
+    if (bytes?.length) child.stdin.write(Buffer.concat([bytes, Buffer.from('\n')]));
     const chunks = [];
     for (;;) {
       const {value,done} = await replies.next();

@@ -34,6 +34,9 @@ class PluginRuntime {
   List<String> _providers = const [];
   List<String> get providerIds => _providers;
   static const _maxLine = 32 << 20;
+  // A fetch body decoded: what the local service's 32 MiB request holds,
+  // base64-encoded, besides the rest of the request.
+  static const _maxBody = 24 << 20;
 
   Stream<Map<String, dynamic>> get events => _events.stream;
 
@@ -51,20 +54,37 @@ class PluginRuntime {
     );
     _fetches[id] = stream;
     Future<void> start() async {
-      final message = <String, Object?>{
-        'id': id,
-        'method': 'fetch',
-        'params': {...params, 'window': 512 << 10},
+      // The pinned host takes a fetch body as the bytes it is, after the line,
+      // and reads its size from `bytes`: the line is JSON without the body.
+      final request = <String, Object?>{
+        ...Map.of(params)..remove('body'),
+        'window': 512 << 10,
       };
       try {
-        final body = params['body'];
-        if (body is String && body.length >= backgroundJsonSize) {
-          final bytes = await encodeLargeJsonLine(message);
-          // Revoke, cancel, timeout or shutdown may win the race with encoding.
-          if (_fetches[id] != stream || _closing) return;
-          _write(bytes);
-        } else {
-          _send(message);
+        final body = params['body'] as String?;
+        Uint8List? bytes;
+        if (body != null) {
+          // Small bodies are decoded in place; a large one off this isolate.
+          bytes = body.length < backgroundJsonSize
+              ? base64Decode(body)
+              : await decodeLargeBase64(body);
+        }
+        // Revoke, cancel, timeout or shutdown may win the race with decoding.
+        if (_fetches[id] != stream || _closing) return;
+        if (bytes != null && bytes.isNotEmpty) {
+          if (bytes.length > _maxBody) {
+            throw const PluginRuntimeFailure('request_too_large');
+          }
+          request['bytes'] = bytes.length;
+        }
+        _write(
+          encodeJsonLine({'id': id, 'method': 'fetch', 'params': request}),
+        );
+        if (bytes != null && bytes.isNotEmpty) {
+          // A newline ends a body, as Magpie's own host ends one.
+          _process.stdin
+            ..add(bytes)
+            ..add(const [10]);
         }
         sent = true;
       } catch (_) {

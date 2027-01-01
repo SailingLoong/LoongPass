@@ -347,7 +347,11 @@ test('pinned native host loads the package, deduplicates grant identities and ro
       const id = ++next
       const timer = setTimeout(() => { pending.delete(id); reject(new Error(`host ${method} timed out`)) }, 5000)
       pending.set(id, { resolve, reject, timer, events: [] })
-      child.stdin.write(JSON.stringify({ id, method, params }) + '\n')
+      // The host takes a fetch body as the bytes it is, after the line that names its size.
+      const { body, ...rest } = params
+      const bytes = typeof body === 'string' ? Buffer.from(body, 'base64') : null
+      child.stdin.write(JSON.stringify({ id, method, params: bytes?.length ? { ...rest, bytes: bytes.length } : rest }) + '\n')
+      if (bytes?.length) child.stdin.write(Buffer.concat([bytes, Buffer.from('\n')]))
       child.stdin.flush()
     })
     const initialized = await rpc('init', { directory, authPath: join(directory, 'plugin-auth.json'), plugins: [{

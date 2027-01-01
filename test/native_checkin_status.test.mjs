@@ -40,9 +40,11 @@ async function native(provider, answer, { claim = false, failure = false, status
         const u = new URL(String(inputURL));
         const index = endpoints[input.provider].indexOf(u.pathname);
         if (index < 0) throw Error('Unexpected fixture request: ' + u.pathname);
-        calls.push({path: u.pathname, host: u.host, method: init.method || 'GET', agent: new Headers(init.headers).get('user-agent'),
+        const headers = new Headers(init.headers);
+        calls.push({path: u.pathname, host: u.host, method: init.method || 'GET', agent: headers.get('user-agent'),
           query: Object.fromEntries(u.searchParams), body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined,
-          token: new Headers(init.headers).get('token')});
+          token: headers.get('token'), origin: headers.get('origin'), referer: headers.get('referer'),
+          language: headers.get('accept-language')});
         if (input.failure) throw Error('synthetic read failed');
         if (index === 2) return Response.json(input.plan);
         const claimed = calls.some(c => c.path.endsWith('/claim'));
@@ -291,8 +293,13 @@ test('minimax-code-global: another 200 with a base_resp error stays failed, and 
 // client claim_result 1 and pays nothing, its panel keeping the day claimable. The China site now asks
 // as MiniMax Code's web page does, and counts a claim once its panel shows it. A claim the panel never
 // shows waits for the user where the host takes action_required (LoongPass's does: the accounts panel
-// words it as the official client's step to finish), and is failed elsewhere.
+// words it as the official client's step to finish), and is failed elsewhere. MiniMax 0.2.31: the
+// China site's calls carry the web page's request headers too, by which it tells the page from the
+// desktop client; asked with the web page's query but the desktop client's headers, a claim was
+// answered as made and paid nothing.
 const unpaid = 'MiniMax answered the check-in as made, but its own panel still shows today as not checked in, so no credits came: check in yourself in MiniMax Code'
+const webPage = ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36',
+  'https://agent.minimax.cn', 'https://agent.minimax.cn/', 'zh-CN,zh;q=0.9']
 
 test('minimax: the China site asks its check-in as the web page and counts the claim once its panel shows it; the Global site asks as before and reads no panel after its claim', async () => {
   const china = await native('minimax', eligible.minimax, { claim: true })
@@ -307,6 +314,8 @@ test('minimax: the China site asks its check-in as the web page and counts the c
     expect(Number(call.query.device_id)).toBeGreaterThanOrEqual(10_000_000)
     expect(call.token).toBe('fake')
     expect(call.host).toBe('agent.minimaxi.com')
+    // Chrome's user agent, and the origin, referer and language of MiniMax Code's web page
+    expect([call.agent, call.origin, call.referer, call.language]).toEqual(webPage)
   }
   expect(new Set(china.calls.map(c => c.query.device_id)).size).toBe(1)
   expect([china.calls[1].method, china.calls[1].body]).toEqual(['POST', {}])
@@ -317,6 +326,8 @@ test('minimax: the China site asks its check-in as the web page and counts the c
     expect(call.query).toMatchObject({ device_platform: 'web', is_desktop: '1', desktop_version: '0.6.12', client: 'mcode' })
     expect(call.token).toBeNull()
     expect(call.host).toBe('agent.minimax.io')
+    // the desktop client's own name, and none of the web page's headers
+    expect([call.agent, call.origin, call.referer, call.language]).toEqual(['MiniMaxCode', null, null, null])
   }
 })
 

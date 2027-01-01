@@ -69,10 +69,10 @@ index acc5a8d..885d0e0 100644
            // A request draws the daily credits first and the permanent ones
            // after, so the account stops only when both are gone (gocccy0 on
 diff --git a/runtime/vendor/plugins/minimax/index.mjs b/runtime/vendor/plugins/minimax/index.mjs
-index 5bb439a..daf3691 100644
+index 11e1c8b..248216f 100644
 --- a/runtime/vendor/plugins/minimax/index.mjs
 +++ b/runtime/vendor/plugins/minimax/index.mjs
-@@ -1036,7 +1036,10 @@ function creditsWindow(batches, now = Date.now()) {
+@@ -1038,7 +1038,10 @@ function creditsWindow(batches, now = Date.now()) {
      total += granted
      left += Math.min(rest, granted)
      if (b.credit_type === 2 && Math.min(rest, granted) > 0) free = true
@@ -84,7 +84,7 @@ index 5bb439a..daf3691 100644
    }
    if (!(total > 0)) return undefined
    const used = Math.max(0, total - left)
-@@ -1045,10 +1048,10 @@ function creditsWindow(batches, now = Date.now()) {
+@@ -1047,10 +1050,10 @@ function creditsWindow(batches, now = Date.now()) {
      name: "Credits",
      used: (100 * used) / total,
      display: `${round(used)} / ${round(total)}`,
@@ -99,7 +99,7 @@ index 5bb439a..daf3691 100644
    }
  }
 diff --git a/runtime/vendor/plugins/trae/index.mjs b/runtime/vendor/plugins/trae/index.mjs
-index cdd66f2..ca7494a 100644
+index cef4c19..2014ed3 100644
 --- a/runtime/vendor/plugins/trae/index.mjs
 +++ b/runtime/vendor/plugins/trae/index.mjs
 @@ -225,7 +225,7 @@ const SITES = {
@@ -144,7 +144,7 @@ index cdd66f2..ca7494a 100644
            if (windows.length) out.windows = windows
            return out
          },
-@@ -5424,13 +5421,13 @@ function seatUsageWindow(pool, used, until, money, unit, name = "Seat Usage") {
+@@ -5428,13 +5425,13 @@ function seatUsageWindow(pool, used, until, money, unit, name = "Seat Usage") {
    const w = {
      name,
      display: used === null ? `? / ${money(pool.limit)}` : `${money(used)} / ${money(pool.limit)}`,
@@ -161,7 +161,7 @@ index cdd66f2..ca7494a 100644
    }
    if (until) w.resetsAt = until
    return w
-@@ -5481,6 +5478,7 @@ function seatSpentOf(v, uid, field = "total_cost_currency") {
+@@ -5485,6 +5482,7 @@ function seatSpentOf(v, uid, field = "total_cost_currency") {
    const me = uid === undefined || uid === null || uid === "" ? null : String(uid)
    const ids = new Set(list.map((u) => (u?.user_id === undefined || u?.user_id === null ? "" : String(u.user_id))).filter((s) => s !== ""))
    let seats = list
@@ -169,7 +169,7 @@ index cdd66f2..ca7494a 100644
    if (ids.size > 0) {
      // the seats carry ids: take the account's own. With no id from the quota,
      // a single seat's answer is that seat; several seats' is not knowable.
-@@ -5555,7 +5553,7 @@ function paygoWindow(quota, core, money, unit) {
+@@ -5559,7 +5557,7 @@ function paygoWindow(quota, core, money, unit) {
    const raw = quota?.user_model_quota?.paygo_currency_quota
    const used = Number.isFinite(Number(raw)) && Number(raw) >= PAYGO_UNLIMITED ? paygoSpentOf(core) : null
    if (!(used > 0)) return null

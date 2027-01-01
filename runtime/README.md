@@ -300,7 +300,13 @@ The pinned MiniMax plugin, since `0.2.30`, asks the China site's check-in
 web`, Windows and Chrome named, a `device_id` made from this computer's
 name, and the sign-in in the `token` header as well as the bearer's —
 because from 2027-01-01 the China site answers a claim sent as the desktop
-client's `claim_result 1` and pays nothing (`plugins#3195`). A claim counts
+client's `claim_result 1` and pays nothing (`plugins#3195`). Since `0.2.31`
+those calls carry the web page's request headers too — Chrome's
+`User-Agent`, `Origin` and `Referer` of the site's chat host,
+`Accept-Language zh-CN` — because `0.2.30`'s claim, asked with the web
+page's query but still naming itself the desktop client, was answered the
+same way and paid nothing. The Global site's calls keep the desktop
+client's query and headers. A claim counts
 there once the week's panel shows the day claimed: the panel is read again
 at once, a second later and three more, and a claim it never shows is told
 as unpaid — `action_required` on a host that takes it (LoongPass's does),
@@ -500,7 +506,13 @@ the `4011 [U002]`; a call to a placeholder is dropped, and a turn that held
 one isn't continued on Trae's context. `0.2.122`: a v5 tool result's text
 goes out once, not again as output, and a seat's pictures are uploaded to
 its console on the agent-task path, which LoongPass's enterprise seats
-don't take (`trae-enterprise-billing.patch`). The same days' text matching
+don't take (`trae-enterprise-billing.patch`). `0.2.124`: a v5 turn's
+continuations share its `user_message_id`, and Trae's record for it grows
+over the turn, so the first request's credits are reported whole and each
+continuation reports what it added, where each had repeated the turn's
+running total since `0.2.106`; a continuation Trae turns away is asked
+again whole under an id of its own, and that one is billed. LoongPass's
+patches leave `turnBilling` upstream's. The same days' text matching
 in TRAE and InkStone no longer goes back over long runs of blanks: 4,000
 blanks in a model's text took one of Trae's patterns 13 seconds in the one
 process every plugin shares (`scripts/backtracking.test.mjs` upstream)
@@ -551,6 +563,18 @@ does not read a multipart model. It resolves the part against the selected
 grant's published snapshot and sends the native ID with inline reference images.
 Admission checks the endpoint, declared capabilities and payload model.
 The provider plugins own their remote image protocols.
+
+Between Dart and the pinned host, a message is a line of JSON on the host's
+stdin and stdout. Since Magpie `c47782bbac` (`79030c585f`) a fetch's body
+is not in its line: the line names the body's size in `bytes`, the bytes
+follow it as they are, then a newline, and a body left in the line, in
+base64, is no longer read. `lib/plugin_runtime.dart` writes a fetch so,
+decoding a small body where it is and a large one on another isolate, up
+to 24 MiB, and the native tests' `rpc` helpers do the same
+(`test/plugin_runtime_test.dart`). A sign-in step the host is told to
+abort is answered all the same once its plugin's wait ends (`39ac5b8e18`):
+Dart drops the answer to a call it no longer holds, as it did, and a file
+import reads a cancel between two accounts and keeps no more of them.
 
 Public discovery contains one flat native Auto group and only the concrete groups
 the user explicitly publishes. The provider's account-scoped native metadata is
