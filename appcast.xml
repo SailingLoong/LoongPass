@@ -5,18 +5,14 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>LoongPass</title>
         <item>
             <title>1.0.8</title>
-            <pubDate>Fri, 01 Jan 2027 07:05:40 +0000</pubDate>
-            <link>https://github.com/SailingLoong/LoongPass/releases/tag/v1.0.8-beta.91</link>
-            <sparkle:version>91</sparkle:version>
-            <sparkle:shortVersionString>1.0.8-beta.91</sparkle:shortVersionString>
+            <pubDate>Fri, 01 Jan 2027 07:52:13 +0000</pubDate>
+            <link>https://github.com/SailingLoong/LoongPass/releases/tag/v1.0.8-beta.92</link>
+            <sparkle:version>92</sparkle:version>
+            <sparkle:shortVersionString>1.0.8-beta.92</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>12.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown">LoongPass 1.0.8-beta.91
+            <description sparkle:format="markdown">LoongPass 1.0.8-beta.92
 
-- 修复 MiniMax 国内版自 2027 年 1 月 1 日起辅助签到显示已领取、积分却没有到账的问题：签到改按 MiniMax Code 网页的方式提交，并以官方面板显示当天已签到为准；官方仍未发放时，账号页显示“未能确认本次领取的官方回执。同一活动不会重复提交。”面板稍后才显示时，辅助签到最多多等几秒。
-- TRAE 国内版的长对话不再被直接拒为过长，而是交给 Trae 的智能体任务回答；任务也判定过长时返回“context_length_exceeded”（提示客户端压缩上下文），账号不受影响。模型把工具调用写成一段复述文字时也能识别为工具调用；客户端自带 ToolSearch 时，它的调用原样交还客户端。
-- WorkBuddy 遇到不带原因的 401 时不再动用刷新令牌，避免登录态被误吊销：额度读取显示为未完成，账号不需要重新授权。
-- ZCode 智谱 BigModel 账号尚未开通任何套餐时也能保存：对话收到 403 “No plan yet”，在官网开通 Start Plan 后无需重新登录即可使用；这类账号的额度卡片暂无窗口。
-- 同步上游：Magpie 宿主 `30f582d62e`，社区插件 `f1689ba2e1`（TRAE 0.2.122、WorkBuddy 0.2.104、ZCode 0.1.94、MiniMax 0.2.30、InkStone 0.1.31）。某个渠道的插件没加载成功时，不再向它配置里的占位地址发送对话与密钥。
+- Loomy 账号的辅助签到要用网页会话，此前只能在浏览器登录后手工复制 Cookie。现在添加 Loomy 账号、走到「网页会话」一步时点「网页登录并获取」：应用打开 Loomy 官方网页登录，输入验证码登录后窗口自动关闭，会话自动填入；已登录的账号在账号那一行的 ⋯ › 重新登录里选「只更新网页会话」同样可用。手动粘贴照常可用。这一项还没有做真实账号验收。
 
 以上改动自动化验证通过，真实账号验收待办。
 
@@ -24,10 +20,10 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 
 在「设置 → 版本与更新」开启「接收 Beta 版更新」，点击「检查更新」。macOS 通用包支持 Apple Silicon 和 Intel，Windows x64 提供安装版和便携 ZIP。Windows 包暂无 Authenticode 发布者签名。
 </description>
-            <enclosure url="https://loongpass.com/api/download/v1.0.8-beta.91/LoongPass-macOS-universal.zip" length="50829252" type="application/octet-stream" sparkle:edSignature="JLjiubDMlonvTNhcs3p4ZZxJRmii8vsdJbvDGIie7DGLigGbG5dqstJCJfI5JDUaNMiS22y4ocyCCdIV184tCA=="></enclosure>
+            <enclosure url="https://loongpass.com/api/download/v1.0.8-beta.92/LoongPass-macOS-universal.zip" length="50850949" type="application/octet-stream" sparkle:edSignature="nVKzy6QNPj3iAu+gLV2ruU9+72tm+6lZVcnLdcVMH97bzVmHmo6p1AdSr9jco4nPHSDNgyx6Yde1O+YlblgmDA=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: wMaCHq/FXQaCg74ua4yx81p4YH2wXj+qyRaorvmagMGWuPM91IBM9nNVk+qtCpJ0pT2Rlyks7/YUPuT1omRtAA==
-length: 2987
+edSignature: 8qyjroEzQO5Yxvst8KEmBT+pCQkbn5Z1tY6tgEW32RKdssfFoUE8xy2DdkHdf/ZaaZ+R7ra4M8ZHh37jj+zdBg==
+length: 2063
 -->
