@@ -398,28 +398,38 @@ void main() {
     test(
       'a single expiring candidate notifies an open preview (connected=$connected)',
       () async {
-        final expires = DateTime.now().add(const Duration(seconds: 1));
-        final models = await _expiringModels([
-          PluginAccount(
-            key: 'only',
-            active: true,
-            facts: {'provider': 'qoder', 'registrationId': 'only'},
-            models: [
-              {'id': 'dfmodel'},
-            ],
-            usage: {
-              'windows': [
-                {
-                  'balance': 100,
-                  'runsOut': 100,
-                  'unit': 'credits',
-                  'runsOutAt': expires.toIso8601String(),
-                },
+        // The service reads the test's clock, so the window runs out only
+        // once the preview has opened, whatever the runner's speed.
+        var now = DateTime.utc(2027, 1, 1, 4);
+        final models = await _expiringModels(
+          [
+            PluginAccount(
+              key: 'only',
+              active: true,
+              facts: {'provider': 'qoder', 'registrationId': 'only'},
+              models: [
+                {'id': 'dfmodel'},
               ],
-            },
-          ),
-        ], connected: connected);
+              usage: {
+                'windows': [
+                  {
+                    'balance': 100,
+                    'runsOut': 100,
+                    'unit': 'credits',
+                    'runsOutAt': now
+                        .add(const Duration(seconds: 1))
+                        .toIso8601String(),
+                  },
+                ],
+              },
+            ),
+          ],
+          connected: connected,
+          now: () => now,
+        );
         var groupWrites = 0;
+        // Completed when the connection's first sync is over.
+        final settled = Completer<void>();
         final connection = ModelConnection(
           models,
           '/bridge',
@@ -438,6 +448,8 @@ void main() {
         addTearDown(connection.dispose);
         final expired = Completer<void>();
         connection.addListener(() {
+          // A run announces itself busy and idle again when it is done.
+          if (!connection.busy && !settled.isCompleted) settled.complete();
           if (!expired.isCompleted && connection.routing.preferred == null)
             expired.complete();
         });
@@ -447,7 +459,9 @@ void main() {
         );
         expect(connection.accountModelStatus, isEmpty);
         connection.start();
-        await expired.future.timeout(const Duration(seconds: 3));
+        await settled.future.timeout(const Duration(seconds: 10));
+        now = now.add(const Duration(seconds: 2));
+        await expired.future.timeout(const Duration(seconds: 10));
         expect(groupWrites, connected ? 1 : 0);
         expect(connection.accountModelStatus, {'only': '适用额度已用完或到期'});
       },
