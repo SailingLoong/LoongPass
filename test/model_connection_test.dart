@@ -84,6 +84,7 @@ Future<PluginModelService> _expiringModels(
   List<PluginAccount> sources, {
   required bool connected,
   String priority = 'modelOrder',
+  DateTime Function()? now,
 }) async {
   final accounts = WorkspaceFixtureAccounts();
   accounts.accounts
@@ -108,7 +109,12 @@ Future<PluginModelService> _expiringModels(
         'published': {'deepseek-flash': true, 'deepseek-v4-pro': true},
       },
     };
-  final models = PluginModelService(accounts: accounts, store: store, port: 0);
+  final models = PluginModelService(
+    accounts: accounts,
+    store: store,
+    port: 0,
+    now: now,
+  );
   await models.start();
   addTearDown(() async {
     await models.close();
@@ -313,7 +319,9 @@ void main() {
     ('creditExpiry', 'dmodel'),
   ])
     test('$priority advances at a partial expiry without new snapshots', () async {
-      final now = DateTime.now();
+      // Held still until the first write is seen, so that a slow runner
+      // cannot reach it after the earlier credit's end.
+      var now = DateTime.now();
       final models = await _expiringModels(
         [
           for (final (key, seconds) in [('one', 1), ('two', 30)])
@@ -340,8 +348,12 @@ void main() {
         ],
         connected: true,
         priority: priority,
+        now: () => now,
       );
       final order = <String>[];
+      final firstWrite = Completer<void>();
+      final advancedWrite = Completer<void>();
+      var advanced = false;
       final connection = ModelConnection(
         models,
         '/bridge',
@@ -355,6 +367,9 @@ void main() {
                 : 'loongpass-auto';
             if (args.take(3).join(' ') == 'group set $target') {
               order.add(args.singleWhere((arg) => arg.startsWith('models=')));
+              if (order.length == 1) firstWrite.complete();
+              if (advanced && !advancedWrite.isCompleted)
+                advancedWrite.complete();
             }
             return '';
           },
@@ -362,13 +377,17 @@ void main() {
       );
       addTearDown(connection.dispose);
       connection.start();
-      await Future<void>.delayed(const Duration(milliseconds: 350));
+      await firstWrite.future.timeout(const Duration(seconds: 20));
       expect(
         order.single,
         'models=loongpass/accounts/one/qoder/dfmodel,loongpass/accounts/two/qoder/$secondModel',
       );
-      // No account notification and no read-triggered work across the boundary.
-      await Future<void>.delayed(const Duration(milliseconds: 950));
+      // No account notification and no read-triggered work across the boundary:
+      // the service's own boundary timer reads the clock moved past the earlier
+      // credit, and writes the group again.
+      now = now.add(const Duration(seconds: 2));
+      advanced = true;
+      await advancedWrite.future.timeout(const Duration(seconds: 20));
       expect(
         order.last,
         'models=loongpass/accounts/two/qoder/$secondModel,loongpass/accounts/one/qoder/dfmodel',
@@ -379,28 +398,38 @@ void main() {
     test(
       'a single expiring candidate notifies an open preview (connected=$connected)',
       () async {
-        final expires = DateTime.now().add(const Duration(seconds: 1));
-        final models = await _expiringModels([
-          PluginAccount(
-            key: 'only',
-            active: true,
-            facts: {'provider': 'qoder', 'registrationId': 'only'},
-            models: [
-              {'id': 'dfmodel'},
-            ],
-            usage: {
-              'windows': [
-                {
-                  'balance': 100,
-                  'runsOut': 100,
-                  'unit': 'credits',
-                  'runsOutAt': expires.toIso8601String(),
-                },
+        // The service reads the test's clock, so the window runs out only
+        // once the preview has opened, whatever the runner's speed.
+        var now = DateTime.utc(2027, 1, 1, 4);
+        final models = await _expiringModels(
+          [
+            PluginAccount(
+              key: 'only',
+              active: true,
+              facts: {'provider': 'qoder', 'registrationId': 'only'},
+              models: [
+                {'id': 'dfmodel'},
               ],
-            },
-          ),
-        ], connected: connected);
+              usage: {
+                'windows': [
+                  {
+                    'balance': 100,
+                    'runsOut': 100,
+                    'unit': 'credits',
+                    'runsOutAt': now
+                        .add(const Duration(seconds: 1))
+                        .toIso8601String(),
+                  },
+                ],
+              },
+            ),
+          ],
+          connected: connected,
+          now: () => now,
+        );
         var groupWrites = 0;
+        // Completed when the connection's first sync is over.
+        final settled = Completer<void>();
         final connection = ModelConnection(
           models,
           '/bridge',
@@ -419,6 +448,8 @@ void main() {
         addTearDown(connection.dispose);
         final expired = Completer<void>();
         connection.addListener(() {
+          // A run announces itself busy and idle again when it is done.
+          if (!connection.busy && !settled.isCompleted) settled.complete();
           if (!expired.isCompleted && connection.routing.preferred == null)
             expired.complete();
         });
@@ -428,7 +459,9 @@ void main() {
         );
         expect(connection.accountModelStatus, isEmpty);
         connection.start();
-        await expired.future.timeout(const Duration(seconds: 3));
+        await settled.future.timeout(const Duration(seconds: 10));
+        now = now.add(const Duration(seconds: 2));
+        await expired.future.timeout(const Duration(seconds: 10));
         expect(groupWrites, connected ? 1 : 0);
         expect(connection.accountModelStatus, {'only': '适用额度已用完或到期'});
       },
