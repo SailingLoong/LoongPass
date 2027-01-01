@@ -35,7 +35,8 @@
     "patches/workers-ai-allowance.patch",
     "patches/inkstone-chat.patch",
     "patches/workbuddy-local-ledger.patch",
-    "patches/native-image-selection.patch"
+    "patches/native-image-selection.patch",
+    "patches/web-session-sign-in.patch"
   ],
   "sources": {
     "magpie": {
@@ -98,7 +99,7 @@
       "source": "magpie",
       "path": "internal/plugin/host.js",
       "target": "vendor/magpie/host.js",
-      "sha256": "d7742ae1fc2d73793da1e6c842e15cefff490ef5692b13fc3a15f655317e5617",
+      "sha256": "11182cdfb493f9f9345f5cd05164abea9a5a9c25a510a1a8d9ea1998b94efbcb",
       "upstreamSha256": "eaa407fea0244ed5508b87f2d98961047420180d5e076f41c77582baebab6611"
     },
     {
@@ -215,7 +216,7 @@
       "source": "plugins",
       "path": "packages/loomy/index.mjs",
       "target": "vendor/plugins/loomy/index.mjs",
-      "sha256": "4e7a4b6a712442517f6062205b2e9a1e7b0be342d859ef6d54b6f157c2d9c5d4",
+      "sha256": "8edecfe8495ca9851d5ef0de6a91edfac06f4b64c9871598ba434cabf1189953",
       "upstreamSha256": "d0c1682cc7ffda50813a380a12f50ffaad823c286e16f5ab74ad8048a8b8ad17"
     },
     {
@@ -555,6 +556,7 @@
     "patches/workers-ai-allowance.patch",
     "patches/inkstone-chat.patch",
     "patches/workbuddy-local-ledger.patch",
-    "patches/native-image-selection.patch"
+    "patches/native-image-selection.patch",
+    "patches/web-session-sign-in.patch"
   ]
 }

@@ -4003,6 +4003,9 @@ async function nextPrompt(provider, index, inputs) {
       ...byLang(p.messages, "messages"),
       placeholder: p.placeholder ?? "",
       options: p.type === "select" ? p.options.map((o) => ({ label: o.label, value: o.value, hint: o.hint ?? "", ...byLang(o.labels, "labels"), ...byLang(o.hints, "hints") })) : undefined,
+      // LoongPass: a sign-in page a client with its own web view opens for
+      // this prompt, and the cookie the site sets there
+      ...(p.webLogin ? { webLogin: { url: String(p.webLogin.url ?? ""), cookie: String(p.webLogin.cookie ?? "") } } : {}),
     }
   }
   return null

@@ -1173,6 +1173,9 @@ const WEB_SESSION_PROMPT = {
   message: "网页会话 loomy_web_session（可选，每日签到要用：loomy.xunfei.cn 网页登录后从浏览器 Cookie 复制）",
   required: false,
   validate: (v) => (!String(v ?? "").trim() || webSessionOf(v) ? undefined : "这不像 loomy_web_session 的值：只填 Cookie 里它的值"),
+  // LoongPass: where a client with its own web view signs in for this prompt
+  // and the cookie the site sets there, so nobody has to copy it by hand
+  webLogin: { url: new URL("/login", webBase()).href, cookie: "loomy_web_session" },
 }
 function webSessionInput(inputs) {
   const raw = String(inputs?.webSession ?? "").trim()

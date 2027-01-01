@@ -539,7 +539,7 @@ void run();
 </script></body></html>)HTML";
 }
 
-std::wstring PrivateVerificationDirectory() {
+std::wstring PrivateVerificationDirectory(const wchar_t* label = L"ZCode") {
   wchar_t temporary[32768]{};
   const auto length = GetTempPathW(static_cast<DWORD>(std::size(temporary)), temporary);
   Require(length > 0 && length < std::size(temporary));
@@ -554,7 +554,7 @@ std::wstring PrivateVerificationDirectory() {
       SDDL_REVISION_1, &descriptor, nullptr));
   SECURITY_ATTRIBUTES security{sizeof(SECURITY_ATTRIBUTES), descriptor, FALSE};
   const auto path = std::filesystem::path(temporary) /
-                    (L"LoongPass-ZCode-" + Wide(RandomHex(16)));
+                    (std::wstring(L"LoongPass-") + label + L"-" + Wide(RandomHex(16)));
   const BOOL created = CreateDirectoryW(path.c_str(), &security);
   LocalFree(descriptor);
   Require(created != FALSE);
@@ -902,6 +902,299 @@ void CaptchaWindow::RegisterEvents() {
           }).Get(), &token)));
 }
 
+// A value that can sit in a Cookie header; anything else is no session.
+bool AcceptsWebSessionValue(const std::string& value) {
+  return !value.empty() && value.size() <= 4096 && !HasControls(value) &&
+      value.find_first_of(";,\"\\") == std::string::npos;
+}
+
+// The site's pages over HTTPS; nothing loaded from disk, nor any other scheme.
+bool AllowsWebSessionNavigation(const std::wstring& uri) {
+  if (uri == L"about:blank") return true;
+  return uri.compare(0, 8, L"https://") == 0;
+}
+
+// A site's own sign-in page in a private web view, asked for one cookie the
+// site sets once the user is signed in. Only public configuration comes in
+// (the page and the cookie's name); the profile is removed once its browser
+// processes exit, as the captcha window's is.
+class WebSessionWindow : public std::enable_shared_from_this<WebSessionWindow> {
+ public:
+  WebSessionWindow(HWND parent, std::string url, std::string cookie,
+                   std::unique_ptr<Result> result)
+      : parent_(parent), url_(std::move(url)), cookie_(std::move(cookie)),
+        result_(std::move(result)) {}
+  ~WebSessionWindow() { RemoveVerificationDirectory(profile_); }
+  void Start();
+  void Finish(const std::string& value = "", bool unavailable = false);
+  bool finished() const { return !result_; }
+
+ private:
+  static LRESULT CALLBACK WindowProcedure(HWND window, UINT message,
+                                          WPARAM wparam, LPARAM lparam);
+  HRESULT EnvironmentCreated(HRESULT error, ICoreWebView2Environment* environment);
+  HRESULT ControllerCreated(HRESULT error, ICoreWebView2Controller* controller);
+  void RegisterEvents();
+  void ReadCookie();
+  void CloseWebView();
+  void Resize();
+  HWND parent_;
+  HWND window_ = nullptr;
+  std::string url_, cookie_;
+  std::wstring profile_;
+  std::unique_ptr<Result> result_;
+  bool initializing_ = false;
+  bool shown_ = false;
+  ComPtr<ICoreWebView2Environment> environment_;
+  ComPtr<ICoreWebView2Controller> controller_;
+  ComPtr<ICoreWebView2> web_;
+};
+
+void WebSessionWindow::Start() {
+  WNDCLASSW type{};
+  type.lpfnWndProc = WindowProcedure;
+  type.hInstance = GetModuleHandleW(nullptr);
+  type.lpszClassName = L"LoongPassWebSession";
+  type.hCursor = LoadCursor(nullptr, IDC_ARROW);
+  Require(RegisterClassW(&type) || GetLastError() == ERROR_CLASS_ALREADY_EXISTS);
+  RECT parent{};
+  Require(GetWindowRect(parent_, &parent));
+  window_ = CreateWindowExW(0, type.lpszClassName, L"\u7F51\u9875\u767B\u5F55",
+      WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME,
+      parent.left + ((parent.right - parent.left) - 560) / 2,
+      parent.top + ((parent.bottom - parent.top) - 720) / 2,
+      560, 720, parent_, nullptr, type.hInstance, this);
+  Require(window_ != nullptr);
+  Require(SetTimer(window_, 1, 1000, nullptr) != 0);
+  Require(SetTimer(window_, 2, 600000, nullptr) != 0);
+  profile_ = PrivateVerificationDirectory(L"WebSession");
+  initializing_ = true;
+  const auto self = shared_from_this();
+  const HRESULT started = CreateCoreWebView2EnvironmentWithOptions(
+      nullptr, profile_.c_str(), nullptr,
+      Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
+          [self](HRESULT error, ICoreWebView2Environment* environment) {
+            return self->EnvironmentCreated(error, environment);
+          }).Get());
+  if (FAILED(started)) {
+    initializing_ = false;
+    Finish("", true);
+  }
+}
+
+LRESULT CALLBACK WebSessionWindow::WindowProcedure(HWND window, UINT message,
+                                                   WPARAM wparam, LPARAM lparam) {
+  auto* self = reinterpret_cast<WebSessionWindow*>(GetWindowLongPtrW(window, GWLP_USERDATA));
+  if (message == WM_NCCREATE) {
+    self = static_cast<WebSessionWindow*>(
+        reinterpret_cast<CREATESTRUCTW*>(lparam)->lpCreateParams);
+    SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self));
+    self->window_ = window;
+  }
+  if (self) {
+    if (message == WM_CLOSE || message == WM_DESTROY) {
+      const auto keep_alive = self->shared_from_this();
+      self->Finish();
+      return 0;
+    }
+    if (message == WM_TIMER) {
+      const auto keep_alive = self->shared_from_this();
+      if (wparam == 1) self->ReadCookie(); else self->Finish();
+      return 0;
+    }
+    if (message == WM_SIZE) self->Resize();
+    if (message == WM_NCDESTROY) {
+      SetWindowLongPtrW(window, GWLP_USERDATA, 0);
+      self->window_ = nullptr;
+    }
+  }
+  return DefWindowProcW(window, message, wparam, lparam);
+}
+
+void WebSessionWindow::Resize() {
+  if (!window_ || !controller_) return;
+  RECT bounds{};
+  if (GetClientRect(window_, &bounds)) controller_->put_Bounds(bounds);
+}
+
+HRESULT WebSessionWindow::EnvironmentCreated(
+    HRESULT error, ICoreWebView2Environment* environment) {
+  if (FAILED(error) || !environment || finished()) {
+    initializing_ = false;
+    Finish();
+    CloseWebView();
+    return S_OK;
+  }
+  environment_ = environment;
+  try {
+    ComPtr<ICoreWebView2Environment10> environment10;
+    Require(SUCCEEDED(environment_.As(&environment10)));
+    ComPtr<ICoreWebView2ControllerOptions> options;
+    Require(SUCCEEDED(environment10->CreateCoreWebView2ControllerOptions(&options)));
+    Require(SUCCEEDED(options->put_IsInPrivateModeEnabled(TRUE)));
+    const auto self = shared_from_this();
+    const HRESULT started = environment10->CreateCoreWebView2ControllerWithOptions(
+        window_, options.Get(),
+        Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
+            [self](HRESULT status, ICoreWebView2Controller* controller) {
+              return self->ControllerCreated(status, controller);
+            }).Get());
+    if (FAILED(started)) {
+      initializing_ = false;
+      Finish();
+    }
+  } catch (...) {
+    initializing_ = false;
+    Finish();
+  }
+  return S_OK;
+}
+
+HRESULT WebSessionWindow::ControllerCreated(
+    HRESULT error, ICoreWebView2Controller* controller) {
+  initializing_ = false;
+  if (controller) controller_ = controller;
+  if (FAILED(error) || !controller || finished()) {
+    Finish();
+    CloseWebView();
+    return S_OK;
+  }
+  try {
+    Require(SUCCEEDED(controller_->get_CoreWebView2(&web_)));
+    ComPtr<ICoreWebView2Settings> settings;
+    Require(SUCCEEDED(web_->get_Settings(&settings)));
+    Require(SUCCEEDED(settings->put_AreDevToolsEnabled(FALSE)));
+    Require(SUCCEEDED(settings->put_AreDefaultContextMenusEnabled(FALSE)));
+    Require(SUCCEEDED(settings->put_IsStatusBarEnabled(FALSE)));
+    Require(SUCCEEDED(settings->put_IsWebMessageEnabled(FALSE)));
+    Require(SUCCEEDED(settings->put_IsPasswordAutosaveEnabled(FALSE)));
+    RegisterEvents();
+    Resize();
+    Require(SUCCEEDED(web_->Navigate(Wide(url_).c_str())));
+    if (window_ && !shown_) {
+      shown_ = true;
+      ShowWindow(window_, SW_SHOWNORMAL);
+      SetForegroundWindow(window_);
+    }
+  } catch (...) { Finish(); }
+  return S_OK;
+}
+
+void WebSessionWindow::CloseWebView() {
+  if (initializing_) return;
+  bool cleanup_registered = false;
+  if (controller_ && environment_) {
+    try {
+      CleanupAfterBrowserExit(environment_.Get(), profile_);
+      cleanup_registered = true;
+    } catch (...) { /* Retain the path for cleanup after COM handles close. */ }
+    controller_->Close();
+  }
+  web_.Reset();
+  controller_.Reset();
+  environment_.Reset();
+  if (cleanup_registered || RemoveVerificationDirectory(profile_)) profile_.clear();
+}
+
+void WebSessionWindow::ReadCookie() {
+  if (!web_ || finished()) return;
+  try {
+    // The cookies the page's own URL would be sent, HttpOnly ones included.
+    ComPtr<ICoreWebView2_2> web2;
+    Require(SUCCEEDED(web_.As(&web2)));
+    ComPtr<ICoreWebView2CookieManager> manager;
+    Require(SUCCEEDED(web2->get_CookieManager(&manager)));
+    ComPtr<ICoreWebView2CookieList> cookies;
+    Require(SUCCEEDED(manager->GetCookies(Wide(url_).c_str(), &cookies)));
+    UINT count = 0;
+    Require(SUCCEEDED(cookies->get_Count(&count)));
+    const auto name = Wide(cookie_);
+    for (UINT index = 0; index < count; ++index) {
+      ComPtr<ICoreWebView2Cookie> cookie;
+      Require(SUCCEEDED(cookies->GetCookieAtIndex(index, &cookie)));
+      LPWSTR text = nullptr;
+      const bool named = SUCCEEDED(cookie->get_Name(&text)) && text &&
+                         std::wstring(text) == name;
+      CoTaskMemFree(text);
+      if (!named) continue;
+      text = nullptr;
+      const bool read = SUCCEEDED(cookie->get_Value(&text)) && text;
+      const auto value = read ? Utf8(text) : std::string();
+      CoTaskMemFree(text);
+      if (AcceptsWebSessionValue(value)) {
+        Finish(value);
+        return;
+      }
+    }
+  } catch (...) { /* The next poll reads again. */ }
+}
+
+void WebSessionWindow::Finish(const std::string& value, bool unavailable) {
+  if (finished()) return;
+  auto result = std::move(result_);
+  if (window_) {
+    KillTimer(window_, 1);
+    KillTimer(window_, 2);
+    DestroyWindow(window_);
+    window_ = nullptr;
+  }
+  CloseWebView();
+  if (unavailable) result->Error("web_session_unavailable");
+  else result->Success(value.empty() ? Encode(nullptr) : Encode(value));
+}
+
+void WebSessionWindow::RegisterEvents() {
+  const std::weak_ptr<WebSessionWindow> weak = shared_from_this();
+  EventRegistrationToken token{};
+  Require(SUCCEEDED(web_->add_NavigationStarting(
+      Callback<ICoreWebView2NavigationStartingEventHandler>(
+          [](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* args) -> HRESULT {
+            LPWSTR uri = nullptr;
+            bool allowed = false;
+            if (SUCCEEDED(args->get_Uri(&uri)) && uri) allowed = AllowsWebSessionNavigation(uri);
+            CoTaskMemFree(uri);
+            return args->put_Cancel(!allowed);
+          }).Get(), &token)));
+  Require(SUCCEEDED(web_->add_FrameNavigationStarting(
+      Callback<ICoreWebView2NavigationStartingEventHandler>(
+          [](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* args) -> HRESULT {
+            LPWSTR uri = nullptr;
+            bool allowed = false;
+            if (SUCCEEDED(args->get_Uri(&uri)) && uri) allowed = AllowsWebSessionNavigation(uri);
+            CoTaskMemFree(uri);
+            return args->put_Cancel(!allowed);
+          }).Get(), &token)));
+  Require(SUCCEEDED(web_->add_NavigationCompleted(
+      Callback<ICoreWebView2NavigationCompletedEventHandler>(
+          [weak](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs*) -> HRESULT {
+            if (auto self = weak.lock()) self->ReadCookie();
+            return S_OK;
+          }).Get(), &token)));
+  Require(SUCCEEDED(web_->add_NewWindowRequested(
+      Callback<ICoreWebView2NewWindowRequestedEventHandler>(
+          [](ICoreWebView2*, ICoreWebView2NewWindowRequestedEventArgs* args) -> HRESULT {
+            return args->put_Handled(TRUE);
+          }).Get(), &token)));
+  Require(SUCCEEDED(web_->add_PermissionRequested(
+      Callback<ICoreWebView2PermissionRequestedEventHandler>(
+          [](ICoreWebView2*, ICoreWebView2PermissionRequestedEventArgs* args) -> HRESULT {
+            return args->put_State(COREWEBVIEW2_PERMISSION_STATE_DENY);
+          }).Get(), &token)));
+  Require(SUCCEEDED(web_->add_ProcessFailed(
+      Callback<ICoreWebView2ProcessFailedEventHandler>(
+          [weak](ICoreWebView2*, ICoreWebView2ProcessFailedEventArgs*) -> HRESULT {
+            if (auto self = weak.lock()) self->Finish();
+            return S_OK;
+          }).Get(), &token)));
+  ComPtr<ICoreWebView2_4> downloads;
+  Require(SUCCEEDED(web_.As(&downloads)));
+  Require(SUCCEEDED(downloads->add_DownloadStarting(
+      Callback<ICoreWebView2DownloadStartingEventHandler>(
+          [](ICoreWebView2*, ICoreWebView2DownloadStartingEventArgs* args) -> HRESULT {
+            return args->put_Cancel(TRUE);
+          }).Get(), &token)));
+}
+
 }  // namespace
 
 struct NativeAuthorization::State {
@@ -909,17 +1202,45 @@ struct NativeAuthorization::State {
   HWND parent;
   bool picker_open = false;
   std::shared_ptr<CaptchaWindow> captcha;
+  std::shared_ptr<WebSessionWindow> web_session;
 };
 
 NativeAuthorization::NativeAuthorization(HWND parent)
     : state_(std::make_unique<State>(parent)) {}
 NativeAuthorization::~NativeAuthorization() {
   if (state_->captcha) state_->captcha->Finish();
+  if (state_->web_session) state_->web_session->Finish();
 }
 
 bool NativeAuthorization::Handle(const Call& call,
                                   std::unique_ptr<Result>& result) {
   const auto& method = call.method_name();
+  if (method == "captureWebSession" || method == "cancelWebSession") {
+    if (method == "cancelWebSession") {
+      if (state_->web_session) state_->web_session->Finish();
+      result->Success();
+      return true;
+    }
+    if (state_->web_session && !state_->web_session->finished()) {
+      result->Error("web_session_unavailable");
+      return true;
+    }
+    try {
+      const auto args = Decode(call.arguments());
+      const auto url = args.at("url").get<std::string>();
+      const auto cookie = args.at("cookie").get<std::string>();
+      static const std::regex field("^[a-zA-Z0-9_-]{1,128}$");
+      Require(url.size() <= 2048 && ParseHttps(url).host == L"loomy.xunfei.cn" &&
+              std::regex_match(cookie, field));
+      state_->web_session = std::make_shared<WebSessionWindow>(
+          state_->parent, url, cookie, std::move(result));
+      state_->web_session->Start();
+    } catch (...) {
+      if (result) result->Error("web_session_unavailable");
+      else if (state_->web_session) state_->web_session->Finish("", true);
+    }
+    return true;
+  }
   if (method == "verifyZcodeClaim") {
     if (state_->captcha && !state_->captcha->finished()) {
       result->Error("verification_unavailable");
