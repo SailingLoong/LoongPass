@@ -936,6 +936,7 @@ class WebSessionWindow : public std::enable_shared_from_this<WebSessionWindow> {
   HRESULT ControllerCreated(HRESULT error, ICoreWebView2Controller* controller);
   void RegisterEvents();
   void ReadCookie();
+  void TakeCookie(ICoreWebView2CookieList* cookies);
   void CloseWebView();
   void Resize();
   HWND parent_;
@@ -1067,7 +1068,6 @@ HRESULT WebSessionWindow::ControllerCreated(
     Require(SUCCEEDED(settings->put_AreDefaultContextMenusEnabled(FALSE)));
     Require(SUCCEEDED(settings->put_IsStatusBarEnabled(FALSE)));
     Require(SUCCEEDED(settings->put_IsWebMessageEnabled(FALSE)));
-    Require(SUCCEEDED(settings->put_IsPasswordAutosaveEnabled(FALSE)));
     RegisterEvents();
     Resize();
     Require(SUCCEEDED(web_->Navigate(Wide(url_).c_str())));
@@ -1104,14 +1104,26 @@ void WebSessionWindow::ReadCookie() {
     Require(SUCCEEDED(web_.As(&web2)));
     ComPtr<ICoreWebView2CookieManager> manager;
     Require(SUCCEEDED(web2->get_CookieManager(&manager)));
-    ComPtr<ICoreWebView2CookieList> cookies;
-    Require(SUCCEEDED(manager->GetCookies(Wide(url_).c_str(), &cookies)));
-    UINT count = 0;
+    const std::weak_ptr<WebSessionWindow> weak = shared_from_this();
+    Require(SUCCEEDED(manager->GetCookies(Wide(url_).c_str(),
+        Callback<ICoreWebView2GetCookiesCompletedHandler>(
+            [weak](HRESULT, ICoreWebView2CookieList* cookies) -> HRESULT {
+              if (auto self = weak.lock()) self->TakeCookie(cookies);
+              return S_OK;
+            }).Get())));
+  } catch (...) { /* The next poll reads again. */ }
+}
+
+// The page's cookie with the asked name, handed back as the session.
+void WebSessionWindow::TakeCookie(ICoreWebView2CookieList* cookies) {
+  if (!cookies || finished()) return;
+  try {
+    UINT32 count = 0;
     Require(SUCCEEDED(cookies->get_Count(&count)));
     const auto name = Wide(cookie_);
-    for (UINT index = 0; index < count; ++index) {
+    for (UINT32 index = 0; index < count; ++index) {
       ComPtr<ICoreWebView2Cookie> cookie;
-      Require(SUCCEEDED(cookies->GetCookieAtIndex(index, &cookie)));
+      Require(SUCCEEDED(cookies->GetValueAtIndex(index, &cookie)));
       LPWSTR text = nullptr;
       const bool named = SUCCEEDED(cookie->get_Name(&text)) && text &&
                          std::wstring(text) == name;
